@@ -11,15 +11,16 @@ You need Node 20 or later. For the Mac app, Xcode or the Command Line Tools (`xc
 ```sh
 git clone https://github.com/lonlydwolf/animetro.git
 cd animetro
-npm install        # dev tools only (ESLint); the app itself has no dependencies
-npm start          # serves web/ at http://localhost:5180, to this computer only
+npm ci             # dev tools only (TypeScript, ESLint); the app itself has no runtime dependencies
+npm start          # compiles src/ into web/js/ and serves web/ at http://localhost:5180, to this computer only
 ```
 
-Mac app: `./macos/dev.sh` runs it against the files in `web/`, so edits only need ⌘R in the app. Right-click › Inspect Element opens Safari's Web Inspector (only under `dev.sh`; release builds leave it off).
+In the browser, keep `npm run watch` running so every save recompiles. Mac app: `./macos/dev.sh` compiles and watches `src/`, then runs the app against the files in `web/`, so edits only need ⌘R in the app. Right-click › Inspect Element opens Safari's Web Inspector (only under `dev.sh`; release builds leave it off).
 
 ## Before you open a pull request
 
 ```sh
+npm run typecheck
 npm run lint
 npm test
 ./macos/test.sh                           # only if you touched the Mac app: Swift unit tests, no internet needed
@@ -28,9 +29,10 @@ npm test
 
 CI runs the same checks, plus a secret scan.
 
-- Keep the stack plain: HTML, CSS and ES modules in `web/`, no framework and no build step. A runtime dependency needs a strong reason.
-- Logic without DOM or network access lives in its own module (`order.js`, `score.js`, `fit.js`, …) and gets a test in `tests/`.
-- Never commit API keys, client secrets or tokens. Client IDs stay out too, with one exception: the Mac app's AniList client ID (`56211` in `web/js/api.js`), which the owner registered for the redirect `animetro://auth`. It's public by design: Animetro uses AniList's implicit grant, which has no client secret, so none is ever used or committed. Everyone else (the web version, other clients) pastes their own ID, which stays in their browser.
+- Keep the stack plain: HTML and CSS in `web/`, scripts in TypeScript in `src/`, compiled by `tsc` one file to one ES module in `web/js/`. No framework and no bundler. A runtime dependency needs a strong reason.
+- Let the types do their job. AniList's data is typed in `src/anilist.ts`, and `gql<T>()` takes the shape a query asks for. No `any`. A non-null `!` or a cast needs a comment saying why it holds. An element a page can't work without is `$()` (it throws if it's missing), one that may be absent is `$maybe()`.
+- Logic without DOM or network access lives in its own module (`order.ts`, `score.ts`, `fit.ts`, …) and gets a test in `tests/`. The tests import the compiled modules from `web/js/` (`npm test` builds first).
+- Never commit API keys, client secrets or tokens. Client IDs stay out too, with one exception: the Mac app's AniList client ID (`56211` in `src/api.ts`), which the owner registered for the redirect `animetro://auth`. It's public by design: Animetro uses AniList's implicit grant, which has no client secret, so none is ever used or committed. Everyone else (the web version, other clients) pastes their own ID, which stays in their browser.
 
 ## Commits
 
