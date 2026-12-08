@@ -47,7 +47,7 @@ type AnimeMedia = Omit<Media, Listed> & {
   title: MediaTitle; genres: string[]; tags: MediaTag[]; studios: { nodes: Studio[] }; airingSchedule: { nodes: AiringEpisode[] };
   rankings: MediaRank[]; externalLinks: ExternalLink[]; stats: { scoreDistribution: { score: number; amount: number }[] };
   characters: { edges: CastEdge[] }; recommendations: { nodes: { mediaRecommendation: CardMedia | null }[] };
-  relations: { edges: Pick<MediaEdge, 'relationType'>[] };
+  relations: { edges: (Pick<MediaEdge, 'relationType'> | null)[] };
 };
 // relations that put a show on a watch-order line
 const LINE_RELATIONS: ReadonlySet<string> = new Set(['PREQUEL', 'SEQUEL', 'SIDE_STORY', 'PARENT', 'SPIN_OFF', 'ALTERNATIVE', 'SUMMARY']);
@@ -84,7 +84,7 @@ async function boot(): Promise<void> {
   const recs = m.recommendations.nodes.map(n => n.mediaRecommendation).filter((r): r is CardMedia => !!r && (!r.isAdult || prefs.adult()));
   const epTotal = episodeTotal(m), hasEps = epTotal > 1 || (epTotal === 1 && m.format !== 'MOVIE');
   const yt = youtubeId(m.trailer);
-  const hasLine = m.relations.edges.some(e => LINE_RELATIONS.has(e.relationType));
+  const hasLine = m.relations.edges.some(e => LINE_RELATIONS.has(e?.relationType ?? ''));
 
   $('#page').innerHTML = `
     <section class="anime-hero bleed" style="--banner:${safeUrl(m.bannerImage) && !nsfw(m) ? `url(${safeUrl(m.bannerImage)})` : 'none'}">
@@ -235,7 +235,7 @@ function renderListControls(): void {
       <option value="">Add to list…</option>
       ${Object.entries(STATUS).map(([k, v]) => `<option value="${k}"${entry?.status === k ? ' selected' : ''}>${v}</option>`).join('')}
     </select>
-    ${entry ? `<span class="stepper">Ep ${entry.progress}${total ? ` / ${total}` : ''}${entry.progress != null && entry.progress < Math.min(total || Infinity, airedCount(m) ?? Infinity) ? ' <button id="plus" aria-label="Watched one more episode">+1</button>' : ''}</span>` : ''}`;
+    ${entry ? `<span class="stepper">Ep ${entry.progress}${total ? ` / ${total}` : ''}${(entry.progress ?? 0) < Math.min(total || Infinity, airedCount(m) ?? Infinity) ? ' <button id="plus" aria-label="Watched one more episode">+1</button>' : ''}</span>` : ''}`;
   $<HTMLSelectElement>('#status').onchange = e => {
     const v = (e.target as HTMLSelectElement).value;
     if (isStatus(v)) void save({ status: v, ...(v === 'COMPLETED' && final ? { progress: final } : {}) });

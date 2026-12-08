@@ -1,7 +1,7 @@
 // "Shared carriage": your metro map overlaid with a friend's. The lines you share, who rode each station,
 // a compatibility score and the shows waiting in both Planning lists.
 // No DOM or network, so tests/carriage.test.mjs can run it.
-import type { Media, MediaListStatus, ScoreFormat } from './anilist.js';
+import { relations, type Media, type MediaListStatus, type ScoreFormat } from './anilist.js';
 import { franchises, marker, type Line, type MapEntry, type Station, type StationState } from './map.js';
 
 /** A list entry as Shared carriage reads it: My map's, plus the score (on the 100-point scale). */
@@ -17,7 +17,7 @@ export function clean<E extends MapEntry>(entries: E[], adult = false): E[] {
   const keep = (m: Pick<Media, 'isAdult'> | null | undefined) => !m?.isAdult || adult;
   return [...new Map(entries.map(e => [e.media.id, e])).values()]
     .filter(e => keep(e.media))
-    .map(e => ({ ...e, media: { ...e.media, relations: { edges: (e.media.relations?.edges || []).filter(x => keep(x.node)) } } }));
+    .map(e => ({ ...e, media: { ...e.media, relations: { edges: relations(e.media).filter(x => keep(x.node)) } } }));
 }
 
 // Your lines with your friend's rides laid over them.

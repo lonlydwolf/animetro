@@ -1,5 +1,5 @@
-import type { MediaList, MediaListStatus } from './anilist.js';
-import { gql, me, token, identity, saveEntries, reserve, RateLimited, PartialSave, type EntryChange, type GqlOptions, type Identity, type Variables } from './api.js';
+import type { MediaList, MediaListStatus, Rider } from './anilist.js';
+import { gql, me, token, identity, saveEntries, reserve, RateLimited, PartialSave, type EntryChange, type GqlOptions, type Identity, type Saved, type Variables } from './api.js';
 import { esc, STATUS } from './ui.js';
 
 /** What a lookup knows about one of your entries. */
@@ -9,7 +9,7 @@ export interface Who { id: number | null; canWrite?: boolean }
 export type Query = <T>(query: string, variables: Variables, options: GqlOptions) => Promise<T>;
 export interface LookupOptions { viewer?: boolean; fresh?: boolean; reserved?: boolean }
 export type Lookup = (user: Who | null | undefined, ids: number[], query?: Query, options?: LookupOptions) => Promise<Map<number, Entry> | null>;
-export type Save = (entries: EntryChange[], options: Pick<GqlOptions, 'retry' | 'reserved'>) => Promise<Record<string, unknown> | undefined>;
+export type Save = (entries: EntryChange[], options: Pick<GqlOptions, 'retry' | 'reserved'>) => Promise<Record<string, Saved | null> | undefined>;
 
 // The rider's entries for `ids` as Map(mediaId -> entry), or null when AniList couldn't be asked. Unlike
 // listStatus() a failed lookup is never an empty Map: "couldn't check" must not read as "not on your list".
@@ -37,8 +37,11 @@ export const listedStatus: Lookup = async (user, ids, query = gql, { viewer = fa
 // not on your list. If who you are or the list can't be read, user is null, list is empty and error says why, so the
 // page renders read-only with a note instead of offering adds and +1s built on a list it never saw.
 export interface RiderList<U> { user: U | null; list: Map<number, Entry>; error: unknown }
-export async function riderList<U extends Who = Awaited<ReturnType<typeof me>> & Who>(ids: number[], { rider = me as () => Promise<U | null>, lookup = listedStatus }: { rider?: () => Promise<U | null>; lookup?: Lookup } = {}): Promise<RiderList<U>> {
-  let user: U | null;
+// The rider is me() unless a caller passes its own, and then the list is typed by what that one returns.
+export function riderList(ids: number[], options?: { lookup?: Lookup }): Promise<RiderList<Rider>>;
+export function riderList<U extends Who>(ids: number[], options: { rider: () => Promise<U | null>; lookup?: Lookup }): Promise<RiderList<U>>;
+export async function riderList(ids: number[], { rider = me, lookup = listedStatus }: { rider?: () => Promise<Who | null>; lookup?: Lookup } = {}): Promise<RiderList<Who>> {
+  let user: Who | null;
   try { user = await rider(); } catch (error) { return { user: null, list: new Map(), error }; }
   if (!user) return { user: null, list: new Map(), error: null };
   const list = await lookup(user, ids);
@@ -130,7 +133,8 @@ async function checkAndSave(items: Item[], { identity: who = identity, lookup = 
   try {
     // one attempt, now: a resend after a rate-limit wait would act on a check that may no longer hold
     const d = await save(go.map(x => ({ mediaId: x.id, ...x.change })), { retry: false, reserved: true });
-    go.forEach((x, i) => { const e = d?.[`m${i}`] as SavedEntry | null | undefined; out.saved.set(x.id, e?.status ? e : { mediaId: x.id, ...x.change }); });
+    // AniList's answer for each entry, or (no status in it) what was asked for
+    go.forEach((x, i) => { const e = d?.[`m${i}`]; out.saved.set(x.id, e?.status ? { ...e, mediaId: e.mediaId ?? x.id } : { mediaId: x.id, ...x.change }); });
   } catch (err) {
     if (err instanceof RateLimited) { out.rateLimited = true; return out; }
     out.error = err instanceof Error ? err : new Error(String(err));

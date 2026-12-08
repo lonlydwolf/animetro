@@ -51,10 +51,16 @@ export interface AiringEpisode {
   media?: Media | null;
 }
 
+/** A relation as AniList sends it. Either side can be null: a node AniList won't show, a relation it can't name. */
 export interface MediaEdge {
-  relationType: MediaRelation;
-  node: Media;
+  relationType?: MediaRelation | null;
+  node?: Media | null;
 }
+/** A relation with both sides there: what relations() hands out. */
+export interface Relation { relationType: MediaRelation; node: Media }
+/** A show's relations that say both what they lead to and how. AniList's other edges are left out. */
+export const relations = (m: Pick<Media, 'relations'> | null | undefined): Relation[] =>
+  (m?.relations?.edges ?? []).filter((e): e is Relation => !!e?.node && !!e.relationType);
 
 export interface Studio {
   id?: number;
@@ -129,8 +135,8 @@ export interface Media {
   hashtag?: string | null;
   nextAiringEpisode?: AiringEpisode | null;
   airingSchedule?: { nodes?: (AiringEpisode | null)[] | null } | null;
-  relations?: { edges: MediaEdge[] } | null;
-  studios?: { nodes?: Studio[] | null; edges?: { isMain: boolean; node: Studio }[] | null } | null;
+  relations?: { edges?: (MediaEdge | null)[] | null } | null;
+  studios?: { nodes?: Studio[] | null; edges?: { isMain: boolean; node: Studio | null }[] | null } | null;
   streamingEpisodes?: StreamingEpisode[] | null;
   trailer?: MediaTrailer | null;
   rankings?: (MediaRank | null)[] | null;
@@ -232,7 +238,7 @@ export interface UserAnimeStatistics {
   releaseYears?: (StatCount & { releaseYear: number })[];
   startYears?: (StatCount & { startYear: number })[];
   genres?: (StatCount & { genre: string })[];
-  tags?: (StatCount & { tag: { name: string; category?: string | null } })[];
+  tags?: (StatCount & { tag: { name: string; category?: string | null } | null })[];
   countries?: (StatCount & { country: string })[];
   studios?: (StatCount & { studio?: Studio })[];
   voiceActors?: (StatCount & { voiceActor?: { name?: { full?: string | null } } })[];

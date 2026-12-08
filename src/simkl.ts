@@ -41,14 +41,15 @@ export const simklDisconnect = () => put(KEY.token, null);
 // Simkl's refresh token doesn't rotate, so a renewal may answer without one: then the one we have stays.
 const keep = (t: TokenAnswer): void => put(KEY.token, JSON.stringify({ access: t.access_token, refresh: t.refresh_token || tokens()?.refresh, expires: Date.now() + t.expires_in * 1000 }));
 
-async function oauth<T>(path: string, fields: Record<string, string>, signal?: AbortSignal): Promise<{ ok: boolean; status: number; json: T & OAuthError }> {
+// json is whatever Simkl sent, so its fields may be missing (an empty or unreadable body is {}): check before trusting
+async function oauth<T>(path: string, fields: Record<string, string>, signal?: AbortSignal): Promise<{ ok: boolean; status: number; json: Partial<T> & OAuthError }> {
   const res = await fetch(API + path, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ client_id: simklClient(), ...fields }),
     signal,
   }).catch(() => { throw signal?.aborted ? cancelled() : new Error("Couldn't reach Simkl. Check your connection."); });
-  const json = await (res.json() as Promise<T & OAuthError>).catch(() => ({} as T & OAuthError));
+  const json = await (res.json() as Promise<Partial<T> & OAuthError>).catch((): Partial<T> & OAuthError => ({}));
   if (signal?.aborted) throw cancelled(); // a fetch can finish after the cancel; drop what it brought
   return { ok: res.ok, status: res.status, json };
 }
@@ -56,11 +57,14 @@ async function oauth<T>(path: string, fields: Record<string, string>, signal?: A
 // A login that started under one client ID is only worth saving while sync is still on with that same ID.
 // Storage is shared, so this also notices sync being turned off or the ID changed in another tab.
 const wanted = (client: string): boolean => syncOn() && simklClient() === client;
+const isDeviceCode = (j: Partial<DeviceCode>): j is DeviceCode => !!j.device_code && !!j.user_code && !!j.verification_uri;
+const isToken = (j: Partial<TokenAnswer>): j is TokenAnswer => !!j.access_token && typeof j.expires_in === 'number';
+const incomplete = () => new Error('Simkl sent an incomplete answer. Try again.');
 
 // Device login: Simkl gives a short code, you approve it on simkl.com, we poll until it lands.
 export async function startLogin(signal?: AbortSignal): Promise<DeviceCode> {
   const r = await oauth<DeviceCode>('/oauth2/device', { scope: 'media:read media:write' }, signal);
-  if (r.ok) return r.json; // { device_code, user_code, verification_uri, verification_uri_complete, interval, expires_in }
+  if (r.ok) { if (isDeviceCode(r.json)) return r.json; throw incomplete(); } // { device_code, user_code, verification_uri, verification_uri_complete, interval, expires_in }
   throw new Error(r.json.error === 'invalid_client'
     ? "Simkl doesn't accept that client ID. Check it, and that the app was created on simkl.com/settings/developer as a new (AUTH V2) app."
     : r.json.error_description || `Simkl answered ${r.status}.`);
@@ -74,7 +78,7 @@ export async function waitForLogin(code: DeviceCode, signal?: AbortSignal): Prom
     if (!wanted(client)) throw cancelled();
     const r = await oauth<TokenAnswer>('/oauth2/token', { grant_type: 'urn:ietf:params:oauth:grant-type:device_code', device_code: code.device_code }, signal);
     if (signal?.aborted || !wanted(client)) throw cancelled(); // checked right before saving, after the last await
-    if (r.ok) { keep(r.json); return; }
+    if (r.ok) { if (!isToken(r.json)) throw incomplete(); keep(r.json); return; }
     const err = r.json.error;
     if (err === 'slow_down') wait += 5000;
     else if (err !== 'authorization_pending') throw new Error(err === 'access_denied' ? 'You declined on Simkl.' : err === 'expired_token' ? 'The code expired. Try again.' : r.json.error_description || 'Simkl login failed.');
@@ -118,7 +122,7 @@ async function renew(stale?: string): Promise<string> {
   const now = tokens();
   if (!wanted(client) || !now) throw new Error('Simkl was disconnected.');
   if (now.access !== t.access) return now.access;
-  if (r.ok) { keep(r.json); return r.json.access_token; }
+  if (r.ok && isToken(r.json)) { keep(r.json); return r.json.access_token; }
   // Only a rejected refresh token means the login is gone. A busy or broken Simkl (5xx, 429) keeps it.
   if (r.status === 400 || r.status === 401) { simklDisconnect(); throw new Error('Your Simkl login ran out. Connect again.'); }
   if (!stale && Date.now() < t.expires) return t.access; // renewal was early anyway; the current token still works
@@ -148,7 +152,8 @@ const held = (): string => {
 // One retry for each kind of trouble: a 401 renews the token once, a 429 waits once. Waiting never renews:
 // only a 401 asks for a renewal.
 interface CallState { renewed?: boolean; waited?: boolean; stale?: string; hold?: boolean }
-async function call<T>(path: string, body?: unknown, { renewed = false, waited = false, stale, hold = false }: CallState = {}): Promise<T> {
+// Simkl's answer, or null when its body can't be read as JSON
+async function call<T>(path: string, body?: unknown, { renewed = false, waited = false, stale, hold = false }: CallState = {}): Promise<T | null> {
   const attempt = async () => {
     // 1. credentials, renewing if due (may wait for the renewal lock and the network)
     const token = hold ? held() : await access(stale);
@@ -173,7 +178,7 @@ async function call<T>(path: string, body?: unknown, { renewed = false, waited =
     return call<T>(path, body, { renewed, waited: true, hold: true });
   }
   if (!res.ok) throw new Error(`Simkl answered ${res.status}. Nothing after this point was sent.`);
-  return (res.json() as Promise<T>).catch(() => ({}) as T);
+  return (res.json() as Promise<T>).catch(() => null);
 }
 
 // Your anime on Simkl, every status.
