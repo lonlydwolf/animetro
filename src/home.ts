@@ -1,6 +1,7 @@
+import type { Media, MediaList, MediaListCollection, Rider } from './anilist.js';
 import { gql, me, title, prefs } from './api.js';
-import { header, $, esc, countdown, minutes, toast, fail, cover, tint, nsfw } from './ui.js';
-import { remaining, fit, finishes, logged } from './fit.js';
+import { header, $, $maybe, esc, countdown, minutes, toast, fail, cover, tint, nsfw, closest } from './ui.js';
+import { remaining, fit, finishes, logged, type Remaining } from './fit.js';
 import { chime, soundOn, setSound } from './chime.js';
 import { recapOn, setRecap, ago } from './recap.js';
 import { holdFocus, refocus } from './focus.js';
@@ -10,55 +11,58 @@ import { saveChecked, describeEntry, notSaved } from './plan.js';
 header();
 const page = $('#page');
 const M = 'id title{english romaji} episodes duration format status averageScore isAdult coverImage{large color} nextAiringEpisode{episode airingAt}';
-let user, riding = [], planning = [], paused = [], budget = 0;
-const pending = new Set(); // shows with a save on its way; their buttons stay off across redraws
+// A list entry as Home's query asks for it (M is the media's fields).
+type HomeEntry = Pick<MediaList, 'status' | 'progress' | 'updatedAt'> & { media: Media };
+type Lists = Record<'riding' | 'planning' | 'paused', MediaListCollection<HomeEntry>>;
+let user: Rider | null = null, riding: HomeEntry[] = [], planning: HomeEntry[] = [], paused: HomeEntry[] = [], budget = 0;
+const pending = new Set<number>(); // shows with a save on its way; their buttons stay off across redraws
 let saves = 0; // +1 saves started; a refresh that overlaps one is dropped, its data may predate the save
 
 // custom lists repeat entries; 18+ titles stay hidden unless 18+ is on
-const entries = d => [...new Map(d.lists.flatMap(l => l.entries).map(e => [e.media.id, e])).values()].filter(e => !e.media.isAdult || prefs.adult());
+const entries = (d: MediaListCollection<HomeEntry>): HomeEntry[] => [...new Map(d.lists.flatMap(l => l.entries).map(e => [e.media.id, e])).values()].filter(e => !e.media.isAdult || prefs.adult());
 
-async function boot() {
+async function boot(): Promise<void> {
   user = await me();
-  if (!user) return welcome();
+  if (!user) { welcome(); return; }
   apply(await load());
   render();
 }
 
 // fresh: MAL-Sync and other apps update AniList while you watch, so home always asks again
-async function load() {
-  const d = await gql(`query($u:Int){
+async function load(): Promise<Lists> {
+  const d = await gql<Lists>(`query($u:Int){
     riding: MediaListCollection(userId:$u,type:ANIME,status_in:[CURRENT,REPEATING]){ lists{ entries{ status progress media{ ${M} } } } }
     planning: MediaListCollection(userId:$u,type:ANIME,status:PLANNING){ lists{ entries{ progress media{ ${M} } } } }
     paused: MediaListCollection(userId:$u,type:ANIME,status:PAUSED,sort:UPDATED_TIME_DESC){ lists{ entries{ progress updatedAt media{ ${M} } } } }
-  }`, { u: user.id }, { fresh: true });
+  }`, { u: user?.id }, { fresh: true });
   return d;
 }
 
-function apply(d) {
+function apply(d: Lists): void {
   riding = entries(d.riding);
   planning = entries(d.planning);
-  paused = entries(d.paused).sort((a, b) => b.updatedAt - a.updatedAt);
+  paused = entries(d.paused).sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0));
 }
 
 // Keeping Home current: ask AniList again after you've been away a while, or when a countdown reaches zero.
 // The shown data stays up while it loads (no loading screen), and the redraw keeps your scroll, focus and typing.
-const editing = () => { const a = document.activeElement; return page.contains(a) && (a.isContentEditable || a.matches('input, textarea, select')); };
+const editing = (): boolean => { const a = document.activeElement as HTMLElement | null; return !!a && page.contains(a) && (a.isContentEditable || a.matches('input, textarea, select')); };
 const live = refreshes({
   load, show: d => { apply(d); redraw(); }, saves: () => saves, busy: () => !user || pending.size > 0, editing,
-  ats: () => [...page.querySelectorAll('[data-at]')].map(el => +el.dataset.at),
+  ats: () => [...page.querySelectorAll<HTMLElement>('[data-at]')].map(el => Number(el.dataset['at'])),
 });
 
-function redraw() {
+function redraw(): void {
   const y = scrollY, f = page.contains(document.activeElement) ? document.activeElement : null, key = f && focusKey(f);
-  const typed = [...page.querySelectorAll('input[id], textarea[id], select[id]')].map(el => [el.id, el.value]);
+  const typed = [...page.querySelectorAll<HTMLInputElement>('input[id], textarea[id], select[id]')].map(el => [el.id, el.value] as const);
   render();
-  for (const [id, v] of typed) { const el = document.getElementById(id); if (el && el.value !== v) el.value = v; } // what you typed, as you typed it
-  if (key) page.querySelector(key)?.focus({ preventScroll: true });
+  for (const [id, v] of typed) { const el = document.getElementById(id) as HTMLInputElement | null; if (el && el.value !== v) el.value = v; } // what you typed, as you typed it
+  if (key) page.querySelector<HTMLElement>(key)?.focus({ preventScroll: true });
   scrollTo(0, y);
 }
 
-const away = ev => { if (ev.type !== 'blur' || ev.target === window) live.hide(); };
-const back = ev => { if (ev.type !== 'focus' || ev.target === window) live.back(); };
+const away = (ev: Event): void => { if (ev.type !== 'blur' || ev.target === window) live.hide(); };
+const back = (ev: Event): void => { if (ev.type !== 'focus' || ev.target === window) live.back(); };
 document.addEventListener('visibilitychange', ev => (document.hidden ? away : back)(ev));
 window.addEventListener('blur', away);
 window.addEventListener('focus', back);
@@ -73,12 +77,15 @@ function greeting() {
   return h < 5 ? 'Riding the last train' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
 }
 
-function render() {
-  const rows = riding.map(e => ({ e, r: remaining(e) }));
+type Row = { e: HomeEntry; r: Remaining };
+function render(): void {
+  const u = user;
+  if (!u) return; // nobody signed in: welcome() drew the page
+  const rows = riding.map((e): Row => ({ e, r: remaining(e) }));
   const ready = rows.filter(x => x.r.left > 0 || !x.r.airing)
-    .sort((a, b) => b.r.last - a.r.last || a.r.minutes - b.r.minutes);
+    .sort((a, b) => Number(b.r.last) - Number(a.r.last) || a.r.minutes - b.r.minutes);
   // airing shows with nothing known to be out; ones AniList has no schedule for go last
-  const at = x => x.e.media.nextAiringEpisode?.airingAt ?? Infinity;
+  const at = (x: Row) => x.e.media.nextAiringEpisode?.airingAt ?? Infinity;
   const waiting = rows.filter(x => x.r.left === 0 && x.r.airing).sort((a, b) => at(a) - at(b));
   const today = waiting.filter(x => at(x) - Date.now() / 1000 < 86400).length;
   const left = ready.reduce((a, x) => a + x.r.minutes, 0);
@@ -86,7 +93,7 @@ function render() {
   page.innerHTML = `
     <section class="home-hero">
       <p class="hint" style="margin:0">${greeting()},</p>
-      <h1>${esc(user.name)}</h1>
+      <h1>${esc(u.name)}</h1>
       <p class="head-pills" style="margin:10px 0 0">
         <button class="tag sound" id="recaps" aria-pressed="${recapOn()}" title="Recap where you stopped on shows you're watching, not just paused ones">${recapOn() ? 'Recaps on' : 'Recaps off'}</button>
         <button class="tag sound" id="sound" aria-pressed="${soundOn()}">${soundOn() ? 'Chimes on' : 'Chimes off'}</button></p>
@@ -117,30 +124,31 @@ function render() {
       <div class="section-head"><h2>Got some time?</h2></div>
       <p class="hint">Pick how long you have. Animetro fills it from what you're watching (closest to finishing first), then the best-rated shows on your Planning list.</p>
       <div class="fit-chips">
-        ${[[30, '30 min'], [60, '1 hour'], [120, '2 hours'], [180, 'Movie night, 3h'], [420, 'Long flight, 7h']].map(([m, l]) => `<button class="tag" data-fit="${m}" aria-pressed="${budget === m}">${l}</button>`).join('')}
+        ${([[30, '30 min'], [60, '1 hour'], [120, '2 hours'], [180, 'Movie night, 3h'], [420, 'Long flight, 7h']] as const).map(([m, l]) => `<button class="tag" data-fit="${m}" aria-pressed="${budget === m}">${l}</button>`).join('')}
         <label class="fit-custom"><input type="number" min="10" max="2000" step="5" id="fit-min" placeholder="Minutes" value="${budget && ![30, 60, 120, 180, 420].includes(budget) ? budget : ''}"><span>min</span></label>
       </div>
       <div id="fit"></div>
     </section>`;
 
-  $('#recaps')?.addEventListener('click', () => {
+  $maybe('#recaps')?.addEventListener('click', () => {
     setRecap(!recapOn());
     render();
     toast(recapOn() ? 'Recaps on: shows you\'re watching get a recap of where you stopped.' : 'Recaps off: only paused shows get one.');
-    $('#recaps')?.focus();
+    $maybe('#recaps')?.focus();
   });
-  $('#sound')?.addEventListener('click', e => {
+  $maybe('#sound')?.addEventListener('click', e => {
+    const b = e.target as HTMLElement;
     setSound(!soundOn());
-    e.target.textContent = soundOn() ? 'Chimes on' : 'Chimes off';
-    e.target.setAttribute('aria-pressed', soundOn());
+    b.textContent = soundOn() ? 'Chimes on' : 'Chimes off';
+    b.setAttribute('aria-pressed', String(soundOn()));
     if (soundOn()) chime('done');
   });
   if (budget) showFit();
 }
 
-function ride({ e, r }) {
-  const m = e.media, total = m.episodes, next = m.nextAiringEpisode;
-  const pct = total ? Math.min(100, (e.progress / total) * 100) : r.out ? (e.progress / r.out) * 100 : 0;
+function ride({ e, r }: Row): string {
+  const m = e.media, total = m.episodes, next = m.nextAiringEpisode, progress = e.progress ?? 0, canWrite = !!user?.canWrite;
+  const pct = total ? Math.min(100, (progress / total) * 100) : r.out ? (progress / r.out) * 100 : 0;
   const status = r.last ? '<b class="last-ep">Last episode!</b>'
     : r.left > 1 ? `${r.left} episode${r.left === 1 ? '' : 's'} ${r.airing ? 'ready' : 'left'} · ${minutes(r.minutes)}`
     : r.left === 1 && r.out === 1 ? `One sitting · ${minutes(r.minutes)}`
@@ -149,7 +157,7 @@ function ride({ e, r }) {
     : m.status === 'NOT_YET_RELEASED' ? 'Not aired yet'
     : r.airing ? 'Caught up'
     : 'Every episode watched';
-  const canPlus = user.canWrite && (r.more || (!r.airing && total && e.progress < total));
+  const canPlus = canWrite && (r.more || (!r.airing && total && progress < total));
   return `
     <div class="ride${r.last ? ' is-last' : ''}${nsfw(m)}" style="--c:${tint(m, 'var(--platform)')}" data-id="${m.id}">
       <a class="ride-cover" href="anime.html?id=${m.id}"><img src="${cover(m)}" alt="" loading="lazy"></a>
@@ -158,39 +166,41 @@ function ride({ e, r }) {
         <div class="bar"><i style="width:${pct}%"></i></div>
         <p class="ride-status">Ep ${e.progress}${total ? ` / ${total}` : ''} · ${status}</p>
         ${next ? `<p class="ride-next">Ep ${next.episode} airs in <b data-at="${next.airingAt}">${countdown(next.airingAt - Date.now() / 1000)}</b></p>` : ''}
-        ${!r.left && !r.airing && user.canWrite && e.status !== 'COMPLETED' ? `<button class="tag add" data-complete${pending.has(m.id) ? ' disabled' : ''}>Mark completed</button>` : ''}
-        ${recapOn() && e.progress > 0 ? `<a class="ride-recap" href="anime.html?id=${m.id}&recap=1">Recap ↩</a>` : ''}
+        ${!r.left && !r.airing && canWrite && e.status !== 'COMPLETED' ? `<button class="tag add" data-complete${pending.has(m.id) ? ' disabled' : ''}>Mark completed</button>` : ''}
+        ${recapOn() && progress > 0 ? `<a class="ride-recap" href="anime.html?id=${m.id}&recap=1">Recap ↩</a>` : ''}
       </div>
-      ${canPlus ? `<button class="ride-plus" data-plus aria-label="Watched episode ${e.progress + 1}"${pending.has(m.id) ? ' disabled' : ''}>+1</button>` : ''}
+      ${canPlus ? `<button class="ride-plus" data-plus aria-label="Watched episode ${progress + 1}"${pending.has(m.id) ? ' disabled' : ''}>+1</button>` : ''}
     </div>`;
 }
 
 // What to focus after a redraw: the same control, found again by what it is and which show it belongs to.
-function focusKey(el) {
+function focusKey(el: Element): string | null {
   if (el.id) return `#${CSS.escape(el.id)}`;
-  const card = el.closest('.ride');
-  const box = card ? `.ride[data-id="${card.dataset.id}"] ` : el.closest('.fit-list') ? '.fit-list ' : el.closest('.paused') ? '.paused ' : '';
+  const card = el.closest<HTMLElement>('.ride');
+  const box = card ? `.ride[data-id="${card.dataset['id']}"] ` : el.closest('.fit-list') ? '.fit-list ' : el.closest('.paused') ? '.paused ' : '';
   const attr = ['data-plus', 'data-complete', 'data-fit'].find(a => el.hasAttribute(a));
-  if (attr) return `${box}[${attr}${el.getAttribute(attr) ? `="${CSS.escape(el.getAttribute(attr))}"` : ''}]`;
-  if (el.matches('a[href]')) return `${box}a[href="${CSS.escape(el.getAttribute('href'))}"]`;
+  const value = attr && el.getAttribute(attr);
+  if (attr) return `${box}[${attr}${value ? `="${CSS.escape(value)}"` : ''}]`;
+  if (el.matches('a[href]')) return `${box}a[href="${CSS.escape(el.getAttribute('href') ?? '')}"]`;
   return null;
 }
 
 page.addEventListener('click', async ev => {
-  const card = ev.target.closest('.ride');
-  const plus = ev.target.closest('[data-plus]'), done = ev.target.closest('[data-complete]');
-  if (card && (plus || done)) {
-    const e = riding.find(x => x.media.id === +card.dataset.id), m = e?.media;
-    if (!e || pending.has(m.id)) return;
-    const progress = logged(e.progress, m, !!done);
+  const card = closest(ev, '.ride');
+  const plus = closest<HTMLButtonElement>(ev, '[data-plus]'), done = closest<HTMLButtonElement>(ev, '[data-complete]');
+  const button = plus || done;
+  if (card && button) {
+    const e = riding.find(x => x.media.id === Number(card.dataset['id'])), m = e?.media;
+    if (!e || !m || pending.has(m.id)) return;
+    const progress = logged(e.progress ?? 0, m, !!done);
     if (progress == null) return; // +1 past the final episode
     pending.add(m.id);
     saves++;
-    const finished = done || finishes(progress, m), button = plus || done, hold = holdFocus(document, page, button);
+    const finished = !!done || finishes(progress, m), hold = holdFocus(document, page, button);
     let saved = false;
     button.disabled = true;
     // the card shows your entry as it was when the page loaded: saved only if AniList still has it like that
-    const r = await saveChecked([{ id: m.id, seen: e, change: { progress, ...(finished ? { status: 'COMPLETED' } : {}) } }]);
+    const r = await saveChecked([{ id: m.id, seen: e, change: { progress, ...(finished ? { status: 'COMPLETED' as const } : {}) } }]);
     if (r.saved.has(m.id)) {
       e.progress = progress;
       if (finished) {
@@ -223,19 +233,20 @@ page.addEventListener('click', async ev => {
     refocus(page, to);
     return;
   }
-  const chip = ev.target.closest('[data-fit]');
-  if (chip) { budget = +chip.dataset.fit; $('#fit-min').value = ''; markChips(); showFit(); }
+  const chip = closest(ev, '[data-fit]');
+  if (chip) { budget = Number(chip.dataset['fit']); $<HTMLInputElement>('#fit-min').value = ''; markChips(); showFit(); }
 });
 page.addEventListener('input', ev => {
-  if (ev.target.id !== 'fit-min') return;
-  budget = Math.min(2000, +ev.target.value || 0);
+  const input = ev.target as HTMLInputElement;
+  if (input.id !== 'fit-min') return;
+  budget = Math.min(2000, Number(input.value) || 0);
   markChips();
   showFit();
 });
-const markChips = () => document.querySelectorAll('[data-fit]').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.fit === budget)));
+const markChips = () => document.querySelectorAll<HTMLElement>('[data-fit]').forEach(b => b.setAttribute('aria-pressed', String(Number(b.dataset['fit']) === budget)));
 
-function showFit() {
-  const el = $('#fit');
+function showFit(): void {
+  const el = $maybe('#fit');
   if (!el || budget < 10) { if (el) el.innerHTML = ''; return; }
   const { picks, used } = fit(budget, riding, planning);
   if (!picks.length) { el.innerHTML = `<p class="hint">Nothing fits in ${minutes(budget)}. Even one episode runs longer.</p>`; return; }
@@ -250,7 +261,7 @@ function showFit() {
     <p class="hint">Fills ${minutes(used)} of ${minutes(budget)}.${budget - used >= 10 ? ` ${minutes(budget - used)} left over for snacks.` : ''}</p>`;
 }
 
-function welcome() {
+function welcome(): void {
   page.innerHTML = `
     <section class="home-hero">
       <h1>All aboard</h1>
@@ -260,9 +271,9 @@ function welcome() {
 }
 
 setInterval(() => {
-  document.querySelectorAll('[data-at]').forEach(el => (el.textContent = countdown(el.dataset.at - Date.now() / 1000)));
+  document.querySelectorAll<HTMLElement>('[data-at]').forEach(el => (el.textContent = countdown(Number(el.dataset['at']) - Date.now() / 1000)));
   if (!document.hidden) live.tick();
 }, 1000);
 // data-ready tells the Mac app's self-test whether the page really loaded
-boot().then(() => (document.documentElement.dataset.ready = 'ok'))
-  .catch(e => { fail(page, e); document.documentElement.dataset.ready = 'error'; });
+boot().then(() => (document.documentElement.dataset['ready'] = 'ok'))
+  .catch((e: unknown) => { fail(page, e); document.documentElement.dataset['ready'] = 'error'; });

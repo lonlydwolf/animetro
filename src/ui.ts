@@ -48,6 +48,8 @@ export const STATUS: Readonly<Record<MediaListStatus, string>> = {
   CURRENT: 'Watching', PLANNING: 'Planning', COMPLETED: 'Completed',
   DROPPED: 'Dropped', PAUSED: 'Paused', REPEATING: 'Rewatching',
 };
+// A list status as words, or '' when AniList sent none.
+export const statusLabel = (s: MediaListStatus | null | undefined): string => (s ? STATUS[s] : '');
 export const FORMAT: Readonly<Partial<Record<string, string>>> = {
   TV: 'TV', TV_SHORT: 'TV short', MOVIE: 'Movie', SPECIAL: 'Special', OVA: 'OVA', ONA: 'ONA', MUSIC: 'Music video',
 };
@@ -207,7 +209,7 @@ export function card(m: CardMedia, entry?: { status?: MediaListStatus | null } |
       <div class="poster">
         <img src="${cover(m)}" alt="" loading="lazy">
         ${m.averageScore ? `<span class="score">${m.averageScore}</span>` : ''}
-        ${entry ? `<span class="ribbon s-${entry.status}">${entry.status ? STATUS[entry.status] : undefined}</span>` : ''}
+        ${entry ? `<span class="ribbon s-${entry.status}">${statusLabel(entry.status)}</span>` : ''}
         ${m.isAdult ? '<span class="adult-badge">18+</span>' : ''}
       </div>
       <b>${esc(title(m))}</b>
