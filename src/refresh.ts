@@ -3,10 +3,16 @@
 // countdown times in AniList's seconds, so tests/refresh.test.mjs runs it.
 export const AWAY = 60e3, GAP = 60e3, RETRIES = 5;
 
-export function refresher({ away = AWAY, gap = GAP, retries = RETRIES } = {}) {
-  let hiddenAt = null, last = -Infinity;
-  const tried = new Map(); // airingAt -> refreshes started since it passed (AniList can take a while to move on)
-  const past = (ats, now) => ats.filter(at => at * 1000 <= now);
+export interface Refresher {
+  hide(now: number): void;
+  show(now: number): boolean;
+  due(ats: number[], now: number): boolean;
+  start(now: number, ats?: number[]): boolean;
+}
+export function refresher({ away = AWAY, gap = GAP, retries = RETRIES }: { away?: number; gap?: number; retries?: number } = {}): Refresher {
+  let hiddenAt: number | null = null, last = -Infinity;
+  const tried = new Map<number, number>(); // airingAt -> refreshes started since it passed (AniList can take a while to move on)
+  const past = (ats: number[], now: number) => ats.filter(at => at * 1000 <= now);
   return {
     // the window was hidden or lost focus; the earliest moment counts
     hide(now) { hiddenAt ??= now; },
@@ -31,9 +37,20 @@ export function refresher({ away = AWAY, gap = GAP, retries = RETRIES } = {}) {
 // Nothing starts while you're busy or typing (it waits, and tick() starts it once allowed). Data that arrives after
 // a +1 started is dropped and asked for again. Data that arrives while you're typing waits until you're done
 // (settle(), on blur or change); the latest arrival wins.
-export function refreshes({ load, show, saves, busy, editing, ats = () => [], now = () => Date.now(), policy = refresher() }) {
-  let want = false, running = false, held = null;
-  const stale = started => saves() !== started || busy();
+export interface RefreshParts<D> {
+  load(): Promise<D>;
+  show(d: D): void;
+  saves(): number;
+  busy(): boolean;
+  editing(): boolean;
+  ats?: () => number[];
+  now?: () => number;
+  policy?: Refresher;
+}
+export interface Refreshes { request(): Promise<void>; settle(): void; tick(): void; hide(): void; back(): void }
+export function refreshes<D>({ load, show, saves, busy, editing, ats = () => [], now = () => Date.now(), policy = refresher() }: RefreshParts<D>): Refreshes {
+  let want = false, running = false, held: { d: D; started: number } | null = null;
+  const stale = (started: number) => saves() !== started || busy();
   async function request() {
     if (running) return; // the one on its way covers this
     want = true;
@@ -57,8 +74,8 @@ export function refreshes({ load, show, saves, busy, editing, ats = () => [], no
       if (stale(started)) want = true;
       else { want = false; show(d); }
     },
-    tick() { if (want || policy.due(ats(), now())) request(); }, // every second while the page is visible
+    tick() { if (want || policy.due(ats(), now())) void request(); }, // every second while the page is visible
     hide() { policy.hide(now()); }, // the window was hidden or lost focus
-    back() { if (policy.show(now())) request(); }, // and it's back
+    back() { if (policy.show(now())) void request(); }, // and it's back
   };
 }
