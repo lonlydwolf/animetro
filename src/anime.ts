@@ -1,4 +1,4 @@
-import type { AiringEpisode, CharacterEdge, ExternalLink, FuzzyDate, Media, MediaEdge, MediaListCollection, MediaListStatus, MediaRank, MediaTag, MediaTitle, Rider, StreamingEpisode, Studio } from './anilist.js';
+import type { Airing, CharacterEdge, ExternalLink, FuzzyDate, Media, MediaEdge, MediaListCollection, MediaListStatus, MediaRank, MediaTag, MediaTitle, Rider, StreamingEpisode, Studio } from './anilist.js';
 import { gql, title, plainText, CARD, prefs, inApp, store } from './api.js';
 import { header, $, $maybe, closest, esc, message, qs, FORMAT, STATUS, statusLabel, minutes, countdown, cards, toast, fail, listNote, adultGate, nsfw, safeUrl, safeColor, cover, tint, type CardMedia } from './ui.js';
 import { siteLinks, type SiteLink } from './streams.js';
@@ -42,9 +42,10 @@ interface CastEdge {
   node: { name: { full?: string | null }; image?: { medium?: string | null } | null };
   voiceActors: { name: { full?: string | null }; image?: { medium?: string | null } | null }[];
 }
-type Listed = 'title' | 'genres' | 'tags' | 'studios' | 'airingSchedule' | 'rankings' | 'externalLinks' | 'stats' | 'characters' | 'recommendations' | 'relations';
+type Listed = 'nextAiringEpisode' | 'title' | 'genres' | 'tags' | 'studios' | 'airingSchedule' | 'rankings' | 'externalLinks' | 'stats' | 'characters' | 'recommendations' | 'relations';
 type AnimeMedia = Omit<Media, Listed> & {
-  title: MediaTitle; genres: string[]; tags: MediaTag[]; studios: { nodes: Studio[] }; airingSchedule: { nodes: AiringEpisode[] };
+  nextAiringEpisode?: Airing | null;
+  title: MediaTitle; genres: string[]; tags: MediaTag[]; studios: { nodes: Studio[] }; airingSchedule: { nodes: Airing[] };
   rankings: MediaRank[]; externalLinks: ExternalLink[]; stats: { scoreDistribution: { score: number; amount: number }[] };
   characters: { edges: CastEdge[] }; recommendations: { nodes: { mediaRecommendation: CardMedia | null }[] };
   relations: { edges: (Pick<MediaEdge, 'relationType'> | null)[] };

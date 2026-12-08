@@ -39,7 +39,7 @@ const PERSONA: Readonly<Partial<Record<string, readonly [name: string, blurb: st
 
 // What Pass asks AniList for: these statistics always come back, as numbers or (possibly empty) lists.
 type PassStats = With<UserAnimeStatistics, 'count' | 'episodesWatched' | 'minutesWatched' | 'statuses' | 'genres'>;
-type CurrentMedia = Pick<Media, 'id' | 'episodes' | 'isAdult' | 'title' | 'coverImage' | 'nextAiringEpisode'>;
+type CurrentMedia = Pick<Media, 'id' | 'episodes' | 'isAdult' | 'title' | 'coverImage' | 'nextAiringEpisode'>; // its episode and timeUntilAiring
 type Current = { progress: number; media: CurrentMedia };
 interface PassData {
   User: { createdAt: number; statistics: { anime: PassStats } };
