@@ -1,8 +1,8 @@
-import type { AiringEpisode, Media } from './anilist.js';
+import type { Airing, Media } from './anilist.js';
 import { gql, me, title, listStatus, prefs, type ListBadge } from './api.js';
 import { header, $, esc, countdown, cover, closest } from './ui.js';
 
-type Departure = Pick<AiringEpisode, 'episode' | 'airingAt'> & { media: Media };
+type Departure = Pick<Airing, 'episode' | 'airingAt'> & { media: Media };
 
 header();
 const startOfDay = (off: number): Date => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + off); return d; };

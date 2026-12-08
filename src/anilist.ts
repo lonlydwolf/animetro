@@ -46,12 +46,16 @@ export interface MediaTag {
 export interface AiringEpisode {
   id?: number;
   episode: number;
-  airingAt: number;
+  // each query asks for one or both of these, so neither is promised
+  airingAt?: number;
   timeUntilAiring?: number;
   media?: Media | null;
 }
 
 /** A relation as AniList sends it. Either side can be null: a node AniList won't show, a relation it can't name. */
+/** An airing episode from a query that asked for airingAt. */
+export type Airing = AiringEpisode & { airingAt: number };
+
 export interface MediaEdge {
   relationType?: MediaRelation | null;
   node?: Media | null;
@@ -243,7 +247,7 @@ export interface UserAnimeStatistics {
   studios?: (StatCount & { studio?: Studio })[];
   voiceActors?: (StatCount & { voiceActor?: { name?: { full?: string | null } } })[];
   staff?: (StatCount & { staff?: { name?: { full?: string | null } } })[];
-  scores?: (StatCount & { score: number })[];
+  scores?: (StatCount & { score?: number })[]; // My pass asks for the counts only
 }
 
 /** A GraphQL error as AniList sends it. */

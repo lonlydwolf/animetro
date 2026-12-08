@@ -1,4 +1,4 @@
-import type { Media, MediaList, MediaListCollection, Rider } from './anilist.js';
+import type { Airing, Media, MediaList, MediaListCollection, Rider } from './anilist.js';
 import { gql, me, title, prefs } from './api.js';
 import { header, $, $maybe, esc, countdown, minutes, toast, fail, cover, tint, nsfw, closest } from './ui.js';
 import { remaining, fit, finishes, logged, type Remaining } from './fit.js';
@@ -12,7 +12,7 @@ header();
 const page = $('#page');
 const M = 'id title{english romaji} episodes duration format status averageScore isAdult coverImage{large color} nextAiringEpisode{episode airingAt}';
 // A list entry as Home's query asks for it (M is the media's fields).
-type HomeEntry = Pick<MediaList, 'status' | 'progress' | 'updatedAt'> & { media: Media };
+type HomeEntry = Pick<MediaList, 'status' | 'progress' | 'updatedAt'> & { media: Omit<Media, 'nextAiringEpisode'> & { nextAiringEpisode?: Airing | null } };
 type Lists = Record<'riding' | 'planning' | 'paused', MediaListCollection<HomeEntry>>;
 let user: Rider | null = null, riding: HomeEntry[] = [], planning: HomeEntry[] = [], paused: HomeEntry[] = [], budget = 0;
 const pending = new Set<number>(); // shows with a save on its way; their buttons stay off across redraws

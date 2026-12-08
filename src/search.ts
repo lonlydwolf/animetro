@@ -1,4 +1,4 @@
-import type { AiringEpisode, Media } from './anilist.js';
+import type { Airing, Media } from './anilist.js';
 import { gql, title, CARD, prefs, adultArg } from './api.js';
 import { header, searchBox, $, esc, cards, countdown, fail, cover, tint, type CardMedia } from './ui.js';
 
@@ -24,7 +24,7 @@ $('#moods').innerHTML = MOODS.map(([c, l, name, blurb, q]) => `
     <span><b>${name}</b><small>${blurb}</small></span>
   </a>`).join('');
 
-type Soon = Pick<AiringEpisode, 'episode' | 'airingAt'> & { media: Media };
+type Soon = Pick<Airing, 'episode' | 'airingAt'> & { media: Media };
 const now = Math.floor(Date.now() / 1000);
 gql<{ trending: { media: CardMedia[] }; soon: { airingSchedules: Soon[] } }>(`query($now:Int,$a:Boolean){
   trending: Page(perPage:14){ media(type:ANIME,sort:TRENDING_DESC,isAdult:$a){ ${CARD} } }
