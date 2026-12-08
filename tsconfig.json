@@ -9,8 +9,6 @@
     "module": "nodenext",
     "moduleResolution": "nodenext",
     "moduleDetection": "legacy",
-    "allowJs": true,
-    "checkJs": false,
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "noImplicitOverride": true,
