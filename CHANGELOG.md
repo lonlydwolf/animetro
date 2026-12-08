@@ -4,6 +4,12 @@ All notable changes to Animetro. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+### Changed
+- The app's scripts are now TypeScript (`src/`), compiled one file to one ES module into `web/js/` with `npm run build`. There's still no bundler and no runtime dependency, but running from a clone now needs `npm ci` first (`npm start`, `npm test` and `./macos/build.sh` build for you). AniList's data has types, `tsc` runs in strict mode, and ESLint checks the TypeScript with type information, all in CI. The app behaves as before.
+
+### Fixed
+- A list status AniList leaves out now shows as nothing, not as "undefined", on cards, the line page and the show page.
+
 ## [1.3.0] - 2026-11-17
 
 ### Added

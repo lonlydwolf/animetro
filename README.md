@@ -25,10 +25,11 @@ Or download `Animetro-<version>-macOS.zip` from the [latest release](https://git
 
 The app isn't notarized by Apple (that needs a paid developer account), so the first time macOS says it can't check it. Open it once with **right-click › Open › Open**, or go to System Settings › Privacy & Security and click **Open Anyway**. In Terminal, `xattr -dr com.apple.quarantine /Applications/Animetro.app` does the same.
 
-Build it yourself (needs Xcode or the Command Line Tools, `xcode-select --install`):
+Build it yourself (needs Xcode or the Command Line Tools, `xcode-select --install`, and Node 20 or later):
 
 ```sh
 cd animetro
+npm ci                       # TypeScript, which compiles the app's scripts
 ./macos/build.sh             # -> build/Animetro.app
 ./macos/build.sh --install   # also copies it to /Applications
 ```
@@ -37,28 +38,32 @@ cd animetro
 
 ```sh
 cd animetro
-python3 -m http.server 5180 --bind 127.0.0.1 --directory web   # or: npm start
+npm ci       # dev tools only (TypeScript, ESLint); the app has no runtime dependencies
+npm start    # compiles src/ into web/js/, then serves web/ at http://localhost:5180
 ```
 
-Open http://localhost:5180. It has no build step and no dependencies. Any static file server works, but it has to be a server, because ES modules won't load from `file://`.
+Open http://localhost:5180. The app's scripts are written in TypeScript (`src/`) and compiled one file to one plain ES module in `web/js/`, with no bundler. Once built, `web/` is static files and any static file server works (`python3 -m http.server 5180 --bind 127.0.0.1 --directory web`), but it has to be a server, because ES modules won't load from `file://`.
 
 ### Developing
 
-- Browser: run the server above and reload.
-- Mac app: `./macos/dev.sh` runs the app against the files in `web/`, so an edit only needs **⌘R** in the app. Right-click › **Inspect Element** opens Safari's Web Inspector. Only changes to `macos/Animetro.swift` need a rebuild (the script does it for you).
+- Browser: run `npm run watch` (recompiles `src/` on every save) next to the server above, and reload.
+- Mac app: `./macos/dev.sh` compiles and watches `src/`, then runs the app against the files in `web/`, so an edit only needs **⌘R** in the app. Right-click › **Inspect Element** opens Safari's Web Inspector. Only changes to `macos/Animetro.swift` need a rebuild (the script does it for you).
 
-Run the tests (Node 20 or later, no install needed):
+Run the checks (Node 20 or later, after `npm ci`):
 
 ```sh
-npm test
+npm run typecheck   # TypeScript, strict
+npm test            # compiles, then runs the tests against web/js/
+npm run lint
 ```
 
 ## Project layout
 
 ```
-web/            the app: one HTML page per screen, css/, js/ (ES modules), img/
-  js/           pure logic (order, score, fit, odds, map, carriage, journal, stubs, year, streams, simkl, jingles) is kept
-                apart from the page scripts so it can be tested without a browser
+src/            the app's scripts, in TypeScript: one module per page, plus anilist.ts (AniList's data as types),
+                api.ts, ui.ts and the pure logic (order, score, fit, odds, map, carriage, journal, stubs, year,
+                streams, simkl, jingles), kept apart from the page scripts so it can be tested without a browser
+web/            the app: one HTML page per screen, css/, img/, and js/ (src/ compiled by `npm run build`; not in git)
 macos/          the Mac app: Animetro.swift, Info.plist, icon, build.sh, dev.sh, selftest.sh,
                 test.sh and its Swift unit tests in tests/
 tests/          node:test unit tests per module, plus structure checks
@@ -67,9 +72,13 @@ tests/          node:test unit tests per module, plus structure checks
 
 | Command | What it does |
 |---|---|
-| `npm start` | Serve `web/` at http://localhost:5180 (this computer only) |
-| `npm test` | Run all tests |
-| `npm run lint` | ESLint (`npm install` first; dev tools only) |
+| `npm ci` | Install the dev tools (TypeScript, ESLint). Needed before any command below |
+| `npm run build` | Compile `src/` into `web/js/` |
+| `npm run watch` | The same, again on every save |
+| `npm run typecheck` | Type-check `src/` without writing anything |
+| `npm start` | Build, then serve `web/` at http://localhost:5180 (this computer only) |
+| `npm test` | Build, then run all tests |
+| `npm run lint` | ESLint, with type information for `src/` |
 | `npm run build:mac` | Build `build/Animetro.app` |
 | `npm run dev:mac` | Run the Mac app against `web/` (edit, then ⌘R) |
 | `./macos/test.sh` | Unit-test the Mac app's Swift code (no internet needed) |
@@ -86,7 +95,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the workflow, [SECURITY.md](SECURITY.
 | **History** (`history.html`) | Your watch history from AniList's activity feed: episodes and time watched this week, your daily streak, a 6-month ride calendar (brighter squares = more logged), and a day-by-day timeline you can filter (episodes, completions, plans and drops). Older entries load as you scroll. **Year on the rails** reviews a whole year when you ask for it (this year, last year, or any earlier year with activity): episodes and time ridden, your busiest line, your longest streak (in your own time zone), the studio districts you rode for the first time, the shows you completed, the busiest month, and your first and last ride. It reads that year's entire activity feed, 50 updates a request, so the numbers are exact; a busy year takes a minute or two under AniList's rate limit, with a progress bar while it loads. The year stays in the page's memory only. **Share poster** saves it as an image. |
 | **My map** (`map.html`) | Your personal metro map: every franchise you've touched is a line, every season, movie and OVA a station, filled in as you ride them (with the next unwatched stop included). Lines are grouped into studio districts; single-entry franchises sit under One-stop lines. **Rewind** slides the map back to any year (or plays it forward with ▶) to watch your network grow, from your list's finish dates, using start dates where AniList has no finish date. The same **Express / Rapid / Local** toggle as the line map hides the extras most people skip, and the ridden and end-to-end counts follow it. **Ride with a friend** (`map.html?with=<username>`) lays a friend's public AniList map over yours: lines you've both ridden come first, each station shows whether you, they or both of you rode it (a ring, a square or a transfer pill), a **Shared lines** filter shows only those, and their lines you've never been on are listed below. A **compatibility** score from 0 to 100 adds how much your lists overlap and how closely you score the shows you've both scored (on a 100-point scale, with an allowance for star and face formats), shows how it got there, and says so when there's too little in common to judge. **Ride together** lists the shows on both your Planning lists, out now first, then by AniList score. Rewind is off while a friend rides along, and nothing about them is stored. |
 | **Line map** (`line.html`) | Watch order for a franchise. **Share card** saves the line as an image. Switch between release order and story order (prequels first). Three services: **Express** (main story only), **Rapid** (the default: main story plus the extras most fans watch) and **Local** (every stop, with skippable ones labelled). AniList has no "canon" flag, so skippable stops are read from the crowd: a side story, movie or special that only a few % of the main show's audience has on their list, recaps, chibi shorts, and extras of 15 minutes or less. Movies linked as sequels but almost nobody watched are flagged as probable compilations. Anything out for less than 6 months isn't judged yet. Spin-offs and other versions (remakes, earlier adaptations) branch off the track at **junctions**, right after the stop they connect to, each linking to its own line. Filler episodes inside a series aren't detected. A planner works out the total ride time and the date you'll finish at N episodes a day. When your AniList is connected, it marks what you've watched, shows "You are here", and can add every unwatched entry to Planning in one click. |
-| **Anime** (`anime.html`) | Details, a "vibe check" from tag strength (spoiler tags hidden), score spread, rankings, cast with voice actors, trailer, recommendations, and list controls (status, +1 episode). **Will you finish it?** estimates your chance of finishing the show from your own history (shows you left untouched for 3+ months count as quietly dropped), with the reasons. **Where to watch** lists official streams from AniList, then the free sites [everythingmoe.com](https://everythingmoe.com/) ranks highest (hentai sites for 18+ titles). Most links search that site for the show; the rest open the site and copy the title for you to paste. The site list lives in `js/streams.js`. These sites change domains often, so update it from everythingmoe when links stop working. An **Episodes** tab lists every episode with its English and Japanese title, air date, length and a summary behind a click, as a plain **List** or as **Icons** with each episode's picture. It marks what you've watched and your next episode, counts down to upcoming ones, links to Crunchyroll when AniList has the link, and **Watched up to here** sets your progress in one click. Long shows come in ranges of 100, opening on the one with your next episode. Titles and pictures come from [Kitsu](https://kitsu.app) (free, no key); the episode count and air times from AniList. **Themes** plays the show's openings and endings (song, artists, episodes), audio only, from [AnimeThemes](https://animethemes.moe), once you switch on [Opening jingles](#opening-jingles-off-by-default). |
+| **Anime** (`anime.html`) | Details, a "vibe check" from tag strength (spoiler tags hidden), score spread, rankings, cast with voice actors, trailer, recommendations, and list controls (status, +1 episode). **Will you finish it?** estimates your chance of finishing the show from your own history (shows you left untouched for 3+ months count as quietly dropped), with the reasons. **Where to watch** lists official streams from AniList, then the free sites [everythingmoe.com](https://everythingmoe.com/) ranks highest (hentai sites for 18+ titles). Most links search that site for the show; the rest open the site and copy the title for you to paste. The site list lives in `src/streams.ts`. These sites change domains often, so update it from everythingmoe when links stop working. An **Episodes** tab lists every episode with its English and Japanese title, air date, length and a summary behind a click, as a plain **List** or as **Icons** with each episode's picture. It marks what you've watched and your next episode, counts down to upcoming ones, links to Crunchyroll when AniList has the link, and **Watched up to here** sets your progress in one click. Long shows come in ranges of 100, opening on the one with your next episode. Titles and pictures come from [Kitsu](https://kitsu.app) (free, no key); the episode count and air times from AniList. **Themes** plays the show's openings and endings (song, artists, episodes), audio only, from [AnimeThemes](https://animethemes.moe), once you switch on [Opening jingles](#opening-jingles-off-by-default). |
 | **Explore** (`explore.html`) | Filter by genres, tags, format, season, year, minimum score, and **ticket class**: Everyone, Teen, Mature, or 18+ only. AniList has no official age rating, so Everyone and Teen are estimated from genres and tags. **New to me** hides anything you've watched, are watching or dropped. Filters live in the URL, so a search can be shared as a link. |
 | **For you** (`foryou.html`) | Suggestions from your watched list: **Next stops** (sequels to shows you finished but never started), **Your taste line** and **Hidden gems** (shows matching the tags you score highest, with a match %), what fans of your favourites loved, and your Planning list sorted by how well each show fits you. |
 | **Rate** (`rate.html`) | **Rapid rating**: every show you've finished but never scored, one at a time, most recent first. Press a number (or tap a button) and the next show pulls in; the score saves to AniList in the background and the show leaves the queue. The buttons follow your AniList score format (10 points, 100 points in tens, 5 stars or 3 faces). **S** skips one for now, **U** or ⌘Z undoes the last score, and clicking a cover in **Next stops** rates that one first. A score that doesn't save puts the show back with a message. Needs an AniList login. |
@@ -95,7 +104,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the workflow, [SECURITY.md](SECURITY.
 | **Name that opening** (`quiz.html`) | A quiz from your own list: ten stops, each a 15-second clip of an opening from a show you've started or finished (not Planning). Pick the show from four (or press 1 to 4); the reveal shows its cover and the song, which keeps playing. The round is a metro line of green and red stations, and the end is a ticket with your score and a rank from the rider-rank tiers. Sibling seasons never share a round. Needs AniList (a username is enough) and [Opening jingles](#opening-jingles-off-by-default) on. Linked from the Gacha and an anime page's Themes panel. |
 | **Welcome back** (on anime pages) | Coming back to a show, a panel shows where you stopped and how long ago, your last two stops with pictures and summaries (opened one at a time, from Kitsu), the main cast, and the next stop's title only. Paused shows get it automatically; shows you're watching get a **Need a recap?** button, or the panel automatically after you switch **Recaps on** on the home page. Home also lists shows **Paused at the platform** with a link back to each one's recap. |
 | **Ticket stubs** (`tickets.html`) | Every show you've completed (or are rewatching) as a ticket stub, grouped by the year you finished it, newest first; shows with no finish date on AniList get their own **Arrival date not logged** group. Each stub has the show as a line in its cover color, origin to terminus (episode 1 to the last, or opening to end credits for a movie), the dates you boarded and arrived, ride time (episodes × episode length), your score in your own AniList format (10 or 100 points, 5 stars or 3 faces), a 再 stamp for rewatches, and a stub number: your nth completed show, counting 18+ shows too so the numbers don't change when 18+ is switched. **Share** saves any stub as an image. Linked from My pass and History. |
-| **My pass** (`pass.html`) | Your stats as a transit card with your AniList profile banner behind it (**Share my pass** saves it as an image), an "anime personality", a **rider rank** (ride points earn train tiers from Platform Ticket to Galaxy Express, with a progress bar to the next one; hover a tier for what it means and how far off it is), 37 **station stamps** to collect (milestones, formats, eras, genres, the people behind your shows and how you ride; uncollected ones show how close you are, collected ones say how you earned them on hover), a random pick from your Planning list, and +1 buttons for shows you're watching. **Livery** repaints the whole app: Last Train (the original), ten anime liveries (Evangelion Unit-01, Spirited Away, Your Name, Akira, Cowboy Bebop, Demon Slayer, Jujutsu Kaisen, One Piece, Sailor Moon, Frieren), Catppuccin Mocha, Macchiato and Frappé, and Dracula, Nord, Tokyo Night, Gruvbox, Rosé Pine and Solarized. Each has a dark and a light mode (Latte, Alucard, Dawn and Tokyo Day where the original has one), switched with the ☀/☾ button at the top of every page; until you press it, the mode follows your system. Every livery's text and buttons are checked for readable contrast in the tests. The Mac app's window and title bar follow along. Liveries live in `css/style.css` as `[data-theme]` blocks and are listed in `js/themes.js`. |
+| **My pass** (`pass.html`) | Your stats as a transit card with your AniList profile banner behind it (**Share my pass** saves it as an image), an "anime personality", a **rider rank** (ride points earn train tiers from Platform Ticket to Galaxy Express, with a progress bar to the next one; hover a tier for what it means and how far off it is), 37 **station stamps** to collect (milestones, formats, eras, genres, the people behind your shows and how you ride; uncollected ones show how close you are, collected ones say how you earned them on hover), a random pick from your Planning list, and +1 buttons for shows you're watching. **Livery** repaints the whole app: Last Train (the original), ten anime liveries (Evangelion Unit-01, Spirited Away, Your Name, Akira, Cowboy Bebop, Demon Slayer, Jujutsu Kaisen, One Piece, Sailor Moon, Frieren), Catppuccin Mocha, Macchiato and Frappé, and Dracula, Nord, Tokyo Night, Gruvbox, Rosé Pine and Solarized. Each has a dark and a light mode (Latte, Alucard, Dawn and Tokyo Day where the original has one), switched with the ☀/☾ button at the top of every page; until you press it, the mode follows your system. Every livery's text and buttons are checked for readable contrast in the tests. The Mac app's window and title bar follow along. Liveries live in `css/style.css` as `[data-theme]` blocks and are listed in `src/themes.ts`. |
 
 ### Departure chimes
 
