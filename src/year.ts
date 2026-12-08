@@ -120,6 +120,8 @@ function batch(rows: Row[]): { shows: number; day: string } | null {
 
 const ride = (r: Row): Ridden => ({ at: r.a.createdAt, day: r.day, media: r.a.media, verb: r.d.verb });
 
+export type Review = ReturnType<typeof review>;
+
 // New districts: studios first ridden this year. A studio is opened by the first show of its you logged riding this
 // year, unless your list says you rode the studio before: one of its shows started or finished before this year, or
 // one you'd ridden (watching, finished, paused, dropped) with no dates on AniList that you didn't ride this year,

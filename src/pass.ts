@@ -1,22 +1,23 @@
+import type { Media, MediaList, MediaListStatus, Rider, UserAnimeStatistics, With } from './anilist.js';
 import { gql, me, UnknownUser, title, CARD, clientId, setClientId, loginUrl, useUsername, logout, builtInLogin, loginRejected, prefs } from './api.js';
-import { header, $, esc, toast, cover, tint, safeUrl, nsfw, safeColor } from './ui.js';
-import { ride, TIERS } from './score.js';
+import { header, $, $maybe, closest, message, esc, toast, cover, tint, safeUrl, nsfw, safeColor } from './ui.js';
+import { ride, TIERS, type Ride } from './score.js';
 import { syncOn, simklConnected } from './simkl.js';
 import { chime } from './chime.js';
 import { passCard, showCard } from './share.js';
 import { picker } from './themes.js';
 import { lock } from './lock.js';
-import { saveChecked, describeEntry, notSaved } from './plan.js';
+import { saveChecked, describeEntry, notSaved, type Item } from './plan.js';
 
 header();
 const page = $('#page');
 
-const PROFILE = { blue: '#3db4f2', purple: '#c063ff', pink: '#fc9dd6', orange: '#ef881a', red: '#e13333', green: '#4cca51', gray: '#677b94' };
-const GENRE_COLOR = {
+const PROFILE: Readonly<Partial<Record<string, string>>> = { blue: '#3db4f2', purple: '#c063ff', pink: '#fc9dd6', orange: '#ef881a', red: '#e13333', green: '#4cca51', gray: '#677b94' };
+const GENRE_COLOR: Readonly<Partial<Record<string, string>>> = {
   Action: 'ginza', Adventure: 'namboku', Comedy: 'yurakucho', Drama: 'marunouchi', Fantasy: 'hanzomon', Romance: 'marunouchi',
   'Slice of Life': 'tozai', 'Sci-Fi': 'tozai', Mystery: 'fukutoshin', Psychological: 'chiyoda', Sports: 'hibiya', Supernatural: 'hanzomon',
 };
-const PERSONA = {
+const PERSONA: Readonly<Partial<Record<string, readonly [name: string, blurb: string]>>> = {
   Action: ['The Express Rider', 'You want momentum. Every episode should end mid-punch, and filler is a delay on the line.'],
   Adventure: ['The Explorer', 'You ride to the end of the line just to see what is there. Maps, journeys, found families.'],
   Comedy: ['The Night-Bus Comedian', 'You judge a show by how often it makes you snort. Plot is optional, timing is not.'],
@@ -36,17 +37,28 @@ const PERSONA = {
   'Mahou Shoujo': ['The Magical Pass Holder', 'Transformation sequences are non-negotiable. And yes, you know how dark the genre gets.'],
 };
 
-async function boot() {
-  let user;
+// What Pass asks AniList for: these statistics always come back, as numbers or (possibly empty) lists.
+type PassStats = With<UserAnimeStatistics, 'count' | 'episodesWatched' | 'minutesWatched' | 'statuses' | 'genres'>;
+type CurrentMedia = Pick<Media, 'id' | 'episodes' | 'isAdult' | 'title' | 'coverImage' | 'nextAiringEpisode'>;
+type Current = { progress: number; media: CurrentMedia };
+interface PassData {
+  User: { createdAt: number; statistics: { anime: PassStats } };
+  current: { mediaList: Current[] };
+}
+
+async function boot(): Promise<void> {
+  let user: Rider | null;
   try { user = await me(); } catch (err) {
     if (!(err instanceof UnknownUser)) throw err; // offline / AniList down: stuck() below
     // the saved username is gone (renamed or deleted): forget it and offer a fresh start
     logout();
     toast(`${err.message} Connect again below.`);
-    return connect();
+    connect();
+    return;
   }
-  if (!user) return connect();
-  const d = await gql(`query($u:Int){
+  if (!user) { connect(); return; }
+  const u = user;
+  const d = await gql<PassData>(`query($u:Int){
     User(id:$u){ createdAt statistics{anime{ count episodesWatched minutesWatched meanScore statuses{ status count }
       genres(limit:30,sort:COUNT_DESC){ genre count } formats{ format count } releaseYears(limit:200){ releaseYear count } lengths{ length count }
       countries{ country count } studios(limit:1,sort:COUNT_DESC){ count } voiceActors(limit:1,sort:COUNT_DESC){ count }
@@ -59,8 +71,9 @@ async function boot() {
   const genres = s.genres.slice(0, 6);
   const rank = ride(s);
   const top = genres[0]?.genre;
-  const [persona, blurb] = PERSONA[top] || ['The Commuter', 'Keep riding and your anime personality will show up here.'];
-  const pc = safeColor(PROFILE[user.options?.profileColor] || user.options?.profileColor, '#3db4f2'); // custom colors are hex
+  const [persona, blurb] = (top && PERSONA[top]) || ['The Commuter', 'Keep riding and your anime personality will show up here.'];
+  const profileColor = user.options?.profileColor;
+  const pc = safeColor((profileColor && PROFILE[profileColor]) || profileColor, '#3db4f2'); // custom colors are hex
   const totalG = genres.reduce((a, g) => a + g.count, 0) || 1;
 
   page.innerHTML = `
@@ -80,7 +93,7 @@ async function boot() {
       <div class="persona">
         ${top ? `<p class="hint" style="margin:0">Your anime personality</p><h2>${persona}</h2><p>${blurb}</p>
         <div class="genre-bars">${genres.map(g => `
-          <div class="vibe"><span>${esc(g.genre)}</span><div class="bar" style="--c:var(--${GENRE_COLOR[g.genre] || 'hibiya'})"><i style="width:${(g.count / genres[0].count) * 100}%"></i></div><span>${Math.round((g.count / totalG) * 100)}%</span></div>`).join('')}</div>`
+          <div class="vibe"><span>${esc(g.genre)}</span><div class="bar" style="--c:var(--${GENRE_COLOR[g.genre] || 'hibiya'})"><i style="width:${(g.count / (genres[0]?.count ?? g.count)) * 100}%"></i></div><span>${Math.round((g.count / totalG) * 100)}%</span></div>`).join('')}</div>`
         : `<h2>${persona}</h2><p>${blurb} AniList hasn't calculated stats for this profile yet.</p>`}
         <p style="display:flex;gap:10px;flex-wrap:wrap;margin-top:24px">
           <a class="btn ghost" href="${safeUrl(user.siteUrl) || 'https://anilist.co'}" target="_blank" rel="noopener">Open AniList profile</a>
@@ -120,18 +133,18 @@ async function boot() {
 
   $('#logout').onclick = () => { logout(); location.reload(); };
   const INK = ['#f39700', '#e60012', '#00a7db', '#00a650', '#9b7cb6', '#00ada9', '#bb641d', '#d7c447'];
-  $('#card').onclick = () => showCard(() => passCard({
-    name: user.name, avatar: user.avatar.large, banner: safeUrl(user.bannerImage) ? user.bannerImage : null, color: pc, since: new Date(d.User.createdAt * 1000).getFullYear(),
+  $('#card').onclick = () => void showCard(() => passCard({
+    name: u.name, avatar: u.avatar?.large, banner: safeUrl(u.bannerImage) ? u.bannerImage : null, color: pc, since: new Date(d.User.createdAt * 1000).getFullYear(),
     tier: rank.tier, points: rank.points, next: rank.next, pct: rank.pct, persona,
     stats: [[String(s.count), 'titles'], [s.episodesWatched.toLocaleString(), 'episodes'], [(s.minutesWatched / 1440).toFixed(1), 'days riding'], [s.meanScore ? String(Math.round(s.meanScore)) : '–', 'mean score']],
     stamps: [rank.stamps.filter(x => x.got).length, rank.stamps.length],
-    stampList: rank.stamps.map((x, i) => ({ ...x, c: INK[i % INK.length] })),
-  }), `${user.name}-animetro-pass.png`);
-  $('#pick').onclick = () => pick(user, planned);
+    stampList: rank.stamps.map((x, i) => ({ ...x, c: INK[i % INK.length]! })), // i % length is always an index of INK
+  }), `${u.name}-animetro-pass.png`);
+  $('#pick').onclick = () => void pick(u, planned);
   renderCurrent(user, d.current.mediaList.filter(x => !x.media.isAdult || prefs.adult())); // 18+ hidden unless switched on
 }
 
-function rankHTML({ points, parts, stamps, i, tier, next, pct }) {
+function rankHTML({ points, parts, stamps, i, tier, next, pct }: Ride): string {
   const got = stamps.filter(x => x.got).length;
   const INK = ['ginza', 'marunouchi', 'tozai', 'chiyoda', 'hanzomon', 'namboku', 'fukutoshin', 'yurakucho'];
   return `
@@ -160,8 +173,8 @@ function rankHTML({ points, parts, stamps, i, tier, next, pct }) {
     </section>`;
 }
 
-function renderCurrent(user, list) {
-  const el = $('#current');
+function renderCurrent(user: Rider, list: Current[]): void {
+  const el = $maybe('#current');
   if (!el) return;
   el.innerHTML = list.map(({ progress, media: m }) => {
     // total = episodes out so far (for the bar); only a known final count can complete the show
@@ -177,32 +190,36 @@ function renderCurrent(user, list) {
   }).join('');
   // What each card shows (these are your Watching entries). A +1 is saved only if AniList still has the entry like
   // that (saveChecked), and AniList's answer, saved or changed elsewhere, is what the card shows next.
-  const shown = new Map(list.map(({ progress, media: m }) => [m.id, { status: 'CURRENT', progress }]));
-  const once = lock(); // one save per show at a time
-  const draw = (b, p, total) => {
+  type Shown = Pick<MediaList, 'status' | 'progress'>;
+  const shown = new Map(list.map(({ progress, media: m }): [number, Shown] => [m.id, { status: 'CURRENT', progress }]));
+  const once = lock<number>(); // one save per show at a time
+  const draw = (b: HTMLElement, p: number, total: number) => {
     const journey = b.closest('.journey');
-    journey.querySelector('[data-progress]').textContent = p;
-    journey.querySelector('.bar i').style.width = `${total ? Math.min(100, (p / total) * 100) : 0}%`;
+    if (!journey) return; // the card was redrawn meanwhile
+    $('[data-progress]', journey).textContent = String(p);
+    $('.bar i', journey).style.width = `${total ? Math.min(100, (p / total) * 100) : 0}%`;
     if (total && p >= total) b.remove(); // caught up with what's out
   };
   el.addEventListener('click', e => {
-    const b = e.target.closest('[data-plus]');
+    const b = closest<HTMLButtonElement>(e, '[data-plus]');
     if (!b) return;
-    const id = +b.dataset.plus;
-    once(id, async () => {
+    const id = Number(b.dataset['plus']);
+    void once(id, async () => {
       b.disabled = true;
-      const total = +b.dataset.total, final = +b.dataset.final, seen = shown.get(id);
-      const progress = (seen.progress ?? 0) + 1, done = final > 0 && progress >= final;
-      const r = await saveChecked([{ id, seen, change: { progress, ...(done ? { status: 'COMPLETED' } : {}) } }]);
-      if (r.saved.has(id)) {
-        const now = r.saved.get(id), p = now.progress ?? progress, finished = now.status === 'COMPLETED';
+      const total = Number(b.dataset['total']), final = Number(b.dataset['final']), seen = shown.get(id);
+      const progress = (seen?.progress ?? 0) + 1, done = final > 0 && progress >= final;
+      const item: Item = { id, seen, change: { progress, ...(done ? { status: 'COMPLETED' as const } : {}) } };
+      const r = await saveChecked([item]);
+      const now = r.saved.get(id);
+      if (now) {
+        const p = now.progress ?? progress, finished = now.status === 'COMPLETED';
         shown.set(id, { status: now.status, progress: p });
         draw(b, p, total);
         chime(finished ? 'done' : 'tick');
         toast(finished ? 'Completed. End of the line!' : `Episode ${p} logged`);
       } else if (r.changed.has(id)) {
         // logged somewhere else meanwhile: show it as it is now, and log nothing
-        const now = r.changed.get(id);
+        const now = r.changed.get(id) ?? null;
         if (now) { shown.set(id, now); draw(b, now.progress ?? 0, total); }
         if (!now || now.status !== 'CURRENT') b.remove(); // finished, paused or removed elsewhere: no +1 here
         toast(`Changed somewhere else: ${describeEntry(now)} now. Nothing was logged.`);
@@ -212,18 +229,18 @@ function renderCurrent(user, list) {
   });
 }
 
-async function pick(user, total) {
-  $('#pick').disabled = true;
+async function pick(user: Rider, total: number): Promise<void> {
+  $<HTMLButtonElement>('#pick').disabled = true;
   try {
     // Pages of 50 in random order, then a random show from the first page that has one we can show.
     // (A page can hold only 18+ titles while 18+ is off.) At most 8 pages, to stay inside AniList's rate limit.
     const pages = Array.from({ length: Math.max(1, Math.ceil(total / 50)) }, (_, i) => i + 1).sort(() => Math.random() - .5).slice(0, 8);
-    let m, seen = 0;
+    let m: Media | undefined, seen = 0;
     for (const p of pages) {
-      const d = await gql(`query($u:Int,$p:Int){ Page(page:$p,perPage:50){ mediaList(userId:$u,type:ANIME,status:PLANNING){ media{ ${CARD} } } } }`, { u: user.id, p });
+      const d = await gql<{ Page: { mediaList: { media: Media }[] } }>(`query($u:Int,$p:Int){ Page(page:$p,perPage:50){ mediaList(userId:$u,type:ANIME,status:PLANNING){ media{ ${CARD} } } } }`, { u: user.id, p });
       seen += d.Page.mediaList.length;
       const ok = d.Page.mediaList.filter(x => !x.media.isAdult || prefs.adult());
-      if (ok.length) { m = ok[Math.floor(Math.random() * ok.length)].media; break; }
+      if (ok.length) { m = ok[Math.floor(Math.random() * ok.length)]?.media; break; }
     }
     if (!m) throw new Error(seen ? 'Everything left on your Planning list is 18+, which is hidden. Turn 18+ on to include it.' : 'Your Planning list is empty. Add a few shows first.');
     $('#tonight').className = `tonight${nsfw(m)}`;
@@ -231,11 +248,11 @@ async function pick(user, total) {
       <img src="${cover(m)}" alt="">
       <div><b>${esc(title(m))}</b><p class="hint" style="margin:0 0 12px">${[m.seasonYear, m.episodes && `${m.episodes} episodes`, m.averageScore && `${m.averageScore}%`].filter(Boolean).join(', ')}. ${esc((m.genres || []).slice(0, 3).join(', '))}.</p>
         <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn" href="line.html?id=${m.id}">See watch order</a><button class="btn ghost" id="pick">Pick again</button></div></div>`;
-    $('#pick').onclick = () => pick(user, total);
-  } catch (e) { toast(e.message); $('#pick').disabled = false; }
+    $('#pick').onclick = () => void pick(user, total);
+  } catch (e) { toast(String(message(e))); $<HTMLButtonElement>('#pick').disabled = false; }
 }
 
-function connect() {
+function connect(): void {
   // where AniList must send a rider's own client back to: this page (the Mac app and a configured site log in with
   // their own client, so they never show this setup)
   const redirect = location.origin + location.pathname;
@@ -266,20 +283,26 @@ function connect() {
       </div>
       <p class="hint" style="margin-top:24px">Only your login token or username is saved, in this browser. Everything else is fetched live from AniList.</p>
     </section>`;
-  if ($('#oauth')) $('#oauth').onsubmit = e => { e.preventDefault(); setClientId(e.target.client.value); location.href = loginUrl(); };
-  $('#uname').onsubmit = async e => {
+  const oauth = $maybe<HTMLFormElement>('#oauth');
+  if (oauth) oauth.onsubmit = e => { e.preventDefault(); setClientId(input(oauth, 'client').value); location.href = loginUrl(); };
+  const uname = $<HTMLFormElement>('#uname');
+  uname.onsubmit = async e => {
     e.preventDefault();
-    useUsername(e.target.name.value);
+    const name = input(uname, 'name').value;
+    useUsername(name);
     let u;
-    try { u = await me(); } catch (err) { logout(); return toast(err.message); }
-    if (!u) { logout(); return toast(`No AniList user called "${e.target.name.value}".`); }
+    try { u = await me(); } catch (err) { logout(); toast(String(message(err))); return; }
+    if (!u) { logout(); toast(`No AniList user called "${name}".`); return; }
     location.reload();
   };
 }
 
+// A form's named text field (form.name is the form's own name, so fields are looked up by name).
+const input = (f: HTMLFormElement, name: string) => f.elements.namedItem(name) as HTMLInputElement;
+
 if (loginRejected) toast("Ignored a login link this app didn't start. Log in from this page instead.");
 // The livery picker sits at the bottom of My pass, logged in or not.
-function livery() {
+function livery(): void {
   const el = document.createElement('section');
   el.id = 'livery';
   page.append(el);
@@ -287,9 +310,9 @@ function livery() {
 }
 // My pass is where you fix your connection, so an error here never takes away the way out:
 // Try again, or Disconnect and start over.
-function stuck(err) {
+function stuck(err: unknown): void {
   page.innerHTML = `<section class="fy-hero"><h1>My pass</h1>
-    <p class="hint" style="font-size:1rem;max-width:60ch" role="alert">${esc(err.message || err)}</p>
+    <p class="hint" style="font-size:1rem;max-width:60ch" role="alert">${esc(message(err))}</p>
     <p style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn" id="retry">Try again</button><button class="btn ghost" id="logout">Disconnect</button></p></section>`;
   $('#retry').onclick = () => location.reload();
   $('#logout').onclick = () => { logout(); location.reload(); };
