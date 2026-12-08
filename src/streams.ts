@@ -6,7 +6,10 @@
 //   a search page with {q} for the title (checked against each site),
 //   or just the homepage, in which case Animetro copies the title for you to paste.
 // Logos are bundled in img/sites/<host>.png (from everythingmoe's icons; their server is blocked on some networks).
-export const ANIME_SITES = [
+import type { Media } from './anilist.js';
+
+type Site = readonly [name: string, url: string, tags?: string];
+export const ANIME_SITES: readonly Site[] = [
   ['Re:Anime', 'https://reanime.to/search?q={q}', 'Soft-sub, Dub, Download'],
   ['Anikoto', 'https://anikototv.to/search?keyword={q}', 'Soft-sub, Dub'],
   ['animepahe', 'https://animepahe.pw/', 'Hard-sub, Download'],
@@ -25,7 +28,7 @@ export const ANIME_SITES = [
   ['Anify', 'https://anify.to/', 'Hard-sub'],
 ];
 
-export const HENTAI_SITES = [
+export const HENTAI_SITES: readonly Site[] = [
   ['hentai.tv', 'https://hentai.tv/search?q={q}'],
   ['Hentai.SH', 'https://hentai.sh/'],
   ['HentaiHaven', 'https://hentaihaven.xxx/search/?q={q}'],
@@ -51,16 +54,17 @@ export const HENTAI_SITES = [
 // What to type into a site's search: the romaji title without its season subtitle
 // ("Kimetsu no Yaiba: Yuukaku-hen" -> "Kimetsu no Yaiba"), so sites with strict search still find the show.
 // Splitting on ": " (colon + space) keeps titles like "Re:Zero" whole.
-export const searchTerm = m => (m.title.romaji || m.title.english || '').split(/:\s/)[0].trim();
+export const searchTerm = (m: Pick<Media, 'title'>): string => ((m.title?.romaji || m.title?.english || '').split(/:\s/)[0] ?? '').trim();
 
-export function siteLinks(m) {
+export interface SiteLink { name: string; tags: string; host: string; q: string; kind: 'direct' | 'search' | 'home'; href: string; icon: string }
+export function siteLinks(m: Pick<Media, 'id' | 'title' | 'isAdult'>): SiteLink[] {
   const q = searchTerm(m);
   return (m.isAdult ? HENTAI_SITES : ANIME_SITES).map(([name, url, tags = '']) => {
     const host = new URL(url).host.replace(/^www\./, '');
     return {
       name, tags, host, q,
-      kind: url.includes('{id}') ? 'direct' : url.includes('{q}') ? 'search' : 'home',
-      href: url.replace('{id}', m.id).replace('{q}', encodeURIComponent(q)),
+      kind: (url.includes('{id}') ? 'direct' : url.includes('{q}') ? 'search' : 'home') as SiteLink['kind'],
+      href: url.replace('{id}', String(m.id)).replace('{q}', encodeURIComponent(q)),
       icon: `img/sites/${host}.png`,
     };
   });
