@@ -483,11 +483,13 @@ export async function showCard(make: () => Promise<HTMLCanvasElement>, name: str
   document.body.append(d);
   d.addEventListener('close', () => { URL.revokeObjectURL(url); d.remove(); });
   d.querySelector('[data-copy]')?.addEventListener('click', () =>
-    navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]).then(() => toast('Image copied.'), () => toast("Couldn't copy. Save it instead.")));
-  d.querySelector('[data-share]')?.addEventListener('click', () => navigator.share({ files: [file] }).catch(() => {}));
-  d.querySelector('[data-save]')?.addEventListener('click', async () => {
-    const b64 = await new Promise<string | undefined>(r => { const fr = new FileReader(); fr.onload = () => r(String(fr.result).split(',')[1]); fr.readAsDataURL(blob); });
-    native?.postMessage({ type: 'save', name: filename, data: b64 });
+    void navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]).then(() => toast('Image copied.'), () => toast("Couldn't copy. Save it instead.")));
+  d.querySelector('[data-share]')?.addEventListener('click', () => void navigator.share({ files: [file] }).catch(() => {}));
+  d.querySelector('[data-save]')?.addEventListener('click', () => {
+    // the picture as base64 (a data: URL is "data:image/png;base64,<data>")
+    const fr = new FileReader();
+    fr.onload = () => native?.postMessage({ type: 'save', name: filename, data: typeof fr.result === 'string' ? fr.result.split(',')[1] : undefined });
+    fr.readAsDataURL(blob);
   });
   d.showModal();
 }

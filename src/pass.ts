@@ -1,4 +1,4 @@
-import type { Media, MediaList, MediaListStatus, Rider, UserAnimeStatistics, With } from './anilist.js';
+import type { Media, MediaList, Rider, UserAnimeStatistics, With } from './anilist.js';
 import { gql, me, UnknownUser, title, CARD, clientId, setClientId, loginUrl, useUsername, logout, builtInLogin, loginRejected, prefs } from './api.js';
 import { header, $, $maybe, closest, message, esc, toast, cover, tint, safeUrl, nsfw, safeColor } from './ui.js';
 import { ride, TIERS, type Ride } from './score.js';
@@ -249,7 +249,7 @@ async function pick(user: Rider, total: number): Promise<void> {
       <div><b>${esc(title(m))}</b><p class="hint" style="margin:0 0 12px">${[m.seasonYear, m.episodes && `${m.episodes} episodes`, m.averageScore && `${m.averageScore}%`].filter(Boolean).join(', ')}. ${esc((m.genres || []).slice(0, 3).join(', '))}.</p>
         <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn" href="line.html?id=${m.id}">See watch order</a><button class="btn ghost" id="pick">Pick again</button></div></div>`;
     $('#pick').onclick = () => void pick(user, total);
-  } catch (e) { toast(String(message(e))); $<HTMLButtonElement>('#pick').disabled = false; }
+  } catch (e) { toast(message(e)); $<HTMLButtonElement>('#pick').disabled = false; }
 }
 
 function connect(): void {
@@ -291,7 +291,7 @@ function connect(): void {
     const name = input(uname, 'name').value;
     useUsername(name);
     let u;
-    try { u = await me(); } catch (err) { logout(); toast(String(message(err))); return; }
+    try { u = await me(); } catch (err) { logout(); toast(message(err)); return; }
     if (!u) { logout(); toast(`No AniList user called "${name}".`); return; }
     location.reload();
   };

@@ -185,7 +185,9 @@ function focusKey(el: Element): string | null {
   return null;
 }
 
-page.addEventListener('click', async ev => {
+page.addEventListener('click', ev => void clicked(ev));
+// +1, Complete, and the time-budget chips
+async function clicked(ev: Event): Promise<void> {
   const card = closest(ev, '.ride');
   const plus = closest<HTMLButtonElement>(ev, '[data-plus]'), done = closest<HTMLButtonElement>(ev, '[data-complete]');
   const button = plus || done;
@@ -235,7 +237,7 @@ page.addEventListener('click', async ev => {
   }
   const chip = closest(ev, '[data-fit]');
   if (chip) { budget = Number(chip.dataset['fit']); $<HTMLInputElement>('#fit-min').value = ''; markChips(); showFit(); }
-});
+}
 page.addEventListener('input', ev => {
   const input = ev.target as HTMLInputElement;
   if (input.id !== 'fit-min') return;

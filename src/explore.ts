@@ -1,6 +1,6 @@
 import type { MediaTag, PageInfo } from './anilist.js';
 import { gql, CARD, TICKETS, tickets, ticketAdult, prefs, me, seenIds, isTicket, type TicketKey } from './api.js';
-import { header, $, esc, qs, cards, fail, toast, adultGate, type CardMedia } from './ui.js';
+import { header, $, esc, message, qs, cards, fail, toast, adultGate, type CardMedia } from './ui.js';
 
 header();
 const form = $<HTMLFormElement>('#filters');
@@ -98,7 +98,7 @@ async function search(more = false) {
   } catch (e) {
     if (!current()) return;
     // a failed load-more keeps what is already shown; the button stays so the rider can try again
-    if (more) toast(`More results didn't load. ${(e as Error | null)?.message || e}`);
+    if (more) toast(`More results didn't load. ${message(e)}`);
     else { fail(results, e); btn.hidden = true; }
   } finally {
     // a newer search owns the results and the button now

@@ -15,7 +15,7 @@ export const $maybe = <E extends Element = HTMLElement>(s: string, el: ParentNod
 export const closest = <E extends Element = HTMLElement>(e: Event, s: string): E | null => (e.target as Element | null)?.closest<E>(s) ?? null;
 
 const ENTITIES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
-export const esc = (s: unknown): string => String(s ?? '').replace(/[&<>"']/g, c => ENTITIES[c] ?? c);
+export const esc = (s: string | number | boolean | null | undefined): string => String(s ?? '').replace(/[&<>"']/g, c => ENTITIES[c] ?? c);
 export const qs = (): URLSearchParams => new URLSearchParams(location.search);
 
 // Values from AniList that end up in attributes or CSS. Only plain https addresses and hex colors get through,
@@ -255,8 +255,8 @@ export function countdown(sec: number): string {
 // Pages with public content (a show, a line) still render when who you are can't be read; this says why
 // your list, progress and save buttons are missing.
 // What to show for an error: its message, or the thing thrown when it has none.
-export const message = (err: unknown): unknown => (err instanceof Error ? err.message : (err as { message?: unknown } | null)?.message) || err;
-export const listNote = (err: unknown): string => `<span class="hint list-note" role="status">Couldn't load your list (${esc(String(message(err)).replace(/\.$/, ''))}). <a href="pass.html">My pass</a></span>`;
+export const message = (err: unknown): string => String((err instanceof Error ? err.message : (err as { message?: unknown } | null)?.message) || err);
+export const listNote = (err: unknown): string => `<span class="hint list-note" role="status">Couldn't load your list (${esc(message(err).replace(/\.$/, ''))}). <a href="pass.html">My pass</a></span>`;
 
 // An unknown saved username can't be fixed by trying again, so that error points to where it can be.
 export const fail = (el: Element, err: unknown): void => {

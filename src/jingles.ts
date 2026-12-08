@@ -96,7 +96,8 @@ async function ask<T>(query: string, variables: Record<string, unknown>, get: Fe
   if (res.status === 429 || (left != null && left.trim() !== '' && +left <= 0)) pausedUntil = Date.now() + 60_000;
   if (res.status === 429) throw busy();
   if (!res.ok) throw new Error(`AnimeThemes answered ${res.status}. Try again later.`);
-  const json = await (res.json() as Promise<{ data?: T | null; errors?: { message?: string }[] }>).catch(() => ({} as { data?: T | null; errors?: { message?: string }[] }));
+  type Answer = { data?: T | null; errors?: { message?: string }[] };
+  const json = await (res.json() as Promise<Answer>).catch((): Answer => ({}));
   if (!json.data) throw new Error(json.errors?.[0]?.message ? `AnimeThemes: ${json.errors[0].message}` : 'AnimeThemes sent an empty answer.');
   return json.data;
 }

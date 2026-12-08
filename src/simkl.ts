@@ -90,7 +90,7 @@ const LOCK = { write: 'animetro.simkl.write', renew: 'animetro.simkl.renew' };
 const turns = new Map<string, Promise<unknown>>();
 function exclusive<T>(name: string, fn: () => Promise<T>): Promise<T> {
   // navigator (and its locks) may be missing: old browsers, and the tests' stand-in for one
-  const locks = (globalThis.navigator as Navigator | undefined)?.locks as LockManager | undefined;
+  const locks = (globalThis.navigator as Navigator | undefined)?.locks;
   if (locks?.request) return locks.request(name, () => fn());
   const run = (turns.get(name) || Promise.resolve()).then(() => fn());
   turns.set(name, run.catch(() => {}));

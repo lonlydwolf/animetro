@@ -63,7 +63,7 @@ export function siteLinks(m: Pick<Media, 'id' | 'title' | 'isAdult'>): SiteLink[
     const host = new URL(url).host.replace(/^www\./, '');
     return {
       name, tags, host, q,
-      kind: (url.includes('{id}') ? 'direct' : url.includes('{q}') ? 'search' : 'home') as SiteLink['kind'],
+      kind: url.includes('{id}') ? 'direct' : url.includes('{q}') ? 'search' : 'home',
       href: url.replace('{id}', String(m.id)).replace('{q}', encodeURIComponent(q)),
       icon: `img/sites/${host}.png`,
     };

@@ -78,7 +78,7 @@ async function board(typed: string): Promise<void> {
   try {
     user = (await gql<{ User: User | null }>(`query($n:String){ User(name:$n){ id name avatar{large} } }`, { n: name }, { remember: false })).User;
   } catch (e) {
-    return statusOf(e) === 404 ? failed(`No AniList user called "${name}". Check the spelling.`) : failed(`Couldn't look up ${name}: ${String(message(e))}`, true);
+    return statusOf(e) === 404 ? failed(`No AniList user called "${name}". Check the spelling.`) : failed(`Couldn't look up ${name}: ${message(e)}`, true);
   }
   if (my !== seq) return;
   if (!user) return failed(`No AniList user called "${name}". Check the spelling.`);
@@ -87,7 +87,7 @@ async function board(typed: string): Promise<void> {
   try {
     d = await gql<ListData>(LIST, { u: user.id }, { remember: false }); // nothing of theirs is kept, not even in this tab's cache
   } catch (e) {
-    const status = statusOf(e), text = String(message(e));
+    const status = statusOf(e), text = message(e);
     return /private/i.test(text) || status === 404 || status === 403 ? failed(`${user.name}'s list is private, so there's nothing to ride along with.`)
       : failed(`Couldn't load ${user.name}'s map: ${text}`, true);
   }

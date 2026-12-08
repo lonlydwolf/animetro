@@ -131,7 +131,9 @@ const SAID: Partial<Record<string, string>> = {
   'rate-limited': 'AniList is busy right now, so nothing was saved. Try again in a moment.',
   'account-changed': ACCOUNT_CHANGED,
 };
-$('#pulls').addEventListener('click', async e => {
+$('#pulls').addEventListener('click', e => void pulls(e));
+// + Planning on a pulled card, or checking your list again for it
+async function pulls(e: Event): Promise<void> {
   const r = closest<HTMLButtonElement>(e, '[data-recheck]'), b = closest<HTMLButtonElement>(e, '[data-plan]');
   const hit = r || b;
   if (!hit || hit.disabled) return;
@@ -149,4 +151,4 @@ $('#pulls').addEventListener('click', async e => {
   paint(id); // every + Planning for this show greys out while it checks
   try { const said = SAID[await adding]; if (said) toast(said); } catch (err) { toast((err as Error).message); }
   paint(id);
-});
+}
