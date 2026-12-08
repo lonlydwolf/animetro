@@ -271,6 +271,15 @@ test('an empty answer to a device-code request is an error, not a login code', a
   await assert.rejects(startLogin(), /incomplete answer/);
 });
 
+test('a null or mistyped answer to a device-code request is an error, not a crash or a login code', async t => {
+  connectable();
+  for (const body of [null, { device_code: 1, user_code: 'AB', verification_uri: 'https://simkl.com/pin' }]) {
+    t.mock.method(globalThis, 'fetch', async () => reply(200, body));
+    await assert.rejects(startLogin(), /incomplete answer/);
+    t.mock.restoreAll();
+  }
+});
+
 test('an aborted fetch reads as cancelled, not as a connection problem', async t => {
   connectable();
   t.mock.method(globalThis, 'fetch', async () => { throw new DOMException('aborted', 'AbortError'); });

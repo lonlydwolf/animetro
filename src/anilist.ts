@@ -242,7 +242,7 @@ export interface UserAnimeStatistics {
   releaseYears?: (StatCount & { releaseYear: number })[];
   startYears?: (StatCount & { startYear: number })[];
   genres?: (StatCount & { genre: string })[];
-  tags?: (StatCount & { tag: { name: string; category?: string | null } | null })[];
+  tags?: (StatCount & { tag: { name: string; category?: string | null } | null } | null)[];
   countries?: (StatCount & { country: string })[];
   studios?: (StatCount & { studio?: Studio })[];
   voiceActors?: (StatCount & { voiceActor?: { name?: { full?: string | null } } })[];

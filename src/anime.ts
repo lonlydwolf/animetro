@@ -48,7 +48,7 @@ type AnimeMedia = Omit<Media, Listed> & {
   title: MediaTitle; genres: string[]; tags: MediaTag[]; studios: { nodes: Studio[] }; airingSchedule: { nodes: Airing[] };
   rankings: MediaRank[]; externalLinks: ExternalLink[]; stats: { scoreDistribution: { score: number; amount: number }[] };
   characters: { edges: CastEdge[] }; recommendations: { nodes: { mediaRecommendation: CardMedia | null }[] };
-  relations: { edges: (Pick<MediaEdge, 'relationType'> | null)[] };
+  relations: { edges: (Pick<MediaEdge, 'relationType'> | null)[] | null } | null;
 };
 // relations that put a show on a watch-order line
 const LINE_RELATIONS: ReadonlySet<string> = new Set(['PREQUEL', 'SEQUEL', 'SIDE_STORY', 'PARENT', 'SPIN_OFF', 'ALTERNATIVE', 'SUMMARY']);
@@ -85,7 +85,7 @@ async function boot(): Promise<void> {
   const recs = m.recommendations.nodes.map(n => n.mediaRecommendation).filter((r): r is CardMedia => !!r && (!r.isAdult || prefs.adult()));
   const epTotal = episodeTotal(m), hasEps = epTotal > 1 || (epTotal === 1 && m.format !== 'MOVIE');
   const yt = youtubeId(m.trailer);
-  const hasLine = m.relations.edges.some(e => LINE_RELATIONS.has(e?.relationType ?? ''));
+  const hasLine = (m.relations?.edges ?? []).some(e => LINE_RELATIONS.has(e?.relationType ?? ''));
 
   $('#page').innerHTML = `
     <section class="anime-hero bleed" style="--banner:${safeUrl(m.bannerImage) && !nsfw(m) ? `url(${safeUrl(m.bannerImage)})` : 'none'}">
