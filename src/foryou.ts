@@ -13,7 +13,7 @@ interface YouAnswer {
 }
 // the discovery aliases ask each show's relations for their type only; next asks for the card fields
 type Related = Omit<Media, 'relations'> & { relations: { edges: ({ relationType?: MediaRelation | null } | null)[] } | null };
-type Found = Record<string, { media: Related[] }> & { next: { media: Media[] } };
+type Found = { [k: `line${number}` | `gem${number}`]: { media: Related[] } } & { next: { media: Media[] } };
 
 header();
 const page = $('#page');

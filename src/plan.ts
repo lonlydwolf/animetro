@@ -38,7 +38,7 @@ export const listedStatus: Lookup = async (user, ids, query = gql, { viewer = fa
 // page renders read-only with a note instead of offering adds and +1s built on a list it never saw.
 export interface RiderList<U> { user: U | null; list: Map<number, Entry>; error: unknown }
 // The rider is me() unless a caller passes its own, and then the list is typed by what that one returns.
-export function riderList(ids: number[], options?: { lookup?: Lookup }): Promise<RiderList<Rider>>;
+export function riderList(ids: number[], options?: { rider?: never; lookup?: Lookup }): Promise<RiderList<Rider>>;
 export function riderList<U extends Who>(ids: number[], options: { rider: () => Promise<U | null>; lookup?: Lookup }): Promise<RiderList<U>>;
 export async function riderList(ids: number[], { rider = me, lookup = listedStatus }: { rider?: () => Promise<Who | null>; lookup?: Lookup } = {}): Promise<RiderList<Who>> {
   let user: Who | null;
