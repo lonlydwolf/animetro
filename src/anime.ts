@@ -236,11 +236,12 @@ function renderListControls(): void {
       <option value="">Add to list…</option>
       ${Object.entries(STATUS).map(([k, v]) => `<option value="${k}"${entry?.status === k ? ' selected' : ''}>${v}</option>`).join('')}
     </select>
-    ${entry ? `<span class="stepper">Ep ${entry.progress}${total ? ` / ${total}` : ''}${(entry.progress ?? 0) < Math.min(total || Infinity, airedCount(m) ?? Infinity) ? ' <button id="plus" aria-label="Watched one more episode">+1</button>' : ''}</span>` : ''}`;
+    ${entry ? `<span class="stepper">Ep ${entry.progress}${total ? ` / ${total}` : ''}${entry.progress !== undefined && (entry.progress ?? 0) < Math.min(total || Infinity, airedCount(m) ?? Infinity) ? ' <button id="plus" aria-label="Watched one more episode">+1</button>' : ''}</span>` : ''}`;
   $<HTMLSelectElement>('#status').onchange = e => {
     const v = (e.target as HTMLSelectElement).value;
     if (isStatus(v)) void save({ status: v, ...(v === 'COMPLETED' && final ? { progress: final } : {}) });
   };
+  // +1 shows for a null episode count (it counts as 0) but not for a missing one, as it always has
   const plus = $maybe<HTMLButtonElement>('#plus'); // only there when the entry has progress to add to
   if (plus) plus.onclick = () => {
     if (!entry) return;
