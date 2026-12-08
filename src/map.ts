@@ -1,18 +1,48 @@
 // "My metro map": every franchise you've touched as a line, every season/movie/OVA a station.
 // Grouping, layout geometry and the SVG for one line. No DOM or network, so test/check.mjs can run it.
+import type { FuzzyDate, Media, MediaList, MediaListStatus, MediaRelation } from './anilist.js';
 import { title } from './api.js';
 import { esc } from './ui.js';
-import { service } from './order.js';
+import { service, type Level, type Stop } from './order.js';
+
+export type StationState = 'done' | 'here' | 'paused' | 'dropped' | 'soon' | 'planned' | 'unridden';
+/** A stop on My map: the show, where it is on your list, and how the line draws it. */
+export interface Station extends Stop {
+  list: MediaListStatus | null | undefined;
+  progress?: number | null;
+  completedAt?: FuzzyDate | null;
+  startedAt?: FuzzyDate | null;
+  updatedAt?: number | null;
+  state: StationState;
+  svc?: Level;
+  // set by carriage.ts overlay(): who rode it, and your friend's list status
+  who?: 'both' | 'me' | 'friend' | null;
+  them?: MediaListStatus | null;
+}
+/** One franchise as a line. color is set by the page that draws it. */
+export interface Line {
+  id: number;
+  anchor: Station;
+  stations: Station[];
+  done: number;
+  total: number;
+  complete: boolean;
+  riding: boolean;
+  studio: string | null;
+  color?: string;
+}
+/** A list entry as My map reads it (its query asks for media.relations and media.studios). */
+export type MapEntry = Pick<MediaList, 'status' | 'progress' | 'completedAt' | 'startedAt' | 'updatedAt'> & { media: Media };
 
 // Links that make two entries the same franchise line. Summaries, spin-offs and alternate versions don't.
-const LINK = new Set(['PREQUEL', 'SEQUEL', 'PARENT', 'SIDE_STORY']);
-const TOUCHED = new Set(['COMPLETED', 'REPEATING', 'CURRENT', 'PAUSED', 'DROPPED']);
-export const PALETTE = ['#f39700', '#e60012', '#00a7db', '#00a650', '#9b7cb6', '#00ada9', '#d7c447', '#bb641d', '#e85298', '#9caeb7', '#6cbb5a', '#3a7bd5'];
+const LINK = new Set<MediaRelation>(['PREQUEL', 'SEQUEL', 'PARENT', 'SIDE_STORY']);
+const TOUCHED = new Set<MediaListStatus | null | undefined>(['COMPLETED', 'REPEATING', 'CURRENT', 'PAUSED', 'DROPPED']);
+export const PALETTE: readonly string[] = ['#f39700', '#e60012', '#00a7db', '#00a650', '#9b7cb6', '#00ada9', '#d7c447', '#bb641d', '#e85298', '#9caeb7', '#6cbb5a', '#3a7bd5'];
 
-const dateKey = m => { const s = m.startDate || {}; return (s.year ?? 9999) * 10000 + (s.month ?? 12) * 100 + (s.day ?? 31); };
+const dateKey = (m: Pick<Media, 'startDate'>): number => { const s = m.startDate || {}; return (s.year ?? 9999) * 10000 + (s.month ?? 12) * 100 + (s.day ?? 31); };
 
 // What a station looks like, from your list status (null = not on your list).
-export function stationState(s) {
+export function stationState(s: Pick<Station, 'list' | 'status'>): StationState {
   if (s.list === 'COMPLETED' || s.list === 'REPEATING') return 'done';
   if (s.list === 'CURRENT') return 'here';
   if (s.list === 'PAUSED') return 'paused';
@@ -24,28 +54,31 @@ export function stationState(s) {
 
 // entries: AniList list entries with media.relations. Each entry's direct franchise neighbours that aren't
 // on your list come along as unridden stations, so a line shows the stop you haven't reached yet.
-export function franchises(entries, now = new Date()) {
-  const node = new Map();
-  for (const e of entries) node.set(e.media.id, { ...e.media, list: e.status, progress: e.progress, completedAt: e.completedAt, startedAt: e.startedAt, updatedAt: e.updatedAt });
+export function franchises(entries: MapEntry[], now: Date = new Date()): Line[] {
+  // state is worked out per line below, once the stations are grouped
+  const node = new Map<number, Station>();
+  for (const e of entries) node.set(e.media.id, { ...e.media, list: e.status, progress: e.progress, completedAt: e.completedAt, startedAt: e.startedAt, updatedAt: e.updatedAt, state: 'unridden' });
   for (const e of entries) for (const ed of e.media.relations?.edges || []) {
     const n = ed.node;
-    if (n.type === 'ANIME' && n.format !== 'MUSIC' && LINK.has(ed.relationType) && !node.has(n.id)) node.set(n.id, { ...n, list: null });
+    if (n.type === 'ANIME' && n.format !== 'MUSIC' && LINK.has(ed.relationType) && !node.has(n.id)) node.set(n.id, { ...n, list: null, state: 'unridden' });
   }
   // union-find over the franchise links
   const parent = new Map([...node.keys()].map(id => [id, id]));
-  const find = id => { while (parent.get(id) !== id) { parent.set(id, parent.get(parent.get(id))); id = parent.get(id); } return id; };
+  // every id in node has a parent entry, and parents are ids in node
+  const find = (id: number): number => { while (parent.get(id) !== id) { parent.set(id, parent.get(parent.get(id)!)!); id = parent.get(id)!; } return id; };
   for (const e of entries) for (const ed of e.media.relations?.edges || []) {
     if (LINK.has(ed.relationType) && node.has(ed.node.id)) parent.set(find(e.media.id), find(ed.node.id));
   }
-  const groups = new Map();
-  for (const id of node.keys()) { const r = find(id); groups.set(r, [...(groups.get(r) || []), node.get(id)]); }
+  const groups = new Map<number, Station[]>();
+  for (const [id, station] of node) { const r = find(id); groups.set(r, [...(groups.get(r) || []), station]); }
 
-  const lines = [];
+  const lines: Line[] = [];
   for (const stations of groups.values()) {
     if (!stations.some(s => TOUCHED.has(s.list))) continue; // only franchises you've actually ridden
     stations.sort((a, b) => dateKey(a) - dateKey(b) || a.id - b.id);
     const onList = stations.filter(s => s.list);
-    const anchor = onList.reduce((a, b) => ((b.popularity || 0) > (a.popularity || 0) ? b : a), onList[0]);
+    // a touched station is on your list, so onList isn't empty
+    const anchor = onList.reduce((a, b) => ((b.popularity || 0) > (a.popularity || 0) ? b : a), onList[0]!);
     stations.forEach(s => (s.state = stationState(s)));
     grade(stations, now);
     lines.push({
@@ -58,7 +91,7 @@ export function franchises(entries, now = new Date()) {
   return lines.sort((a, b) => b.total - a.total || b.done - a.done || a.id - b.id);
 }
 
-function tally(stations) {
+function tally(stations: Station[]): Pick<Line, 'done' | 'total' | 'complete' | 'riding'> {
   const done = stations.filter(s => s.state === 'done').length;
   const out = stations.filter(s => s.state !== 'soon').length;
   return { done, total: stations.length, complete: done === out && out > 0, riding: stations.some(s => s.state === 'here') };
@@ -66,16 +99,17 @@ function tally(stations) {
 
 // Express/Rapid/Local for each station, the same rule as the line page (order.js service()): main story is the
 // prequel/sequel chain through the line's most popular series, everything else is judged by how many of its fans watched it.
-const SERIES = new Set(['TV', 'TV_SHORT', 'ONA']), MAIN = new Set([...SERIES, 'MOVIE']);
-function grade(stations, now) {
-  const pop = arr => arr.reduce((a, b) => ((b.popularity || 0) > (a?.popularity ?? -1) ? b : a), null);
+const SERIES = new Set<string | null | undefined>(['TV', 'TV_SHORT', 'ONA']), MAIN = new Set([...SERIES, 'MOVIE']);
+function grade(stations: Station[], now: Date): void {
+  const pop = (arr: Station[]) => arr.reduce<Station | null>((a, b) => ((b.popularity || 0) > (a?.popularity ?? -1) ? b : a), null);
   const anchor = pop(stations.filter(s => SERIES.has(s.format))) || pop(stations);
-  const next = new Map(stations.map(s => [s.id, []]));
+  if (!anchor) return; // a line always has stations
+  const next = new Map(stations.map(s => [s.id, [] as number[]]));
   for (const s of stations) for (const e of s.relations?.edges || []) {
-    if ((e.relationType === 'SEQUEL' || e.relationType === 'PREQUEL') && next.has(e.node.id)) { next.get(s.id).push(e.node.id); next.get(e.node.id).push(s.id); }
+    if ((e.relationType === 'SEQUEL' || e.relationType === 'PREQUEL') && next.has(e.node.id)) { next.get(s.id)!.push(e.node.id); next.get(e.node.id)!.push(s.id); }
   }
   const chain = new Set([anchor.id]);
-  for (const q = [anchor.id]; q.length;) for (const id of next.get(q.pop())) if (!chain.has(id)) { chain.add(id); q.push(id); }
+  for (const q = [anchor.id]; q.length;) for (const id of next.get(q.pop()!)!) if (!chain.has(id)) { chain.add(id); q.push(id); }
   for (const s of stations) {
     s.role = chain.has(s.id) && (MAIN.has(s.format) || !s.format) ? 'main' : 'side';
     s.svc = service(s, anchor, now).level;
@@ -88,21 +122,21 @@ function grade(stations, now) {
 // before you start, and most shows end soon after), then the time the entry was last changed (often much later:
 // sync tools and re-scoring touch it); both count as approximate. Finished shows with no date at all wait in the
 // siding (left out) until you're back at Now.
-const fuzzy = d => (d?.year ? d.year * 10000 + (d.month || 12) * 100 + (d.day || 31) : null);
-const stamp = ts => { if (!ts) return null; const d = new Date(ts * 1000); return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); };
-const BOARDED = new Set(['done', 'here', 'paused', 'dropped']);
-export function rewind(lines, year) {
+const fuzzy = (d: FuzzyDate | null | undefined): number | null => (d?.year ? d.year * 10000 + (d.month || 12) * 100 + (d.day || 31) : null);
+const stamp = (ts: number | null | undefined): number | null => { if (!ts) return null; const d = new Date(ts * 1000); return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); };
+const BOARDED = new Set<StationState>(['done', 'here', 'paused', 'dropped']);
+export function rewind<L extends Line>(lines: L[], year: number): { lines: L[]; siding: number; approx: number } {
   const end = year * 10000 + 1231;
   let siding = 0, approx = 0;
-  const out = [];
+  const out: L[] = [];
   for (const l of lines) {
-    const stations = l.stations.map(s => {
+    const stations = l.stations.map((s): Station => {
       const finished = s.state === 'done' ? fuzzy(s.completedAt) ?? fuzzy(s.startedAt) ?? stamp(s.updatedAt) : null;
       const began = fuzzy(s.startedAt) ?? (s.state === 'done' ? finished : stamp(s.updatedAt));
       if (s.state === 'done' && !finished) siding++;
       else if (s.state === 'done' && !fuzzy(s.completedAt)) approx++;
-      let state;
-      if (s.status === 'NOT_YET_RELEASED' || s.startDate?.year > year) state = 'soon';
+      let state: StationState;
+      if (s.status === 'NOT_YET_RELEASED' || (s.startDate?.year ?? -Infinity) > year) state = 'soon';
       else if (s.state === 'done') state = finished && finished <= end ? 'done' : began && began <= end ? 'here' : 'unridden';
       else if (BOARDED.has(s.state)) state = began && began <= end ? s.state : 'unridden';
       else state = 'unridden';
@@ -114,9 +148,9 @@ export function rewind(lines, year) {
 }
 
 // The first year anything on your map was finished (for the slider's start), or null.
-export function firstYear(lines) {
+export function firstYear(lines: Line[]): number | null {
   // the earliest date on each stop: started or finished; when it was last changed only if neither is set
-  const earliest = s => {
+  const earliest = (s: Station): number => {
     const y = Math.min(s.startedAt?.year || Infinity, s.completedAt?.year || Infinity);
     if (Number.isFinite(y)) return y; // Math.min(Infinity, Infinity) is truthy, so test finiteness, not ||
     return s.updatedAt ? new Date(s.updatedAt * 1000).getFullYear() : Infinity;
@@ -126,47 +160,52 @@ export function firstYear(lines) {
 }
 
 // One line as a train service sees it: express | rapid | local.
-export function ride(l, svc) {
+export function ride<L extends Line>(l: L, svc: Level): L {
   if (svc === 'local') return l;
   const stations = l.stations.filter(s => s.svc === 'express' || (svc === 'rapid' && s.svc === 'rapid'));
   return { ...l, stations, ...tally(stations) };
 }
 
 // Studios with 2+ lines become districts; everything else lands in "Other lines".
-export function districts(lines) {
-  const by = new Map();
+export interface District<L extends Line = Line> { name: string | null; lines: L[] }
+export function districts<L extends Line>(lines: L[]): District<L>[] {
+  const by = new Map<string, L[]>();
   for (const l of lines) { const k = l.studio || ''; by.set(k, [...(by.get(k) || []), l]); }
   const big = [...by].filter(([k, ls]) => k && ls.length > 1).sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]));
   const rest = [...by].filter(([k, ls]) => !k || ls.length < 2).flatMap(([, ls]) => ls);
-  return [...big.map(([name, ls]) => ({ name, lines: ls })), ...(rest.length ? [{ name: null, lines: rest }] : [])];
+  return [...big.map(([name, ls]): District<L> => ({ name, lines: ls })), ...(rest.length ? [{ name: null, lines: rest }] : [])];
 }
 
 // Snake layout: stations left to right, U-turn, right to left... within `width`.
 // Returns station points and an SVG path that runs through them with rounded U-turns.
-export function snake(n, width, { gap = 64, pad = 44, row = 128, top = 92 } = {}) {
+export interface Point { x: number; y: number; row: number }
+export function snake(n: number, width: number, { gap = 64, pad = 44, row = 128, top = 92 }: { gap?: number; pad?: number; row?: number; top?: number } = {}): { pts: Point[]; d: string; height: number; per: number } {
   const per = Math.max(2, Math.floor((width - pad * 2) / gap) + 1);
   const pts = Array.from({ length: n }, (_, i) => {
     const r = Math.floor(i / per), k = i % per, x = pad + (r % 2 ? per - 1 - k : k) * gap;
     return { x, y: top + r * row, row: r };
   });
-  let d = pts.length ? `M${pts[0].x} ${pts[0].y}` : '';
+  const first = pts[0];
+  let d = first ? `M${first.x} ${first.y}` : '';
   for (let i = 1; i < pts.length; i++) {
-    const a = pts[i - 1], b = pts[i];
+    const a = pts[i - 1]!, b = pts[i]!;
     if (a.row === b.row) d += ` L${b.x} ${b.y}`;
     else { const bulge = a.row % 2 ? -row * .42 : row * .42; d += ` C${a.x + bulge} ${a.y} ${b.x + bulge} ${b.y} ${b.x} ${b.y}`; }
   }
-  const rows = pts.length ? pts.at(-1).row + 1 : 0;
+  const rows = (pts.at(-1)?.row ?? -1) + 1;
   return { pts, d, height: top + (rows - 1) * row + 46, per };
 }
 
-export const STATE = {
+export const STATE: Readonly<Record<StationState, string>> = {
   done: 'Ridden', here: 'You are here', paused: 'Paused', dropped: 'Dropped',
   planned: 'On your Planning list', unridden: 'Not ridden yet', soon: 'Under construction',
 };
 
 // Optional, for drawing a line with more on it (Shared carriage): mark(station, x, y, color, pulse) draws a station's
 // marker, tip(station) says what its state is in the tooltip, head is HTML added to the line's heading.
-export function lineSvg(l, width, svc = 'rapid', { mark = (s, x, y, c, pulse) => marker(s.state, x, y, c, pulse), tip = s => STATE[s.state], head = '' } = {}) {
+export type Mark = (s: Station, x: number, y: number, color: string | undefined, pulse: boolean) => string;
+export interface LineLook { mark?: Mark; tip?: (s: Station) => string; head?: string }
+export function lineSvg(l: Line, width: number, svc: Level = 'rapid', { mark = (s, x, y, c, pulse) => marker(s.state, x, y, c, pulse), tip = s => STATE[s.state], head = '' }: LineLook = {}): string {
   const { pts, d, height } = snake(l.total, width);
   const letter = (title(l.anchor).match(/[A-Za-z]/)?.[0] || 'A').toUpperCase();
   const here = l.stations.findIndex(s => s.state === 'here');
@@ -181,7 +220,7 @@ export function lineSvg(l, width, svc = 'rapid', { mark = (s, x, y, c, pulse) =>
         <path d="${d}" class="track" />
         <path d="${d}" class="track-color" stroke="${l.color}" />
         ${pts.map((p, i) => {
-          const s = l.stations[i], name = title(s);
+          const s = l.stations[i]!, name = title(s); // one point per station
           return `<a href="anime.html?id=${s.id}">
             <title>${esc(name)} (${s.format ? s.format.replace('_', ' ') : ''}${s.startDate?.year ? `, ${s.startDate.year}` : ''}): ${esc(tip(s))}</title>
             ${mark(s, p.x, p.y, l.color, i === here)}
@@ -194,7 +233,7 @@ export function lineSvg(l, width, svc = 'rapid', { mark = (s, x, y, c, pulse) =>
 }
 
 // Station markers: Tokyo-Metro style rings, filled in as you ride.
-export function marker(state, x, y, color, pulse = false) {
+export function marker(state: StationState | undefined, x: number, y: number, color: string | undefined, pulse = false): string {
   const r = 9;
   switch (state) {
     case 'done': return `<circle cx="${x}" cy="${y}" r="${r}" fill="#fff" stroke="${color}" stroke-width="5"/>`;
