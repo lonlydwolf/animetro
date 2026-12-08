@@ -1,12 +1,18 @@
 #!/bin/sh
 # Builds Animetro.app: a native macOS window around the web app (no server needed).
-# Needs Xcode or the Command Line Tools (`xcode-select --install`).
+# Needs Xcode or the Command Line Tools (`xcode-select --install`), and Node with `npm ci` run once (TypeScript).
 #   ./macos/build.sh               -> build/Animetro.app (runs on Apple Silicon and Intel)
 #   ./macos/build.sh --install     -> also copies it to /Applications
 #   VERSION=1.2.0 ./macos/build.sh -> stamps that version into the app (the release workflow passes the tag)
 set -e
 cd "$(dirname "$0")/.."
 APP=build/Animetro.app
+# The app's scripts are TypeScript in src/: compile them into web/js/ first (type errors stop the build).
+if [ ! -x node_modules/.bin/tsc ]; then
+  echo "TypeScript isn't installed: run \`npm ci\` first (Node 20 or later)." >&2
+  exit 1
+fi
+node_modules/.bin/tsc -p .
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/web"
 cp -R web/. "$APP/Contents/Resources/web/"

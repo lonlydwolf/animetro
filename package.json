@@ -10,7 +10,11 @@
     "node": ">=20"
   },
   "scripts": {
-    "start": "python3 -m http.server 5180 --bind 127.0.0.1 --directory web",
+    "build": "tsc -p .",
+    "watch": "tsc -p . --watch --preserveWatchOutput",
+    "typecheck": "tsc -p . --noEmit",
+    "start": "npm run build && python3 -m http.server 5180 --bind 127.0.0.1 --directory web",
+    "pretest": "npm run build",
     "test": "node --test",
     "build:mac": "./macos/build.sh",
     "dev:mac": "./macos/dev.sh",
@@ -19,7 +23,9 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "eslint": "^10.14.0",
-    "globals": "^17.14.0"
+    "globals": "^17.14.0",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.75.0"
   },
   "overrides": {
     "minimatch": "^11.0.11",
