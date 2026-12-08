@@ -3,6 +3,26 @@
 // the Mac app proxies pictures instead, see img below).
 import { toast, safeFilename } from './ui.js';
 import { inApp } from './api.js';
+import type { ScoreText } from './stubs.js';
+
+// What each card draws. The pages build these from what they show.
+export type CardStopState = 'done' | 'here' | 'todo' | 'recap' | 'soon';
+export interface LineCardData { name: string; color: string; banner: string | null | undefined; stops: { name: string; state: CardStopState }[]; facts: string[]; progress: number | null; rider?: string | null }
+export interface PassCardData {
+  name: string; avatar: string | null | undefined; banner: string | null | undefined; color: string; since: string | number;
+  tier: { name: string; jp: string; c: string }; points: number; next: { at: number; name: string } | null | undefined; pct: number;
+  persona: string; stats: [value: string, label: string][]; stamps: [got: number, total: number]; stampList: { k: string; got: boolean; c: string }[];
+}
+export interface StubCardData {
+  no: string; name: string; color: string | null | undefined; cover: string | null; adult?: boolean; kind: string; origin: string; terminus: string; single: boolean;
+  boarded: string | null | undefined; arrived: string | null | undefined; ride: string | null; days: number | null; score: Pick<ScoreText, 'text' | 'out'> | null;
+  rewatch: string | null; rider: string; nth: string;
+}
+export interface YearCardData {
+  year: number; rider: string; span: string; eps: number; time: string; days: number; streak: { days: number; text: string | null };
+  busiest: { name: string; color: string | null; eps: number; time: string } | null; months: number[]; busiestMonth: number | null;
+  monthNames: string[]; completed: number; covers: string[]; districts: string[];
+}
 
 const W = 1200, H = 675;
 const C = { night: '#131833', tunnel: '#1c2346', rail: '#2d3768', ink: '#eef1fa', dim: '#9aa3c7', platform: '#ffd23f' };
@@ -10,8 +30,8 @@ const DISPLAY = '"Dela Gothic One", "Zen Kaku Gothic New", system-ui, sans-serif
 const BODY = '"Zen Kaku Gothic New", system-ui, sans-serif';
 const DOT = '"DotGothic16", ui-monospace, monospace';
 
-const img = src => new Promise(res => {
-  if (!src) return res(null);
+const img = (src: string | null | undefined): Promise<HTMLImageElement | null> => new Promise(res => {
+  if (!src) { res(null); return; }
   const i = new Image();
   i.onload = () => res(i);
   i.onerror = () => res(null); // a missing picture shouldn't stop the card
@@ -23,35 +43,37 @@ const img = src => new Promise(res => {
   i.src = /^https:/.test(src) ? `${src}${src.includes('?') ? '&' : '?'}card` : src;
 });
 
-function canvas() {
+function canvas(): [HTMLCanvasElement, CanvasRenderingContext2D] {
   const c = document.createElement('canvas');
   c.width = W * 2; c.height = H * 2; // drawn at 2x so it stays sharp
   const g = c.getContext('2d');
+  if (!g) throw new Error("this browser can't draw on a canvas");
   g.scale(2, 2);
   return [c, g];
 }
 
-function cover(g, im, x, y, w, h) { // like CSS object-fit: cover
+type G = CanvasRenderingContext2D;
+function cover(g: G, im: HTMLImageElement | null, x: number, y: number, w: number, h: number): void { // like CSS object-fit: cover
   if (!im) return;
   const s = Math.max(w / im.width, h / im.height), iw = im.width * s, ih = im.height * s;
   g.drawImage(im, x + (w - iw) / 2, y + (h - ih) / 2, iw, ih);
 }
 
-function rrect(g, x, y, w, h, r) { g.beginPath(); g.roundRect(x, y, w, h, r); }
+function rrect(g: G, x: number, y: number, w: number, h: number, r: number): void { g.beginPath(); g.roundRect(x, y, w, h, r); }
 
-function lines(g, text, max, n) { // word-wrap into at most n lines, with an ellipsis
-  const out = [];
+function lines(g: G, text: string, max: number, n: number): string[] { // word-wrap into at most n lines, with an ellipsis
+  const out: string[] = [];
   let cur = '';
   for (const word of text.split(' ')) {
     const t = cur ? cur + ' ' + word : word;
     if (g.measureText(t).width > max && cur) { out.push(cur); cur = word; } else cur = t;
   }
   out.push(cur);
-  if (out.length > n) { out.length = n; out[n - 1] = out[n - 1].replace(/\s*\S*$/, '') + '…'; }
+  if (out.length > n) { out.length = n; out[n - 1] = (out[n - 1] ?? '').replace(/\s*\S*$/, '') + '…'; }
   return out;
 }
 
-function footer(g) {
+function footer(g: G): void {
   g.fillStyle = C.night;
   g.beginPath(); g.arc(68, H - 44, 17, 0, Math.PI * 2); g.fill();
   g.lineWidth = 6; g.strokeStyle = C.platform; g.stroke();
@@ -61,11 +83,11 @@ function footer(g) {
   g.fillStyle = C.dim; g.font = `500 15px ${BODY}`; g.fillText('anime watch orders as train lines', 214, H - 42);
 }
 
-async function ready() { await document.fonts?.ready; }
+async function ready(): Promise<void> { await document.fonts?.ready; }
 
 // ---- watch-order line ----------------------------------------------------
 // line: { name, color, banner, stops: [{ name, state: 'done'|'here'|'todo'|'recap'|'soon' }], facts: [..], progress: 0-100 | null, rider }
-export async function lineCard(line) {
+export async function lineCard(line: LineCardData): Promise<HTMLCanvasElement> {
   await ready();
   const [c, g] = canvas();
   const banner = await img(line.banner);
@@ -116,7 +138,7 @@ export async function lineCard(line) {
 
 // ---- my pass ---------------------------------------------------------------
 // pass: { name, avatar, color, since, tier: { name, jp, c }, points, next, pct, persona, stats: [[value, label]], stamps: [got, total] }
-export async function passCard(p) {
+export async function passCard(p: PassCardData): Promise<HTMLCanvasElement> {
   await ready();
   const [c, g] = canvas();
   const [avatar, banner] = await Promise.all([img(p.avatar), img(p.banner)]);
@@ -146,7 +168,7 @@ export async function passCard(p) {
     g.strokeStyle = '#fff'; g.lineWidth = 5; g.beginPath(); g.arc(cx + 80, cy + 170, 48, 0, Math.PI * 2); g.stroke();
   }
   g.fillStyle = '#fff'; g.font = `38px ${DISPLAY}`;
-  g.fillText(lines(g, p.name, cw - 190, 1)[0], cx + 150, cy + 168);
+  g.fillText(lines(g, p.name, cw - 190, 1)[0] ?? '', cx + 150, cy + 168);
   g.font = `500 18px ${BODY}`; g.globalAlpha = .85; g.fillText(`Rider since ${p.since}`, cx + 150, cy + 198); g.globalAlpha = 1;
   p.stats.forEach(([v, l], i) => {
     const x = cx + 30 + i * ((cw - 60) / p.stats.length);
@@ -157,7 +179,7 @@ export async function passCard(p) {
   // rank and personality on the right
   const rx = 670;
   g.fillStyle = p.tier.c; g.font = `700 18px ${BODY}`; g.fillText(p.tier.jp, rx, 110);
-  g.fillStyle = C.ink; g.font = `52px ${DISPLAY}`; g.fillText(lines(g, p.tier.name, W - rx - 60, 1)[0], rx, 168);
+  g.fillStyle = C.ink; g.font = `52px ${DISPLAY}`; g.fillText(lines(g, p.tier.name, W - rx - 60, 1)[0] ?? '', rx, 168);
   g.fillStyle = C.dim; g.font = `500 20px ${BODY}`;
   g.fillText(`${p.points.toLocaleString()} ride points${p.next ? `, ${(p.next.at - p.points).toLocaleString()} to ${p.next.name}` : ''}`, rx, 204);
   g.fillStyle = C.rail; rrect(g, rx, 222, W - rx - 60, 14, 7); g.fill();
@@ -188,16 +210,16 @@ export async function passCard(p) {
 // cover is null for an 18+ show while 18+ covers are blurred: the card leaves the picture out rather than show it.
 const PAPER = '#f3eee0', PRINT = '#131833', FAINT = '#5d6283', SERIAL = '#b3101f';
 // mix a #rrggbb color toward another, like CSS color-mix (canvas can't be trusted to parse color-mix itself)
-function mix(a, b, t) {
-  const n = h => (h.length === 4 ? [...h.slice(1)].map(c => parseInt(c + c, 16)) : [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)));
+function mix(a: string, b: string, t: number): string {
+  const n = (h: string): number[] => (h.length === 4 ? [...h.slice(1)].map(c => parseInt(c + c, 16)) : [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)));
   const [x, y] = [n(a), n(b)];
-  return `rgb(${x.map((v, i) => Math.round(v + (y[i] - v) * t)).join(',')})`;
+  return `rgb(${x.map((v, i) => Math.round(v + ((y[i] ?? v) - v) * t)).join(',')})`;
 }
-export async function stubCard(s) {
+export async function stubCard(s: StubCardData): Promise<HTMLCanvasElement> {
   await ready();
   const [c, g] = canvas();
   const pic = await img(s.cover);
-  const base = /^#([0-9a-f]{3}){1,2}$/i.test(s.color) ? s.color : C.platform;
+  const base = s.color && /^#([0-9a-f]{3}){1,2}$/i.test(s.color) ? s.color : C.platform;
   const line = mix(base, PRINT, .18); // pale covers still show on paper
   g.fillStyle = C.night; g.fillRect(0, 0, W, H);
   const glow = g.createRadialGradient(W / 2, 290, 40, W / 2, 290, 620);
@@ -251,7 +273,7 @@ export async function stubCard(s) {
   g.lineCap = 'round'; g.strokeStyle = line; g.lineWidth = 12;
   if (s.single) g.setLineDash([20, 12]);
   g.beginPath(); g.moveTo(a, my); g.lineTo(b, my); g.stroke(); g.setLineDash([]);
-  for (const [px, fill] of [[a, PAPER], [b, line]]) {
+  for (const [px, fill] of [[a, PAPER], [b, line]] as const) {
     g.beginPath(); g.arc(px, my, 14, 0, Math.PI * 2); g.fillStyle = fill; g.fill(); g.lineWidth = 7; g.strokeStyle = line; g.stroke();
   }
 
@@ -259,7 +281,7 @@ export async function stubCard(s) {
   const fy = y + h - 104;
   g.strokeStyle = 'rgba(19,24,51,.3)'; g.lineWidth = 2; g.setLineDash([5, 6]);
   g.beginPath(); g.moveTo(mx, fy - 30); g.lineTo(cut - 40, fy - 30); g.stroke(); g.setLineDash([]);
-  const facts = [['BOARDED', s.boarded || '—'], ['ARRIVED', s.arrived || '—'], ['RIDE TIME', s.ride || '—']];
+  const facts: [string, string][] = [['BOARDED', s.boarded || '—'], ['ARRIVED', s.arrived || '—'], ['RIDE TIME', s.ride || '—']];
   facts.forEach(([k, v], i) => {
     const fx = mx + i * (mw / 3);
     g.fillStyle = FAINT; g.font = `700 15px ${BODY}`; g.fillText(k, fx, fy);
@@ -289,7 +311,7 @@ export async function stubCard(s) {
   g.restore();
   g.textAlign = 'center';
   g.fillStyle = FAINT; g.font = `700 15px ${BODY}`; g.fillText('YOUR SCORE', tx, cy + ch + 46);
-  g.fillStyle = s.score ? PRINT : FAINT; g.font = `${s.score?.text.length > 4 ? 40 : 56}px ${DISPLAY}`;
+  g.fillStyle = s.score ? PRINT : FAINT; g.font = `${(s.score?.text.length ?? 0) > 4 ? 40 : 56}px ${DISPLAY}`;
   g.fillText(s.score ? s.score.text : '—', tx, cy + ch + 106);
   g.fillStyle = FAINT; g.font = `700 18px ${BODY}`; g.fillText(s.score ? s.score.out : 'not rated', tx, cy + ch + 134);
   g.textAlign = 'left';
@@ -306,12 +328,12 @@ export async function stubCard(s) {
 // y: { year, rider, span, eps, time, days, streak: { days, text }, busiest: { name, color, eps, time } | null,
 //   months: [12 episode counts], busiestMonth, monthNames: [12], completed, covers: [urls], districts: [names] }
 // covers leaves out 18+ covers while they're blurred. busiest is null in a year with completions but no episodes logged.
-export async function yearCard(y) {
+export async function yearCard(y: YearCardData): Promise<HTMLCanvasElement> {
   await ready();
   const [c, g] = canvas();
-  const pics = (await Promise.all(y.covers.slice(0, 5).map(img))).filter(Boolean);
+  const pics = (await Promise.all(y.covers.slice(0, 5).map(img))).filter((p): p is HTMLImageElement => !!p);
   const b = y.busiest;
-  const base = /^#([0-9a-f]{3}){1,2}$/i.test(b?.color) ? b.color : C.platform;
+  const base = b?.color && /^#([0-9a-f]{3}){1,2}$/i.test(b.color) ? b.color : C.platform;
   g.fillStyle = C.night; g.fillRect(0, 0, W, H);
   const glow = g.createRadialGradient(980, 110, 30, 980, 110, 640);
   glow.addColorStop(0, mix(base, C.night, .45)); glow.addColorStop(1, C.night);
@@ -331,7 +353,7 @@ export async function yearCard(y) {
     const cw = 90, ch = 128, step = 52, x0 = W - 70 - cw - (pics.length - 1) * step;
     pics.forEach((p, i) => {
       g.save();
-      g.translate(x0 + i * step + cw / 2, 52 + ch / 2); g.rotate([-.09, .05, -.04, .08, -.06][i]);
+      g.translate(x0 + i * step + cw / 2, 52 + ch / 2); g.rotate([-.09, .05, -.04, .08, -.06][i] ?? 0);
       g.shadowColor = 'rgba(0,0,0,.5)'; g.shadowBlur = 22; g.shadowOffsetY = 8;
       g.fillStyle = '#f3eee0'; rrect(g, -cw / 2 - 5, -ch / 2 - 5, cw + 10, ch + 10, 9); g.fill();
       g.shadowColor = 'transparent';
@@ -366,7 +388,7 @@ export async function yearCard(y) {
   g.fillStyle = C.dim; g.font = `500 21px ${BODY}`; g.fillText(y.span, 60, 190);
 
   // the big numbers, each under a metro line color
-  const stats = [
+  const stats: [value: string, label: string, color: string, sub?: string | null][] = [
     [y.eps.toLocaleString(), 'EPISODES', '#f39700'],
     [y.time, 'ON BOARD', '#e60012'],
     [`${y.streak.days} ${y.streak.days === 1 ? 'day' : 'days'}`, 'LONGEST STREAK', '#00a7db', y.streak.text],
@@ -376,7 +398,7 @@ export async function yearCard(y) {
   stats.forEach(([v, k, col, sub], i) => {
     const sx = 60 + i * sw;
     g.fillStyle = col; rrect(g, sx, 224, 44, 6, 3); g.fill();
-    g.fillStyle = C.ink; g.font = `44px ${DISPLAY}`; g.fillText(lines(g, v, sw - 24, 1)[0], sx, 280);
+    g.fillStyle = C.ink; g.font = `44px ${DISPLAY}`; g.fillText(lines(g, v, sw - 24, 1)[0] ?? '', sx, 280);
     g.fillStyle = C.dim; g.font = `700 15px ${BODY}`; g.fillText(k, sx, 306);
     if (sub) { g.font = `500 15px ${BODY}`; g.fillText(sub, sx, 327); }
   });
@@ -427,7 +449,7 @@ export async function yearCard(y) {
     g.fillStyle = n ? '#fff' : C.night; g.fill();
     g.lineWidth = top ? 6 : 4; g.strokeStyle = n ? base : '#5b6594'; g.stroke();
     g.fillStyle = n ? C.ink : C.dim; g.font = `600 13px ${BODY}`; g.textAlign = 'center';
-    g.fillText(y.monthNames[i].toUpperCase(), x, ty + 32);
+    g.fillText((y.monthNames[i] ?? '').toUpperCase(), x, ty + 32);
     g.textAlign = 'left';
   });
 
@@ -439,13 +461,13 @@ export async function yearCard(y) {
 }
 
 // ---- show it ----------------------------------------------------------------
-export async function showCard(make, name) {
+export async function showCard(make: () => Promise<HTMLCanvasElement>, name: string): Promise<void> {
   const filename = safeFilename(name);
   toast('Drawing your card…');
-  let c;
-  try { c = await make(); } catch (e) { return toast(`Couldn't draw the card: ${e.message}`); }
-  const blob = await new Promise(r => c.toBlob(r, 'image/png'));
-  if (!blob) return toast("Couldn't save the card in this browser.");
+  let c: HTMLCanvasElement;
+  try { c = await make(); } catch (e) { toast(`Couldn't draw the card: ${e instanceof Error ? e.message : String(e)}`); return; }
+  const blob = await new Promise<Blob | null>(r => c.toBlob(r, 'image/png'));
+  if (!blob) { toast("Couldn't save the card in this browser."); return; }
   const url = URL.createObjectURL(blob), file = new File([blob], filename, { type: 'image/png' });
   const native = window.webkit?.messageHandlers?.animetro; // the Mac app saves through a native Save dialog
   const d = document.createElement('dialog');
@@ -454,7 +476,7 @@ export async function showCard(make, name) {
     <img src="${url}" alt="Share card preview">
     <div class="gate-actions">
       <button class="btn ghost" value="close">Close</button>
-      ${navigator.clipboard && window.ClipboardItem ? '<button class="btn ghost" type="button" data-copy>Copy image</button>' : ''}
+      ${navigator.clipboard && 'ClipboardItem' in window ? '<button class="btn ghost" type="button" data-copy>Copy image</button>' : ''}
       ${navigator.canShare?.({ files: [file] }) ? '<button class="btn ghost" type="button" data-share>Share…</button>' : ''}
       ${native ? '<button class="btn" type="button" data-save>Save image…</button>' : `<a class="btn" href="${url}" download="${filename}">Save image</a>`}
     </div></form>`;
@@ -464,8 +486,8 @@ export async function showCard(make, name) {
     navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]).then(() => toast('Image copied.'), () => toast("Couldn't copy. Save it instead.")));
   d.querySelector('[data-share]')?.addEventListener('click', () => navigator.share({ files: [file] }).catch(() => {}));
   d.querySelector('[data-save]')?.addEventListener('click', async () => {
-    const b64 = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result.split(',')[1]); fr.readAsDataURL(blob); });
-    native.postMessage({ type: 'save', name: filename, data: b64 });
+    const b64 = await new Promise<string | undefined>(r => { const fr = new FileReader(); fr.onload = () => r(String(fr.result).split(',')[1]); fr.readAsDataURL(blob); });
+    native?.postMessage({ type: 'save', name: filename, data: b64 });
   });
   d.showModal();
 }
