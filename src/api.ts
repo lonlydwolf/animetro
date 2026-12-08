@@ -415,5 +415,6 @@ export const TICKETS: Record<TicketKey, Ticket> = {
   mature: { label: 'Mature', get note() { return prefs.adult() ? 'Anything goes, 18+ included' : 'Anything except 18+ titles'; }, genre_not_in: [], tag_not_in: [] },
   adult: { label: '18+ only', note: 'Only titles AniList marks as adult, mostly hentai', isAdult: true, gated: true, genre_not_in: [], tag_not_in: [] },
 };
+export const isTicket = (k: unknown): k is TicketKey => typeof k === 'string' && Object.hasOwn(TICKETS, k);
 export const tickets = (): [TicketKey, Ticket][] => (Object.entries(TICKETS) as [TicketKey, Ticket][]).filter(([, t]) => !t.gated || prefs.adult());
 export const ticketAdult = (t: Ticket): boolean | undefined => (t.isAdult ?? adultArg());

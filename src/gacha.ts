@@ -1,7 +1,10 @@
-import { gql, me, title, CARD, TICKETS, tickets, ticketAdult, prefs, seenIds } from './api.js';
+import type { Rider } from './anilist.js';
+import { gql, me, title, CARD, TICKETS, tickets, ticketAdult, prefs, seenIds, isTicket } from './api.js';
 import { countPages } from './probe.js';
-import { header, $, esc, FORMAT, toast, nsfw, cover } from './ui.js';
+import { header, $, esc, FORMAT, toast, nsfw, cover, closest, type CardMedia } from './ui.js';
 import { planBoard, ACCOUNT_CHANGED } from './plan.js';
+
+const select = (s: string) => $<HTMLSelectElement>(s);
 
 header();
 const GENRES = ['Action', 'Adventure', 'Comedy', 'Drama', 'Ecchi', 'Fantasy', 'Horror', 'Mahou Shoujo', 'Mecha', 'Music', 'Mystery', 'Psychological', 'Romance', 'Sci-Fi', 'Slice of Life', 'Sports', 'Supernatural', 'Thriller'];
@@ -11,23 +14,28 @@ $('#ticket').innerHTML = tickets().map(([k, t]) => `<option value="${k}"${k === 
 $('#dome').innerHTML = Array.from({ length: 16 }, (_, i) =>
   `<span class="capsule" style="--c:var(--${COLORS[i % COLORS.length]});left:${12 + ((i * 53) % 200)}px;top:${110 + ((i * 37) % 120)}px;transform:rotate(${i * 47}deg)"></span>`).join('');
 
-const rarity = m =>
-  m.averageScore >= 80 && m.popularity < 60000 ? 'SSR' : m.averageScore >= 78 ? 'SR' : m.averageScore >= 68 ? 'R' : 'N';
+type Rarity = 'SSR' | 'SR' | 'R' | 'N';
+const rarity = (m: CardMedia & { popularity?: number | null }): Rarity => {
+  const score = m.averageScore ?? 0;
+  return score >= 80 && (m.popularity ?? 0) < 60000 ? 'SSR' : score >= 78 ? 'SR' : score >= 68 ? 'R' : 'N';
+};
+type Pulled = CardMedia & { popularity?: number | null };
 
-const totals = new Map(); // filter key -> how many shows match (memory only)
+const totals = new Map<string, number>(); // filter key -> how many shows match (memory only)
 const board = planBoard(); // what we know about your list, per show; every card of a show paints from it
-let user;
+let user: Rider | null | undefined;
 me().then(u => { user = u; $('#fresh-wrap').hidden = !u; }, () => {}); // unknown for now: the first pull asks again
 
+type Filters = Awaited<ReturnType<typeof filters>>;
 async function filters() {
-  const t = TICKETS[$('#ticket').value];
-  const [a, b] = ($('#era').value || '').split('-').map(Number);
-  const adult = $('#genre').value === 'Hentai' ? true : ticketAdult(t);
+  const tk = select('#ticket').value, t = isTicket(tk) ? TICKETS[tk] : TICKETS.mature;
+  const [a, b] = (select('#era').value || '').split('-').map(Number);
+  const adult = select('#genre').value === 'Hentai' ? true : ticketAdult(t);
   return {
     adult,
     pop: adult ? 300 : 2500, // 18+ titles have far fewer viewers
-    not: $('#fresh').checked ? await seenIds() : undefined,
-    genre: $('#genre').value || undefined,
+    not: $<HTMLInputElement>('#fresh').checked ? await seenIds() : undefined,
+    genre: select('#genre').value || undefined,
     gnot: t.genre_not_in.length ? t.genre_not_in : undefined,
     tnot: t.tag_not_in.length ? t.tag_not_in : undefined,
     from: a ? a * 10000 : undefined,
@@ -38,30 +46,30 @@ const ARGS = 'type:ANIME,isAdult:$adult,id_not_in:$not,popularity_greater:$pop,g
 const VARS = '$adult:Boolean,$not:[Int],$pop:Int,$genre:String,$gnot:[String],$tnot:[String],$from:FuzzyDateInt,$to:FuzzyDateInt';
 
 // How many shows match, exactly (see probe.js): every match can then be pulled.
-function count(f) {
+function count(f: Filters): Promise<number> {
   return countPages(async positions => {
     const parts = positions.map((p, i) => `p${i}: Page(page:${p},perPage:1){ media(${ARGS},sort:ID){id} }`);
-    const d = await gql(`query(${VARS}){ ${parts.join(' ')} }`, f);
+    const d = await gql<Record<string, { media: { id: number }[] } | null | undefined>>(`query(${VARS}){ ${parts.join(' ')} }`, f);
     return positions.filter((_, i) => d[`p${i}`]?.media.length);
   });
 }
 
-async function pull(n) {
+async function pull(n: number): Promise<Pulled[]> {
   const f = await filters(), key = JSON.stringify({ ...f, not: !!f.not });
-  if (!totals.has(key)) totals.set(key, await count(f));
-  const total = totals.get(key);
+  const total = totals.get(key) ?? (await count(f));
+  totals.set(key, total);
   if (!total) throw new Error('No shows match these settings. Loosen a filter.');
   // Random positions, all n pulls in one aliased request.
   const parts = Array.from({ length: n }, (_, i) => {
     const page = 1 + Math.floor(Math.random() * total);
     return `p${i}: Page(page:${page},perPage:1){ media(${ARGS},sort:ID){ ${CARD} } }`;
   });
-  const d = await gql(`query(${VARS}){ ${parts.join(' ')} }`, f);
-  const seen = new Set();
-  return Object.values(d).map(p => p.media[0]).filter(m => m && !seen.has(m.id) && seen.add(m.id));
+  const d = await gql<Record<string, { media: Pulled[] }>>(`query(${VARS}){ ${parts.join(' ')} }`, f);
+  const seen = new Set<number>();
+  return Object.values(d).map(p => p.media[0]).filter((m): m is Pulled => !!m && !seen.has(m.id) && !!seen.add(m.id));
 }
 
-function reveal(list) {
+function reveal(list: Pulled[]): void {
   const html = list.map(m => {
     const r = rarity(m);
     return `
@@ -72,7 +80,7 @@ function reveal(list) {
             <a href="anime.html?id=${m.id}" class="${nsfw(m)}"><img src="${cover(m)}" alt=""></a>
             <div class="info">
               <b>${esc(title(m))}</b>
-              <small>${[FORMAT[m.format], m.seasonYear, m.averageScore && `${m.averageScore}%`].filter(Boolean).join('  ')}</small>
+              <small>${[FORMAT[m.format ?? ''], m.seasonYear, m.averageScore && `${m.averageScore}%`].filter(Boolean).join('  ')}</small>
               <div class="links">
                 <a class="tag" href="line.html?id=${m.id}" style="text-decoration:none">Watch order</a>
                 <span data-slot="${m.id}" style="display:contents">${board.slot(m.id, user?.canWrite)}</span>
@@ -92,8 +100,8 @@ function reveal(list) {
   if (best.includes('SSR')) setTimeout(() => toast('SSR! A hidden gem most people have never heard of.'), 300 + nodes.length * 180);
 }
 
-async function go(n) {
-  const buttons = [$('#one'), $('#ten'), $('#knob')];
+async function go(n: number): Promise<void> {
+  const buttons = [$<HTMLButtonElement>('#one'), $<HTMLButtonElement>('#ten'), $<HTMLButtonElement>('#knob')];
   buttons.forEach(b => (b.disabled = true));
   $('#knob').classList.add('turn');
   $('#dome').classList.add('shake');
@@ -107,16 +115,16 @@ async function go(n) {
     const [list] = await Promise.all([pulled, new Promise(r => setTimeout(r, 1000))]);
     reveal(list);
     list.forEach(m => paint(m.id)); // earlier pulls of the same shows catch up too
-  } catch (e) { toast(e.message); }
+  } catch (e) { toast((e as Error).message); }
   $('#knob').classList.remove('turn');
   $('#dome').classList.remove('shake');
   buttons.forEach(b => (b.disabled = false));
 }
 
-$('#one').onclick = $('#knob').onclick = () => go(1);
-$('#ten').onclick = () => go(10);
-const paint = id => $('#pulls').querySelectorAll(`[data-slot="${id}"]`).forEach(el => (el.innerHTML = board.slot(id, user?.canWrite)));
-const SAID = {
+$('#one').onclick = $('#knob').onclick = () => void go(1);
+$('#ten').onclick = () => void go(10);
+const paint = (id: number) => $('#pulls').querySelectorAll(`[data-slot="${id}"]`).forEach(el => (el.innerHTML = board.slot(id, user?.canWrite)));
+const SAID: Partial<Record<string, string>> = {
   added: 'Added to Planning',
   listed: "It's already on your list, so nothing was changed.",
   unknown: "Couldn't confirm it isn't on your list, so nothing was changed. Check again in a moment.",
@@ -124,9 +132,10 @@ const SAID = {
   'account-changed': ACCOUNT_CHANGED,
 };
 $('#pulls').addEventListener('click', async e => {
-  const r = e.target.closest('[data-recheck]'), b = e.target.closest('[data-plan]');
-  if (!(r || b) || (r || b).disabled) return;
-  const id = +(r ? r.dataset.recheck : b.dataset.plan);
+  const r = closest<HTMLButtonElement>(e, '[data-recheck]'), b = closest<HTMLButtonElement>(e, '[data-plan]');
+  const hit = r || b;
+  if (!hit || hit.disabled) return;
+  const id = Number(r ? r.dataset['recheck'] : hit.dataset['plan']);
   if (r) {
     r.disabled = true;
     const s = await board.recheck(id);
@@ -138,6 +147,6 @@ $('#pulls').addEventListener('click', async e => {
   // the card is only a hint: add() looks the show up again and saves only if it's really not on your list
   const adding = board.add(id);
   paint(id); // every + Planning for this show greys out while it checks
-  try { const s = await adding; if (SAID[s]) toast(SAID[s]); } catch (err) { toast(err.message); }
+  try { const said = SAID[await adding]; if (said) toast(said); } catch (err) { toast((err as Error).message); }
   paint(id);
 });

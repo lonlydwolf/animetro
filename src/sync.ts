@@ -1,13 +1,16 @@
+import type { MediaListCollection, Rider } from './anilist.js';
 import { gql, me, title } from './api.js';
 import { header, $, esc, toast, fail } from './ui.js';
-import { syncOn, setSyncOn, simklClient, setSimklClient, simklConnected, simklDisconnect, startLogin, waitForLogin, simklLibrary, plan, send, SIMKL_LABEL } from './simkl.js';
+import { syncOn, setSyncOn, simklClient, setSimklClient, simklConnected, simklDisconnect, startLogin, waitForLogin, simklLibrary, plan, send, SIMKL_LABEL, type Change, type SimklStatus, type SyncEntry, type SyncPlan } from './simkl.js';
+
+const button = (s: string) => $<HTMLButtonElement>(s);
 
 header();
 const page = $('#page');
-const AL_LABEL = { watching: 'Watching', plantowatch: 'Planning', completed: 'Completed', hold: 'Paused', dropped: 'Dropped' };
-let login; // AbortController for the Simkl login in progress, from asking for a code until the token is saved
+const AL_LABEL: Readonly<Record<SimklStatus, string>> = { watching: 'Watching', plantowatch: 'Planning', completed: 'Completed', hold: 'Paused', dropped: 'Dropped' };
+let login: AbortController | null | undefined; // AbortController for the Simkl login in progress, from asking for a code until the token is saved
 
-function boot() {
+function boot(): void {
   if (!syncOn()) {
     page.innerHTML = `
       <section class="fy-hero">
@@ -48,7 +51,7 @@ function boot() {
 }
 
 // ---- Simkl card -------------------------------------------------------------
-function simkl() {
+function simkl(): void {
   const el = $('#simkl');
   if (!simklClient()) {
     el.innerHTML = `
@@ -60,7 +63,8 @@ function simkl() {
         <li>Paste its client ID here. It stays in this browser.</li>
       </ol>
       <form id="client" class="inline-form"><input name="id" placeholder="Simkl client ID" required autocomplete="off"><button class="btn">Save</button></form>`;
-    $('#client').onsubmit = e => { e.preventDefault(); setSimklClient(e.target.id.value); simkl(); };
+    // the input is named "id", so read it by name: form.id is the form's own id attribute to the type checker
+    $<HTMLFormElement>('#client').onsubmit = e => { e.preventDefault(); setSimklClient(((e.target as HTMLFormElement).elements.namedItem('id') as HTMLInputElement).value); simkl(); };
     return;
   }
   if (!simklConnected()) {
@@ -70,7 +74,7 @@ function simkl() {
       <div class="row-btns"><button class="btn" id="connect">Connect Simkl</button><button class="btn ghost" id="reset">Change client ID</button></div>
       <div id="code"></div>`;
     $('#reset').onclick = () => { login?.abort(); setSimklClient(''); simkl(); };
-    $('#connect').onclick = connect;
+    $('#connect').onclick = () => void connect();
     return;
   }
   el.innerHTML = `
@@ -79,11 +83,11 @@ function simkl() {
     <div class="row-btns"><button class="btn" id="check">Check what would change</button><button class="btn ghost" id="disconnect">Disconnect</button></div>
     <div id="preview"></div>`;
   $('#disconnect').onclick = () => { simklDisconnect(); simkl(); };
-  $('#check').onclick = check;
+  $('#check').onclick = () => void check();
 }
 
-async function connect() {
-  const box = $('#code'), btn = $('#connect');
+async function connect(): Promise<void> {
+  const box = $('#code'), btn = button('#connect');
   btn.disabled = true;
   login?.abort();
   const ctl = login = new AbortController(); // made before the first request, so Off cancels even that one
@@ -102,7 +106,7 @@ async function connect() {
     simkl();
   } catch (e) {
     if (ctl.signal.aborted && !box.isConnected) return; // turned off: the page already moved on
-    box.innerHTML = `<p class="hint">${esc(e.message)}</p>`;
+    box.innerHTML = `<p class="hint">${esc((e as Error).message)}</p>`;
     btn.disabled = false;
   } finally {
     if (login === ctl) login = null;
@@ -110,17 +114,17 @@ async function connect() {
 }
 
 // ---- preview, then send ----------------------------------------------------
-async function anilistList(user) {
+async function anilistList(user: Rider): Promise<SyncEntry[]> {
   // fresh: skip the 5-minute cache so the backup reflects AniList right now
-  const d = await gql(`query($u:Int){ MediaListCollection(userId:$u,type:ANIME){ lists{ entries{
+  const d = await gql<{ MediaListCollection: MediaListCollection<SyncEntry> }>(`query($u:Int){ MediaListCollection(userId:$u,type:ANIME){ lists{ entries{
     status progress score(format:POINT_10_DECIMAL) media{ id idMal episodes title{ romaji english } } } } } }`, { u: user.id }, { fresh: true });
-  const byId = new Map();
+  const byId = new Map<number, SyncEntry>();
   for (const e of d.MediaListCollection.lists.flatMap(l => l.entries)) byId.set(e.media.id, e); // custom lists repeat entries
   return [...byId.values()];
 }
 
-async function check() {
-  const box = $('#preview'), btn = $('#check');
+async function check(): Promise<void> {
+  const box = $('#preview'), btn = button('#check');
   btn.disabled = true;
   try {
     const user = await me();
@@ -144,28 +148,28 @@ async function check() {
       ${p.changes.length > SHOW ? `<p class="hint">…and ${p.changes.length - SHOW} more.</p>` : ''}
       <div class="row-btns"><button class="btn" id="send">Send to Simkl</button><span class="hint" style="margin:0">${batches} request${batches === 1 ? '' : 's'}, about ${Math.max(1, Math.ceil(batches * 1.1))}s: Simkl allows one write a second.</span></div>
       <div id="progress"></div>`;
-    $('#send').onclick = () => go(p, entries);
+    $('#send').onclick = () => void go(p, entries);
   } catch (e) { fail(box, e); } finally { btn.disabled = false; } // every exit, including "nothing to send", re-enables Check
 }
 
-function row(c) {
+function row(c: Change): string {
   const name = title(c.media);
   const link = c.simkl ? `https://simkl.com/anime/${c.simkl}` : `anime.html?id=${c.media.id}`;
   return `<div class="sync-row">
     <a href="${esc(link)}"${c.simkl ? ' target="_blank" rel="noopener"' : ''}>${esc(name)}</a>
-    <span>${c.from ? `${SIMKL_LABEL[c.from] || esc(c.from)} → ` : '<i class="new">new</i> '}${AL_LABEL[c.to]}</span>
+    <span>${c.from ? `${SIMKL_LABEL[c.from as SimklStatus] || esc(c.from)} → ` : '<i class="new">new</i> '}${AL_LABEL[c.to]}</span>
     <span>${c.eps ? `+${c.eps} ep` : ''}${c.rating ? ` ★ ${c.rating}` : ''}</span>
   </div>`;
 }
 
-async function go(p, entries) {
-  const btn = $('#send'), prog = $('#progress'), check = $('#check');
+async function go(p: SyncPlan, entries: SyncEntry[]): Promise<void> {
+  const btn = button('#send'), prog = $('#progress'), check = button('#check');
   btn.disabled = check.disabled = true;
   prog.innerHTML = '<div class="bar"><i style="width:0%"></i></div><p class="hint">Sending…</p>';
   try {
     const missing = await send(p, (i, n) => {
-      prog.querySelector('i').style.width = `${(i / n) * 100}%`;
-      prog.querySelector('p').textContent = `Sent ${i} of ${n}…`;
+      $('i', prog).style.width = `${(i / n) * 100}%`;
+      $('p', prog).textContent = `Sent ${i} of ${n}…`;
     });
     const names = entries.filter(e => missing.has(e.media.id)).map(e => title(e.media));
     prog.innerHTML = `<p class="done-note">Done. Simkl now has your AniList list.</p>
@@ -173,7 +177,7 @@ async function go(p, entries) {
       <p><a href="https://simkl.com/" target="_blank" rel="noopener">Open Simkl</a></p>`;
     btn.remove();
   } catch (e) {
-    prog.innerHTML = `<p class="hint">${esc(e.message)} Press "Check what would change" again to pick up where it stopped.</p>`;
+    prog.innerHTML = `<p class="hint">${esc((e as Error).message)} Press "Check what would change" again to pick up where it stopped.</p>`;
   }
   check.disabled = false;
 }

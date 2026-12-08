@@ -1,15 +1,26 @@
+import type { Media, MediaList, MediaListCollection, MediaListStatus, UserAnimeStatistics } from './anilist.js';
 import { gql, me, title, CARD, myList, adultArg, prefs } from './api.js';
 import { header, $, esc, card, fail, STATUS } from './ui.js';
 import { taste, match } from './score.js';
 
+// MEDIA (the card fields plus tags) as the queries below select it
+type Pick_ = Media & { id: number };
+interface YouAnswer {
+  User: { statistics: { anime: UserAnimeStatistics } };
+  loved: { mediaList: (Pick<MediaList, 'score'> & { media: Media & { recommendations: { nodes: { rating: number; mediaRecommendation: Media | null }[] } } })[] };
+  done: MediaListCollection<{ media: Media & { relations: { edges: NonNullable<Media['relations']>['edges'] } } }>;
+  plan: MediaListCollection<{ media: Media }>;
+}
+type Found = Record<string, { media: (Media & { relations: NonNullable<Media['relations']> })[] }> & { next: { media: Media[] } };
+
 header();
 const page = $('#page');
 const MEDIA = `${CARD} tags{name rank category}`;
-const SHOWS = new Set(['TV', 'TV_SHORT', 'MOVIE', 'ONA', 'OVA']); // discovery skips specials, music videos and promos
-const SEEN = new Set(['COMPLETED', 'CURRENT', 'REPEATING', 'PAUSED', 'DROPPED']);
-const okAdult = m => !m.isAdult || prefs.adult();
+const SHOWS = new Set<string | null | undefined>(['TV', 'TV_SHORT', 'MOVIE', 'ONA', 'OVA']); // discovery skips specials, music videos and promos
+const SEEN = new Set<MediaListStatus | undefined>(['COMPLETED', 'CURRENT', 'REPEATING', 'PAUSED', 'DROPPED']);
+const okAdult = (m: Pick<Media, 'isAdult'>) => !m.isAdult || prefs.adult();
 
-async function boot() {
+async function boot(): Promise<void> {
   const user = await me();
   if (!user) {
     page.innerHTML = `<section class="fy-hero"><h1>Picks need a pass</h1>
@@ -19,7 +30,7 @@ async function boot() {
   }
 
   // 1 request for everything about you, plus your list as an id -> status map.
-  const [d, list] = await Promise.all([gql(`query($u:Int){
+  const [d, list] = await Promise.all([gql<YouAnswer>(`query($u:Int){
     User(id:$u){ statistics{ anime{ count meanScore genres(limit:30,sort:COUNT_DESC){ genre count meanScore } tags(limit:60,sort:COUNT_DESC){ count meanScore tag{ name category } } } } }
     loved: Page(perPage:10){ mediaList(userId:$u,type:ANIME,status:COMPLETED,sort:[SCORE_DESC,UPDATED_TIME_DESC]){ score media{ id title{english romaji}
       recommendations(perPage:10,sort:RATING_DESC){ nodes{ rating mediaRecommendation{ ${MEDIA} } } } } } }
@@ -29,12 +40,12 @@ async function boot() {
   }`, { u: user.id }), myList()]);
 
   const t = taste(d.User.statistics.anime);
-  const scored = d.User.statistics.anime.meanScore > 0;
+  const scored = (d.User.statistics.anime.meanScore ?? 0) > 0;
   const topTags = [...t.tags.keys()].slice(0, 6);
-  const seen = id => SEEN.has(list.get(id));
+  const seen = (id: number) => SEEN.has(list.get(id));
 
   // Sequels to things you finished that you haven't started yet.
-  const after = new Map();
+  const after = new Map<number, string>();
   for (const { media: m } of d.done.lists.flatMap(l => l.entries)) {
     for (const e of m.relations.edges) {
       const x = e.node;
@@ -45,25 +56,25 @@ async function boot() {
   // tag_in means "has ALL these tags", so ask once per taste tag (aliased, one request) and merge.
   const T = topTags.slice(0, 5);
   const ids = [...after.keys()].slice(0, 50);
-  const per = (alias, extra) => T.map((_, i) => `${alias}${i}: Page(perPage:30){ media(type:ANIME,tag:$t${i},id_not_in:$not,isAdult:$adult,${extra},sort:SCORE_DESC){ ${MEDIA} relations{ edges{ relationType(version:2) } } } }`).join('\n');
+  const per = (alias: string, extra: string) => T.map((_, i) => `${alias}${i}: Page(perPage:30){ media(type:ANIME,tag:$t${i},id_not_in:$not,isAdult:$adult,${extra},sort:SCORE_DESC){ ${MEDIA} relations{ edges{ relationType(version:2) } } } }`).join('\n');
   // unused GraphQL variables are an error, so only declare the tag ones when there are tags
-  const e = await gql(`query($ids:[Int]${T.length ? ',$not:[Int],$adult:Boolean' : ''}${T.map((_, i) => `,$t${i}:String`).join('')}){
+  const e = await gql<Found>(`query($ids:[Int]${T.length ? ',$not:[Int],$adult:Boolean' : ''}${T.map((_, i) => `,$t${i}:String`).join('')}){
     ${per('line', 'popularity_greater:15000')}
     ${per('gem', 'popularity_greater:1000,popularity_lesser:15000,averageScore_greater:70')}
     next: Page(perPage:50){ media(id_in:$ids,type:ANIME){ ${MEDIA} } }
   }`, { not: [...list.keys()], ids: ids.length ? ids : [0], adult: adultArg(), ...Object.fromEntries(T.map((k, i) => [`t${i}`, k])) });
   // ids:[0] because id_in:[] would mean "no filter"
   // Discovery only suggests where a story starts: no season 3s, and no specials hanging off another show.
-  const merged = alias => Object.entries(e).filter(([k]) => k.startsWith(alias)).flatMap(([, v]) => v.media)
-    .filter(m => SHOWS.has(m.format) && !m.relations.edges.some(x => x.relationType === 'PREQUEL' || x.relationType === 'PARENT'));
+  const merged = (alias: string) => Object.entries(e).filter(([k]) => k.startsWith(alias)).flatMap(([, v]) => v.media)
+    .filter(m => SHOWS.has(m.format) && !(m.relations?.edges ?? []).some(x => x.relationType === 'PREQUEL' || x.relationType === 'PARENT'));
 
   const shown = new Set(); // each show appears in one section only
-  const ranked = (arr, n) => [...new Map(arr.filter(m => okAdult(m) && !shown.has(m.id)).map(m => [m.id, m])).values()]
+  const ranked = (arr: Pick_[], n: number) => [...new Map(arr.filter(m => okAdult(m) && !shown.has(m.id)).map(m => [m.id, m])).values()]
     .map(m => ({ m, r: match(m, t) })).sort((a, b) => b.r.pct - a.r.pct).slice(0, n).map(x => (shown.add(x.m.id), x));
-  const pill = r => `<span class="match" style="--m:${r.pct}"><b>${r.pct}% match</b>${r.why.length ? `<i>${esc(r.why.join(', '))}</i>` : ''}</span>`;
-  const grid = items => `<div class="grid">${items.join('')}</div>`;
-  const section = (h, hint, items) => items.length ? `<section><div class="section-head"><h2>${h}</h2></div><p class="hint">${hint}</p>${grid(items)}</section>` : '';
-  const entry = id => (list.has(id) ? { status: list.get(id) } : undefined);
+  const pill = (r: { pct: number; why: string[] }) => `<span class="match" style="--m:${r.pct}"><b>${r.pct}% match</b>${r.why.length ? `<i>${esc(r.why.join(', '))}</i>` : ''}</span>`;
+  const grid = (items: string[]) => `<div class="grid">${items.join('')}</div>`;
+  const section = (h: string, hint: string, items: string[]) => items.length ? `<section><div class="section-head"><h2>${h}</h2></div><p class="hint">${hint}</p>${grid(items)}</section>` : '';
+  const entry = (id: number) => (list.has(id) ? { status: list.get(id) } : undefined);
 
   const nextStops = ranked(e.next.media, 12).map(({ m, r }) =>
     card(m, entry(m.id), `<span class="because">After ${esc(after.get(m.id))}</span>${pill(r)}`));
@@ -71,7 +82,7 @@ async function boot() {
   const gems = ranked(merged('gem'), 12).map(({ m, r }) => card(m, undefined, pill(r)));
 
   // Fans of your highest-rated shows also loved...
-  const pool = new Map();
+  const pool = new Map<number, { m: Media; score: number; because: string[] }>();
   d.loved.mediaList.forEach(({ score, media }, i) => {
     const weight = (score || 70 - i) / 10;
     for (const n of media.recommendations.nodes) {
