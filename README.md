@@ -74,7 +74,7 @@ tests/          node:test unit tests per module, plus structure checks
 |---|---|
 | `npm ci` | Install the dev tools (TypeScript, ESLint). Needed before the `npm run`/`npm start`/`npm test` commands and `./macos/build.sh` |
 | `npm run build` | Compile `src/` into a fresh `web/js/` |
-| `npm run watch` | The same, again on every save |
+| `npm run watch` | Recompile `src/` into `web/js/` on every save (keeps what is already there) |
 | `npm run typecheck` | Type-check `src/` without writing anything |
 | `npm start` | Build, then serve `web/` at http://localhost:5180 (this computer only) |
 | `npm test` | Build, then run all tests |
