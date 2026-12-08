@@ -119,3 +119,22 @@ test('crawl is not capped when the franchise fits exactly, or just under', async
   assert.equal(over.media.size, MAX_STOPS);
   assert.ok(over.capped, 'one stop over the cap is cut off and flagged');
 });
+
+test('a TV entry whose popularity AniList sends as null can still anchor the line, as 0 popularity', () => {
+  // the TV series' popularity is null; the movie is more popular but isn't TV, so the series stays the anchor
+  const tv = { ...m(1, 'TV', 2020, { SEQUEL: [2] }), popularity: null };
+  const movie = { ...m(2, 'MOVIE', 2021, { PREQUEL: [1] }), popularity: 50 };
+  const graph = { media: new Map([[1, tv], [2, movie]]), want: new Map([[1, true], [2, true]]), expanded: new Set([1, 2]) };
+  const { anchor, stops } = classify(1, graph);
+  assert.equal(anchor.id, 1);
+  assert.deepEqual(stops.map(s => [s.id, s.role]).sort(), [[1, 'main'], [2, 'main']]);
+});
+
+test('relations AniList sends without a node or a relation type are skipped, not followed', async () => {
+  const a = { ...m(1, 'TV', 2020, { SEQUEL: [2] }) };
+  a.relations.edges.push(null, { relationType: 'SEQUEL', node: null }, { relationType: null, node: { id: 3, type: 'ANIME' } });
+  const graph = await crawl(1, async ids => ids.map(id => (id === 1 ? a : m(id, 'TV', 2021, { PREQUEL: [1] }))));
+  const { stops } = classify(1, graph);
+  assert.deepEqual(stops.map(s => s.id).sort(), [1, 2]);
+  assert.deepEqual(storyOrder(stops).map(s => s.id), [1, 2]);
+});

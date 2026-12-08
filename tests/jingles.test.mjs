@@ -236,6 +236,9 @@ test('the quiz plays a random opening that can play here, and a clip that fits',
   const ops = new Set(Array.from({ length: 30 }, (_, s) => pickOpening(themes, () => 'probably', seeded(s + 1)).label));
   assert.deepEqual([...ops].sort(), ['OP1', 'OP2']);
   assert.equal(pickOpening(themes.filter(t => t.type === 'ED'), () => 'probably'), null, 'endings are not openings');
+  let draws = 0;
+  assert.equal(pickOpening([], () => 'probably', () => { draws++; return 0.5; }), null);
+  assert.equal(draws, 0, 'nothing to pick: no random number is used up');
   assert.equal(pickOpening(themes, () => ''), null, 'nothing playable');
   assert.equal(clipStart(89.5, () => 0.999999), 89 - CLIP);
   assert.equal(clipStart(240, () => 0.999999), 90 - CLIP - 1, 'stays in the TV-size part');

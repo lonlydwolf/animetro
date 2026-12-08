@@ -265,6 +265,12 @@ test('cancelling while asking for a device code rejects and passes the signal on
   await assert.rejects(asking, /Cancelled/);
 });
 
+test('an empty answer to a device-code request is an error, not a login code', async t => {
+  connectable();
+  t.mock.method(globalThis, 'fetch', async () => reply(200, {}));
+  await assert.rejects(startLogin(), /incomplete answer/);
+});
+
 test('an aborted fetch reads as cancelled, not as a connection problem', async t => {
   connectable();
   t.mock.method(globalThis, 'fetch', async () => { throw new DOMException('aborted', 'AbortError'); });

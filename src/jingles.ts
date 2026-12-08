@@ -244,7 +244,7 @@ export function quizChoices<S extends Pick<QuizShow, 'id' | 'name'>>(answer: S, 
 // The opening to play for a show: a random one of its openings that can be played here, or null.
 export function pickOpening<T extends Theme>(themes: readonly T[] | null | undefined, canPlay: CanPlay, rand: () => number = Math.random): T | null {
   const ops = (themes || []).filter(t => t.type === 'OP' && pickSource(t, canPlay));
-  return ops[Math.floor(rand() * ops.length)] ?? null;
+  return ops.length ? ops[Math.floor(rand() * ops.length)] ?? null : null; // no draw when there's nothing to pick
 }
 
 // How far into the file a clip may reach. With a length that can be trusted: what has arrived (the clip is cued inside

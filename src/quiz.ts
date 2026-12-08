@@ -274,7 +274,7 @@ function replay(): void {
   if (a.ended || a.currentTime - r.start >= CLIP - 0.1) a.currentTime = r.start;
   go();
 }
-const status = (text: string) => { const el = $('#quiz-status'); if (el) el.textContent = text; };
+const status = (text: string) => { const el = $maybe('#quiz-status'); if (el) el.textContent = text; };
 // the countdown ring and seconds left, smooth while it plays; the clip stops itself after CLIP seconds until you guess
 function tick(): void {
   cancelAnimationFrame(clock);

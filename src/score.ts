@@ -106,7 +106,7 @@ export function taste(s: Stats): Taste {
     const top = Math.max(1e-9, ...entries.map(e => e[1]));
     return new Map(entries.map(([k, v]): [string, number] => [k, v / top]).sort((a, b) => b[1] - a[1]));
   };
-  const tags = (s.tags || []).filter(t => t.count >= 2 && counts(t.tag.name, t.tag.category));
+  const tags = (s.tags || []).flatMap(t => (t.tag && t.count >= 2 && counts(t.tag.name, t.tag.category) ? [{ ...t, tag: t.tag }] : []));
   return {
     tags: norm(tags.map((t): [string, number] => [t.tag.name, weigh(t.count, t.meanScore)])),
     genres: norm((s.genres || []).map((g): [string, number] => [g.genre, weigh(g.count, g.meanScore)])),

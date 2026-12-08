@@ -1,4 +1,4 @@
-import type { MediaListCollection, Rider } from './anilist.js';
+import { relations, type MediaListCollection, type Rider } from './anilist.js';
 import { gql, me, title, prefs } from './api.js';
 import { header, $, $maybe, esc, message, minutes, fail, toast, nsfw, cover, tint, safeColor, safeUrl } from './ui.js';
 import { describe, dayKey, streak, type Described } from './journal.js';
@@ -213,7 +213,7 @@ async function listData(): Promise<Extras> {
     const keep = (m: { isAdult?: boolean | null }) => !m.isAdult || prefs.adult();
     const entries: MapEntry[] = [...new Map(d.MediaListCollection.lists.flatMap(l => l.entries).map(e => [e.media.id, e])).values()]
       .filter(e => keep(e.media))
-      .map(e => ({ ...e, media: { ...e.media, relations: { edges: (e.media.relations?.edges || []).filter(x => keep(x.node)) } } }));
+      .map(e => ({ ...e, media: { ...e.media, relations: { edges: relations(e.media).filter(x => keep(x.node)) } } }));
     const lines = franchises(entries);
     lines.forEach((l, i) => (l.color = PALETTE[i % PALETTE.length])); // the colors My map gives them
     return { lines, entries };

@@ -1,4 +1,4 @@
-import type { Media, MediaList, MediaListCollection, MediaListStatus, UserAnimeStatistics } from './anilist.js';
+import { relations, type Media, type MediaList, type MediaListCollection, type MediaListStatus, type MediaRelation, type UserAnimeStatistics } from './anilist.js';
 import { gql, me, title, CARD, myList, adultArg, prefs } from './api.js';
 import { header, $, esc, card, fail, STATUS } from './ui.js';
 import { taste, match } from './score.js';
@@ -8,16 +8,18 @@ type Pick_ = Media & { id: number };
 interface YouAnswer {
   User: { statistics: { anime: UserAnimeStatistics } };
   loved: { mediaList: (Pick<MediaList, 'score'> & { media: Media & { recommendations: { nodes: { rating: number; mediaRecommendation: Media | null }[] } } })[] };
-  done: MediaListCollection<{ media: Media & { relations: { edges: NonNullable<Media['relations']>['edges'] } } }>;
+  done: MediaListCollection<{ media: Media }>;
   plan: MediaListCollection<{ media: Media }>;
 }
-type Found = Record<string, { media: (Media & { relations: NonNullable<Media['relations']> })[] }> & { next: { media: Media[] } };
+// the discovery aliases ask each show's relations for their type only; next asks for the card fields
+type Related = Omit<Media, 'relations'> & { relations: { edges: ({ relationType?: MediaRelation | null } | null)[] } | null };
+type Found = Record<string, { media: Related[] }> & { next: { media: Media[] } };
 
 header();
 const page = $('#page');
 const MEDIA = `${CARD} tags{name rank category}`;
 const SHOWS = new Set<string | null | undefined>(['TV', 'TV_SHORT', 'MOVIE', 'ONA', 'OVA']); // discovery skips specials, music videos and promos
-const SEEN = new Set<MediaListStatus | undefined>(['COMPLETED', 'CURRENT', 'REPEATING', 'PAUSED', 'DROPPED']);
+const SEEN = new Set<MediaListStatus | null | undefined>(['COMPLETED', 'CURRENT', 'REPEATING', 'PAUSED', 'DROPPED']);
 const okAdult = (m: Pick<Media, 'isAdult'>) => !m.isAdult || prefs.adult();
 
 async function boot(): Promise<void> {
@@ -47,7 +49,7 @@ async function boot(): Promise<void> {
   // Sequels to things you finished that you haven't started yet.
   const after = new Map<number, string>();
   for (const { media: m } of d.done.lists.flatMap(l => l.entries)) {
-    for (const e of m.relations.edges) {
+    for (const e of relations(m)) {
       const x = e.node;
       if (e.relationType === 'SEQUEL' && x.type === 'ANIME' && x.format !== 'MUSIC' && x.status !== 'NOT_YET_RELEASED' && !seen(x.id) && !after.has(x.id)) after.set(x.id, title(m));
     }
@@ -66,7 +68,7 @@ async function boot(): Promise<void> {
   // ids:[0] because id_in:[] would mean "no filter"
   // Discovery only suggests where a story starts: no season 3s, and no specials hanging off another show.
   const merged = (alias: string) => Object.entries(e).filter(([k]) => k.startsWith(alias)).flatMap(([, v]) => v.media)
-    .filter(m => SHOWS.has(m.format) && !(m.relations?.edges ?? []).some(x => x.relationType === 'PREQUEL' || x.relationType === 'PARENT'));
+    .filter(m => SHOWS.has(m.format) && !(m.relations?.edges ?? []).some(x => x?.relationType === 'PREQUEL' || x?.relationType === 'PARENT'));
 
   const shown = new Set(); // each show appears in one section only
   const ranked = (arr: Pick_[], n: number) => [...new Map(arr.filter(m => okAdult(m) && !shown.has(m.id)).map(m => [m.id, m])).values()]

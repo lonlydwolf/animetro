@@ -1,5 +1,5 @@
 // Watch-order logic, no DOM and no network: crawl() is handed a fetchMany(ids) function.
-import type { Media, MediaRelation } from './anilist.js';
+import { relations, type Media, type MediaRelation } from './anilist.js';
 
 // A stop on a line: an AniList entry with what classify() made of it.
 export type Role = 'main' | 'side' | 'recap' | 'Alternate version' | 'Spin-off';
@@ -33,7 +33,7 @@ export async function crawl(rootId: number, fetchMany: (ids: number[]) => Promis
         if (!follow || !m || expanded.has(id)) continue;
         expanded.add(id);
         changed = true;
-        for (const e of m.relations?.edges ?? []) {
+        for (const e of relations(m)) {
           if (e.node.type !== 'ANIME') continue;
           if (FOLLOW.has(e.relationType)) want.set(e.node.id, true);
           else if (LEAF.has(e.relationType) && !want.has(e.node.id)) want.set(e.node.id, false);
@@ -65,10 +65,12 @@ export function classify(rootId: number, { media, want, expanded }: Graph, { adu
   const byId = new Map(all.map(m => [m.id, m]));
   const inbound = new Map(all.map(m => [m.id, new Set<MediaRelation>()]));
   for (const id of expanded) {
-    for (const e of media.get(id)?.relations?.edges || []) inbound.get(e.node.id)?.add(e.relationType);
+    for (const e of relations(media.get(id))) inbound.get(e.node.id)?.add(e.relationType);
   }
   const followed = all.filter(m => want.get(m.id));
-  const pop = (arr: Stop[]) => arr.reduce<Stop | null>((a, b) => ((b.popularity ?? -Infinity) > (a?.popularity ?? -1) ? b : a), null);
+  // a popularity AniList sends as null counts as 0, one it doesn't send never wins (as when this was plain JS)
+  const popularity = (m: Stop) => (m.popularity === null ? 0 : m.popularity ?? NaN);
+  const pop = (arr: Stop[]) => arr.reduce<Stop | null>((a, b) => (popularity(b) > (a?.popularity ?? -1) ? b : a), null);
   // all is not empty, so the last fallback always finds something
   const anchor = pop(followed.filter(m => ['TV', 'TV_SHORT', 'ONA'].includes(m.format ?? ''))) || pop(followed) || byId.get(rootId) || all[0]!;
 
@@ -76,7 +78,7 @@ export function classify(rootId: number, { media, want, expanded }: Graph, { adu
   const chain = new Set([anchor.id]);
   for (const queue = [anchor]; queue.length;) {
     const m = queue.pop()!;
-    for (const e of m.relations?.edges ?? []) {
+    for (const e of relations(m)) {
       const n = byId.get(e.node.id);
       if (n && (e.relationType === 'SEQUEL' || e.relationType === 'PREQUEL') && !chain.has(n.id)) { chain.add(n.id); queue.push(n); }
     }
@@ -141,7 +143,7 @@ export function junctions(shown: Stop[], order: Stop[], transfers: Stop[]): Map<
   const out = new Map<number, Junction[]>();
   if (!shown.length) return out;
   const visible = new Set(shown);
-  const linked = (a: Stop, b: Stop): MediaRelation[] => a.relations?.edges.filter(e => e.node.id === b.id).map(e => e.relationType) || [];
+  const linked = (a: Stop, b: Stop): MediaRelation[] => relations(a).filter(e => e.node.id === b.id).map(e => e.relationType);
   const byRelease = [...shown].sort(byDate);
   const back = (s: Stop): Stop => order.slice(0, order.indexOf(s) + 1).reverse().find(x => visible.has(x)) || shown[0]!;
   for (const t of [...transfers].sort(byDate)) {
@@ -162,7 +164,7 @@ export function storyOrder<S extends Stop>(stops: S[]): S[] {
   // a and b are both stops (ids has them), so both maps have entries for them
   const edge = (a: number, b: number) => { const out = next.get(a)!; if (a !== b && !out.has(b)) { out.add(b); indeg.set(b, indeg.get(b)! + 1); } };
   for (const m of stops) {
-    for (const e of m.relations?.edges ?? []) {
+    for (const e of relations(m)) {
       if (!ids.has(e.node.id)) continue;
       if (['SEQUEL', 'SIDE_STORY', 'SUMMARY', 'COMPILATION'].includes(e.relationType)) edge(m.id, e.node.id);
       if (['PREQUEL', 'PARENT'].includes(e.relationType)) edge(e.node.id, m.id);

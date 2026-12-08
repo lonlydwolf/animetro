@@ -1,6 +1,6 @@
 // "My metro map": every franchise you've touched as a line, every season/movie/OVA a station.
 // Grouping, layout geometry and the SVG for one line. No DOM or network, so test/check.mjs can run it.
-import type { FuzzyDate, Media, MediaList, MediaListStatus, MediaRelation } from './anilist.js';
+import { relations, type FuzzyDate, type Media, type MediaList, type MediaListStatus, type MediaRelation } from './anilist.js';
 import { title } from './api.js';
 import { esc } from './ui.js';
 import { service, type Level, type Stop } from './order.js';
@@ -58,7 +58,7 @@ export function franchises(entries: MapEntry[], now: Date = new Date()): Line[] 
   // state is worked out per line below, once the stations are grouped
   const node = new Map<number, Station>();
   for (const e of entries) node.set(e.media.id, { ...e.media, list: e.status, progress: e.progress, completedAt: e.completedAt, startedAt: e.startedAt, updatedAt: e.updatedAt, state: 'unridden' });
-  for (const e of entries) for (const ed of e.media.relations?.edges || []) {
+  for (const e of entries) for (const ed of relations(e.media)) {
     const n = ed.node;
     if (n.type === 'ANIME' && n.format !== 'MUSIC' && LINK.has(ed.relationType) && !node.has(n.id)) node.set(n.id, { ...n, list: null, state: 'unridden' });
   }
@@ -66,7 +66,7 @@ export function franchises(entries: MapEntry[], now: Date = new Date()): Line[] 
   const parent = new Map([...node.keys()].map(id => [id, id]));
   // every id in node has a parent entry, and parents are ids in node
   const find = (id: number): number => { while (parent.get(id) !== id) { parent.set(id, parent.get(parent.get(id)!)!); id = parent.get(id)!; } return id; };
-  for (const e of entries) for (const ed of e.media.relations?.edges || []) {
+  for (const e of entries) for (const ed of relations(e.media)) {
     if (LINK.has(ed.relationType) && node.has(ed.node.id)) parent.set(find(e.media.id), find(ed.node.id));
   }
   const groups = new Map<number, Station[]>();
@@ -105,7 +105,7 @@ function grade(stations: Station[], now: Date): void {
   const anchor = pop(stations.filter(s => SERIES.has(s.format))) || pop(stations);
   if (!anchor) return; // a line always has stations
   const next = new Map(stations.map(s => [s.id, [] as number[]]));
-  for (const s of stations) for (const e of s.relations?.edges || []) {
+  for (const s of stations) for (const e of relations(s)) {
     if ((e.relationType === 'SEQUEL' || e.relationType === 'PREQUEL') && next.has(e.node.id)) { next.get(s.id)!.push(e.node.id); next.get(e.node.id)!.push(s.id); }
   }
   const chain = new Set([anchor.id]);
