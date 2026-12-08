@@ -49,7 +49,8 @@ async function oauth<T>(path: string, fields: Record<string, string>, signal?: A
     body: new URLSearchParams({ client_id: simklClient(), ...fields }),
     signal,
   }).catch(() => { throw signal?.aborted ? cancelled() : new Error("Couldn't reach Simkl. Check your connection."); });
-  const json = await (res.json() as Promise<Partial<T> & OAuthError>).catch((): Partial<T> & OAuthError => ({}));
+  const body: unknown = await res.json().catch(() => null);
+  const json = (body && typeof body === 'object' ? body : {}) as Partial<T> & OAuthError; // null, a number or a string reads as {}
   if (signal?.aborted) throw cancelled(); // a fetch can finish after the cancel; drop what it brought
   return { ok: res.ok, status: res.status, json };
 }
@@ -57,8 +58,8 @@ async function oauth<T>(path: string, fields: Record<string, string>, signal?: A
 // A login that started under one client ID is only worth saving while sync is still on with that same ID.
 // Storage is shared, so this also notices sync being turned off or the ID changed in another tab.
 const wanted = (client: string): boolean => syncOn() && simklClient() === client;
-const isDeviceCode = (j: Partial<DeviceCode>): j is DeviceCode => !!j.device_code && !!j.user_code && !!j.verification_uri;
-const isToken = (j: Partial<TokenAnswer>): j is TokenAnswer => !!j.access_token && typeof j.expires_in === 'number';
+const isDeviceCode = (j: Partial<DeviceCode>): j is DeviceCode => [j.device_code, j.user_code, j.verification_uri].every(v => typeof v === 'string' && v !== '');
+const isToken = (j: Partial<TokenAnswer>): j is TokenAnswer => typeof j.access_token === 'string' && j.access_token !== '' && typeof j.expires_in === 'number';
 const incomplete = () => new Error('Simkl sent an incomplete answer. Try again.');
 
 // Device login: Simkl gives a short code, you approve it on simkl.com, we poll until it lands.
