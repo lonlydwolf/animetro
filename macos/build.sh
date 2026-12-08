@@ -12,6 +12,7 @@ if [ ! -x node_modules/.bin/tsc ]; then
   echo "TypeScript isn't installed: run \`npm ci\` first (Node 20 or later)." >&2
   exit 1
 fi
+rm -rf web/js # so the app carries no script left over from a renamed or deleted source
 node_modules/.bin/tsc -p .
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/web"
