@@ -3,6 +3,9 @@
 // (sessionStorage) so each page doesn't spend a request asking "who am I?".
 import type { GqlError, Media, MediaList, MediaListCollection, MediaListStatus, Rider, User } from './anilist.js';
 
+// gql() announces rate-limit waits as a 'ratelimit' event on window, with the seconds left as its detail.
+declare global { interface WindowEventMap { ratelimit: CustomEvent<number> } }
+
 const API = 'https://graphql.anilist.co';
 const KEY = { token: 'animetro.token', client: 'animetro.client', user: 'animetro.user', me: 'animetro.me', adult: 'animetro.adult', blur: 'animetro.blur', state: 'animetro.loginState' } as const;
 
