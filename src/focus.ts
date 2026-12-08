@@ -3,7 +3,11 @@
 
 // Call before disabling `button` for the save. Disabling a focused button drops focus to <body> (Chrome), so that
 // alone doesn't count as leaving; focusing or clicking anything during the save does.
-export function holdFocus(doc, region, button) {
+export interface FocusHold {
+  drop(): void;
+  settle(keyOf: (el: Element) => string | null | undefined, mine: string[]): string[];
+}
+export function holdFocus(doc: Document, region: Element, button: Element): FocusHold {
   const had = doc.activeElement === button;
   let moved = false;
   const watch = new AbortController();
@@ -14,15 +18,15 @@ export function holdFocus(doc, region, button) {
     //   keyOf(el): a selector that finds el's equivalent after the redraw; mine: selectors for the clicked control,
     //   best first. Focus still on the button (or dropped by disabling it) goes back to it; focus you moved to another
     //   control in the region comes back to that control; focus you moved outside the region stays where you put it.
-    settle(keyOf, mine) {
+    settle(keyOf, mine): string[] {
       watch.abort();
       const f = doc.activeElement;
       if (f === button || (f === doc.body && had && !moved)) return mine;
-      const key = region.contains(f) && f !== region ? keyOf(f) : null;
+      const key = f && region.contains(f) && f !== region ? keyOf(f) : null;
       return key ? [key] : [];
     },
   };
 }
 
 // After the redraw: focus the first of the selectors that matches in the region.
-export const refocus = (region, selectors) => selectors.map(s => region.querySelector(s)).find(Boolean)?.focus();
+export const refocus = (region: ParentNode, selectors: string[]): void => selectors.map(s => region.querySelector<HTMLElement>(s)).find(Boolean)?.focus();
