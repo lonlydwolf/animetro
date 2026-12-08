@@ -3,12 +3,12 @@ import js from '@eslint/js';
 import globals from 'globals';
 
 export default [
-  { ignores: ['build/', 'node_modules/'] },
+  { ignores: ['build/', 'node_modules/', 'web/js/'] },
   js.configs.recommended,
   // Empty catches are deliberate: storage and audio can be refused (private windows, blocked cookies) and the app carries on.
   { rules: { 'no-empty': ['error', { allowEmptyCatch: true }] } },
   {
-    files: ['web/js/**/*.js'],
+    files: ['src/**/*.js'],
     languageOptions: { ecmaVersion: 2024, sourceType: 'module', globals: globals.browser },
   },
   {
