@@ -9,6 +9,8 @@ All notable changes to Animetro. The format follows [Keep a Changelog](https://k
 
 ### Fixed
 - A list status AniList leaves out now shows as nothing, not as "undefined", on cards, the line page and the show page.
+- Data AniList leaves incomplete (a related show, a tag statistic, a page of your list) is skipped instead of stopping the show page, For you or the watch-order line with an error.
+- A Simkl login that answers without a usable code or token now says so, instead of carrying on with a broken login.
 
 ## [1.3.0] - 2026-11-17
 
