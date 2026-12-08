@@ -7,6 +7,8 @@ import { esc, safeUrl } from './ui.js';
 import { kitsuId, kitsuRange, type KitsuEpisode } from './episodes.js';
 
 type Entry = Pick<MediaList, 'status' | 'progress' | 'updatedAt'>;
+/** What the panel reads of a show: its id (for Kitsu), episode counts and main cast. */
+export type RecapMedia = Pick<Media, 'id' | 'idMal' | 'episodes' | 'status' | 'nextAiringEpisode' | 'characters'>;
 export type RecapMode = 'open' | 'offer' | null;
 
 const KEY = 'animetro.recap';
@@ -38,7 +40,7 @@ export function ago(ts: number | null | undefined, now: number = Date.now()): st
 
 // Kitsu episodes for the last stops and the next one, by number. Empty if Kitsu doesn't have the show.
 type FindKitsu = (m: Pick<Media, 'id' | 'idMal'>) => Promise<string | null>;
-async function stopsFromKitsu(media: Media, progress: number, findKitsu: FindKitsu): Promise<Map<number, KitsuEpisode>> {
+async function stopsFromKitsu(media: RecapMedia, progress: number, findKitsu: FindKitsu): Promise<Map<number, KitsuEpisode>> {
   const kid = await findKitsu(media);
   if (!kid) return new Map();
   const from = Math.max(0, progress - 2);
@@ -53,7 +55,7 @@ const latest = new WeakMap<Element, number>();
 
 // Fills `el` with the panel for `entry` on `media` (its total and next airing episode come from AniList).
 // Pass a remembering `kitsuId` to skip the Kitsu id lookup on every redraw.
-export async function recapPanel(el: HTMLElement, media: Media, entry: Entry, { kitsuId: findKitsu = kitsuId }: { kitsuId?: FindKitsu } = {}): Promise<void> {
+export async function recapPanel(el: HTMLElement, media: RecapMedia, entry: Entry, { kitsuId: findKitsu = kitsuId }: { kitsuId?: FindKitsu } = {}): Promise<void> {
   const p = entry.progress ?? 0, total = media.episodes, gen = (latest.get(el) ?? 0) + 1; // a newer call wins
   latest.set(el, gen);
   const when = entry.status === 'PAUSED' ? `paused ${ago(entry.updatedAt)}` : `last logged ${ago(entry.updatedAt)}`;

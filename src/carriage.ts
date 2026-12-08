@@ -123,7 +123,8 @@ export function rideTogether(mine: MapEntry[], friends: MapEntry[]): Media[] {
 // Shape says who rode it, at a glance and without color: a ring is you (your usual marker), a rounded square is
 // your friend, and a pill, the metro's transfer-station mark, is both of you.
 export const WHO: Readonly<Record<'both' | 'me' | 'friend', string>> = { both: 'You both rode', me: 'You rode', friend: 'rode' };
-export function riderMarker(s: Station, x: number, y: number, color: string | undefined, pulse = false): string {
+// s: a station, or just who rode it (and its state) for a legend
+export function riderMarker(s: Pick<Station, 'who'> & { state?: StationState }, x: number, y: number, color: string | undefined, pulse = false): string {
   const r = 9;
   if (s.who === 'both') return `${pulse ? `<circle cx="${x}" cy="${y}" r="${r + 6}" class="pulse" fill="${color}"/>` : ''}<rect x="${x - r - 6}" y="${y - r}" width="${2 * r + 12}" height="${2 * r}" rx="${r}" fill="#fff" stroke="${color}" stroke-width="5"/><circle cx="${x - 5}" cy="${y}" r="2.6" fill="${color}"/><circle cx="${x + 5}" cy="${y}" r="2.6" fill="${color}"/>`;
   if (s.who === 'friend') return `<rect x="${x - r}" y="${y - r}" width="${2 * r}" height="${2 * r}" rx="4" fill="#fff" stroke="${color}" stroke-width="5"/>`;

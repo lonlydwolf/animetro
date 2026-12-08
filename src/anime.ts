@@ -1,22 +1,23 @@
+import type { AiringEpisode, CharacterEdge, ExternalLink, FuzzyDate, Media, MediaEdge, MediaListCollection, MediaListStatus, MediaRank, MediaTag, MediaTitle, Rider, StreamingEpisode, Studio } from './anilist.js';
 import { gql, title, plainText, CARD, prefs, inApp, store } from './api.js';
-import { header, $, esc, qs, FORMAT, STATUS, minutes, countdown, cards, toast, fail, listNote, adultGate, nsfw, safeUrl, safeColor, cover, tint } from './ui.js';
-import { siteLinks } from './streams.js';
+import { header, $, $maybe, closest, esc, message, qs, FORMAT, STATUS, statusLabel, minutes, countdown, cards, toast, fail, listNote, adultGate, nsfw, safeUrl, safeColor, cover, tint, type CardMedia } from './ui.js';
+import { siteLinks, type SiteLink } from './streams.js';
 import { chime } from './chime.js';
-import { finishOdds } from './odds.js';
+import { finishOdds, type Past } from './odds.js';
 import { finishes } from './fit.js';
-import { kitsuId, kitsuRange, rows, epState, episodeTotal, airedCount, PAGE } from './episodes.js';
+import { kitsuId, kitsuRange, rows, epState, episodeTotal, airedCount, PAGE, type EpisodeRow, type EpState, type KitsuEpisode } from './episodes.js';
 import { recapMode, recapPanel } from './recap.js';
 import { youtubeId } from './trailer.js';
 import { memo } from './memo.js';
-import { saveChecked, riderList, notSaved } from './plan.js';
-import { jinglesOn, setJingles, onJinglesChange, findThemes, pickSource, withoutOgg, unplayable, lengthTrusted } from './jingles.js';
+import { saveChecked, riderList, notSaved, describeEntry, type Entry, type Item, type SavedEntry } from './plan.js';
+import { jinglesOn, setJingles, onJinglesChange, findThemes, pickSource, withoutOgg, unplayable, lengthTrusted, type CanPlay, type Source, type Theme, type Themes } from './jingles.js';
 
 header();
-const id = +qs().get('id');
+const id = Number(qs().get('id'));
 // Kitsu's id for the show, looked up once per page and shared by the Episodes tab and the recap (a failed lookup retries)
-const findKitsu = memo(kitsuId, m => m.id);
-const cap = s => (s ? s[0] + s.slice(1).toLowerCase().replace(/_/g, ' ') : '');
-const date = d => (d?.year ? new Date(d.year, (d.month || 1) - 1, d.day || 1).toLocaleDateString(undefined, { year: 'numeric', month: d.month ? 'short' : undefined, day: d.day ? 'numeric' : undefined }) : '');
+const findKitsu = memo(kitsuId, (m: Pick<Media, 'id' | 'idMal'>) => m.id);
+const cap = (s: string | null | undefined) => (s ? s.charAt(0) + s.slice(1).toLowerCase().replace(/_/g, ' ') : '');
+const date = (d: FuzzyDate | null | undefined) => (d?.year ? new Date(d.year, (d.month || 1) - 1, d.day || 1).toLocaleDateString(undefined, { year: 'numeric', month: d.month ? 'short' : undefined, day: d.day ? 'numeric' : undefined }) : '');
 
 const Q = `query($id:Int){ Media(id:$id,type:ANIME){
   id idMal title{english romaji native} synonyms format status episodes duration season seasonYear source countryOfOrigin
@@ -35,13 +36,31 @@ const Q = `query($id:Int){ Media(id:$id,type:ANIME){
   relations{edges{relationType(version:2)}}
 }}`;
 
-let media, entry, user, listError; // listError: who you are or your list couldn't be read, so the page is read-only
+// The show as Q asks for it. AniList sends every list Q selects (empty when there's nothing), so those aren't optional.
+interface CastEdge {
+  role?: CharacterEdge['role'];
+  node: { name: { full?: string | null }; image?: { medium?: string | null } | null };
+  voiceActors: { name: { full?: string | null }; image?: { medium?: string | null } | null }[];
+}
+type Listed = 'title' | 'genres' | 'tags' | 'studios' | 'airingSchedule' | 'rankings' | 'externalLinks' | 'stats' | 'characters' | 'recommendations' | 'relations';
+type AnimeMedia = Omit<Media, Listed> & {
+  title: MediaTitle; genres: string[]; tags: MediaTag[]; studios: { nodes: Studio[] }; airingSchedule: { nodes: AiringEpisode[] };
+  rankings: MediaRank[]; externalLinks: ExternalLink[]; stats: { scoreDistribution: { score: number; amount: number }[] };
+  characters: { edges: CastEdge[] }; recommendations: { nodes: { mediaRecommendation: CardMedia | null }[] };
+  relations: { edges: Pick<MediaEdge, 'relationType'>[] };
+};
+// relations that put a show on a watch-order line
+const LINE_RELATIONS: ReadonlySet<string> = new Set(['PREQUEL', 'SEQUEL', 'SIDE_STORY', 'PARENT', 'SPIN_OFF', 'ALTERNATIVE', 'SUMMARY']);
+const isStatus = (s: string): s is MediaListStatus => Object.hasOwn(STATUS, s);
 
-async function boot() {
+let media: AnimeMedia | undefined, entry: Entry | SavedEntry | undefined, user: Rider | null = null;
+let listError: unknown; // who you are or your list couldn't be read, so the page is read-only
+
+async function boot(): Promise<void> {
   if (!id) { location.href = 'index.html'; return; }
   const mine = riderList([id]); // needs only the rider and the id, so it runs alongside the media request (never rejects)
-  media = await gql(Q, { id }).then(d => d.Media);
-  const m = media;
+  const m = await gql<{ Media: AnimeMedia }>(Q, { id }).then(d => d.Media);
+  media = m;
   if (m.isAdult && !prefs.adult()) {
     $('#page').innerHTML = `<section class="fy-hero"><span class="roundel" style="border-color:var(--marunouchi)">18</span><h1 style="margin-top:16px">This stop is 18+</h1>
       <p class="hint" style="font-size:1rem">AniList marks this title as adult content. Animetro hides 18+ titles unless you turn them on.</p>
@@ -55,17 +74,17 @@ async function boot() {
   if (tint(m, '')) document.documentElement.style.setProperty('--cover', tint(m, ''));
 
   const runtime = (m.episodes || 0) * (m.duration || 0);
-  const tags = m.tags.filter(t => t.rank >= 60);
+  const tags = m.tags.filter(t => (t.rank ?? 0) >= 60);
   const spoilers = tags.filter(t => t.isMediaSpoiler).length;
   const vibes = tags.filter(t => !t.isMediaSpoiler).slice(0, 7);
   const dist = m.stats.scoreDistribution;
   const maxAmt = Math.max(1, ...dist.map(d => d.amount));
   const ranks = m.rankings.filter(r => r.allTime || r.season).slice(0, 4);
   const streams = m.externalLinks.filter(l => l.type === 'STREAMING');
-  const recs = m.recommendations.nodes.map(n => n.mediaRecommendation).filter(r => r && (!r.isAdult || prefs.adult()));
+  const recs = m.recommendations.nodes.map(n => n.mediaRecommendation).filter((r): r is CardMedia => !!r && (!r.isAdult || prefs.adult()));
   const epTotal = episodeTotal(m), hasEps = epTotal > 1 || (epTotal === 1 && m.format !== 'MOVIE');
   const yt = youtubeId(m.trailer);
-  const hasLine = m.relations.edges.some(e => ['PREQUEL', 'SEQUEL', 'SIDE_STORY', 'PARENT', 'SPIN_OFF', 'ALTERNATIVE', 'SUMMARY'].includes(e.relationType));
+  const hasLine = m.relations.edges.some(e => LINE_RELATIONS.has(e.relationType));
 
   $('#page').innerHTML = `
     <section class="anime-hero bleed" style="--banner:${safeUrl(m.bannerImage) && !nsfw(m) ? `url(${safeUrl(m.bannerImage)})` : 'none'}">
@@ -77,7 +96,7 @@ async function boot() {
           <div class="facts">
             ${m.averageScore ? `<span class="tag">${m.averageScore}% score</span>` : ''}
             ${m.isAdult ? '<span class="tag" style="background:var(--marunouchi);color:#fff">18+</span>' : ''}
-            <span class="tag">${FORMAT[m.format] || esc(cap(m.format))}</span>
+            <span class="tag">${FORMAT[m.format ?? ''] || esc(cap(m.format))}</span>
             ${m.episodes ? `<span class="tag">${m.episodes} episodes${m.duration ? ` of ${m.duration} min` : ''}</span>` : ''}
             ${m.season ? `<span class="tag">${esc(cap(m.season))} ${esc(m.seasonYear)}</span>` : ''}
             <span class="tag">${esc(cap(m.status))}</span>
@@ -116,11 +135,11 @@ async function boot() {
             : `<iframe class="trailer" src="https://www.youtube-nocookie.com/embed/${yt}" title="Trailer" loading="lazy" allowfullscreen></iframe>`}</section>` : ''}
 
         ${m.characters.edges.length ? `<section><h2>Cast</h2><p class="hint">Characters and their Japanese voice actors.</p>
-          <div class="cast">${m.characters.edges.map(e => `
+          <div class="cast">${m.characters.edges.map(e => { const va = e.voiceActors[0]; return `
             <div class="cast-row">
               <div><img src="${safeUrl(e.node.image?.medium)}" alt="" loading="lazy"><span><b>${esc(e.node.name.full)}</b><small>${esc(cap(e.role))}</small></span></div>
-              ${e.voiceActors[0] ? `<div><img src="${safeUrl(e.voiceActors[0].image?.medium)}" alt="" loading="lazy"><span><b>${esc(e.voiceActors[0].name.full)}</b><small>Voice</small></span></div>` : ''}
-            </div>`).join('')}</div></section>` : ''}
+              ${va ? `<div><img src="${safeUrl(va.image?.medium)}" alt="" loading="lazy"><span><b>${esc(va.name.full)}</b><small>Voice</small></span></div>` : ''}
+            </div>`; }).join('')}</div></section>` : ''}
       </div>
 
       <aside class="side-box">
@@ -148,30 +167,31 @@ async function boot() {
     </div>
     ${hasEps ? `<div id="panel-episodes" role="tabpanel" aria-labelledby="tab-episodes" hidden></div>` : ''}`;
 
-  if (recs.length) cards($('#recs'), recs);
-  $('#spoil')?.addEventListener('click', e => {
+  if (recs.length) void cards($('#recs'), recs);
+  $maybe('#spoil')?.addEventListener('click', e => {
     $('#vibes').innerHTML = tags.slice(0, 14).map(vibe).join('');
-    e.target.remove();
+    (e.target as Element).remove();
   });
   renderListControls();
-  jingles();
+  void jingles();
   recap(qs().get('recap') === '1');
   if (hasEps) tab(qs().get('tab') === 'episodes' && qs().get('recap') !== '1' ? 'episodes' : 'overview', false); // a recap link opens Overview
   odds().catch(() => {}); // a nice-to-have: stay quiet if it fails
 }
 
 // "Will you finish it?" from your own finished/dropped history. Skipped once you've finished the show.
-async function odds() {
-  if (!user || entry?.status === 'COMPLETED' || entry?.status === 'REPEATING') return;
-  const d = await gql(`query($u:Int){ MediaListCollection(userId:$u,type:ANIME,status_in:[COMPLETED,REPEATING,DROPPED,PAUSED,CURRENT]){
+async function odds(): Promise<void> {
+  const m = media;
+  if (!m || !user || entry?.status === 'COMPLETED' || entry?.status === 'REPEATING') return;
+  const d = await gql<{ MediaListCollection: MediaListCollection<Past & { media: Pick<Media, 'id'> }> }>(`query($u:Int){ MediaListCollection(userId:$u,type:ANIME,status_in:[COMPLETED,REPEATING,DROPPED,PAUSED,CURRENT]){
     lists{ entries{ status updatedAt media{ id episodes format genres status nextAiringEpisode{ episode } } } } } }`, { u: user.id });
-  const seen = new Map(d.MediaListCollection.lists.flatMap(l => l.entries).filter(e => e.media.id !== media.id).map(e => [e.media.id, e]));
-  const o = finishOdds([...seen.values()], media);
+  const seen = new Map(d.MediaListCollection.lists.flatMap(l => l.entries).filter(e => e.media.id !== m.id).map(e => [e.media.id, e]));
+  const o = finishOdds([...seen.values()], m);
   if (!o) return;
   const el = $('#odds');
   el.hidden = false;
   el.className = 'odds-box';
-  el.style.setProperty('--p', o.pct);
+  el.style.setProperty('--p', String(o.pct));
   el.innerHTML = `
     <h3>Will you finish it?</h3>
     <div class="odds-meter"><b>${o.pct}%</b><span>chance you'll ride this to the end</span></div>
@@ -180,10 +200,10 @@ async function odds() {
 }
 
 // Official links from AniList first, then the free sites everythingmoe ranks (hentai sites for 18+ titles).
-function watch(m, streams) {
+function watch(m: AnimeMedia, streams: ExternalLink[]): string {
   const sites = siteLinks(m), SHOW = 6;
-  const tip = { direct: s => `Opens ${s.host} on this show`, search: s => `Search ${s.host} for “${s.q}”`, home: s => `Opens ${s.host} and copies “${s.q}” for its search box` };
-  const site = s => `<a class="site" href="${esc(s.href)}" target="_blank" rel="noopener noreferrer"${s.kind === 'home' ? ` data-copy="${esc(s.q)}"` : ''} title="${esc(tip[s.kind](s))}">
+  const tip: Record<SiteLink['kind'], (s: SiteLink) => string> = { direct: s => `Opens ${s.host} on this show`, search: s => `Search ${s.host} for “${s.q}”`, home: s => `Opens ${s.host} and copies “${s.q}” for its search box` };
+  const site = (s: SiteLink) => `<a class="site" href="${esc(s.href)}" target="_blank" rel="noopener noreferrer"${s.kind === 'home' ? ` data-copy="${esc(s.q)}"` : ''} title="${esc(tip[s.kind](s))}">
       <img src="${esc(s.icon)}" alt="" loading="lazy">
       <span><b>${esc(s.name)}</b><small>${s.kind === 'direct' ? 'Opens this show' : s.kind === 'home' ? 'Copy & open' : esc(s.tags || 'Search')}</small></span></a>`;
   return `<div>
@@ -197,29 +217,35 @@ function watch(m, streams) {
   </div>`;
 }
 
-function vibe(t) {
+function vibe(t: MediaTag): string {
   return `<div class="vibe"><span>${esc(t.name)}${t.isMediaSpoiler ? ' (spoiler)' : ''}</span><div class="bar" style="--c:var(--line)"><i style="width:${t.rank}%"></i></div><span>${t.rank}</span></div>`;
 }
-function row(k, v) { return v && !String(v).startsWith('undefined') ? `<dt>${k}</dt><dd>${esc(v)}</dd>` : ''; }
+function row(k: string, v: unknown): string { return v && !String(v).startsWith('undefined') ? `<dt>${k}</dt><dd>${esc(v)}</dd>` : ''; }
 
-function renderListControls() {
-  const el = $('#list-ctl');
+function renderListControls(): void {
+  const el = $('#list-ctl'), m = media;
+  if (!m) return; // drawn once the show has loaded
   if (listError) { el.innerHTML = listNote(listError); return; }
   if (!user) { el.innerHTML = '<a class="btn ghost" href="pass.html">Connect AniList to track</a>'; return; }
-  if (!user.canWrite) { el.innerHTML = entry ? `<span class="tag s-${esc(entry.status)}">${STATUS[entry.status]}, ep ${entry.progress}</span>` : ''; return; }
+  if (!user.canWrite) { el.innerHTML = entry ? `<span class="tag s-${esc(entry.status)}">${statusLabel(entry.status)}, ep ${entry.progress}</span>` : ''; return; }
   // total = episodes out so far; only a known final count can complete the show
-  const total = media.episodes || (media.nextAiringEpisode ? media.nextAiringEpisode.episode - 1 : 0), final = media.episodes || 0;
+  const total = m.episodes || (m.nextAiringEpisode ? m.nextAiringEpisode.episode - 1 : 0), final = m.episodes || 0;
   el.innerHTML = `
     <select id="status" aria-label="List status">
       <option value="">Add to list…</option>
       ${Object.entries(STATUS).map(([k, v]) => `<option value="${k}"${entry?.status === k ? ' selected' : ''}>${v}</option>`).join('')}
     </select>
-    ${entry ? `<span class="stepper">Ep ${entry.progress}${total ? ` / ${total}` : ''}${entry.progress < Math.min(total || Infinity, airedCount(media) ?? Infinity) ? ' <button id="plus" aria-label="Watched one more episode">+1</button>' : ''}</span>` : ''}`;
-  $('#status').onchange = e => e.target.value && save({ status: e.target.value, ...(e.target.value === 'COMPLETED' && final ? { progress: final } : {}) });
-  $('#plus') && ($('#plus').onclick = () => {
-    const progress = entry.progress + 1;
-    save({ progress, ...(finishes(progress, media) ? { status: 'COMPLETED' } : entry.status === 'PLANNING' ? { status: 'CURRENT' } : {}) });
-  });
+    ${entry ? `<span class="stepper">Ep ${entry.progress}${total ? ` / ${total}` : ''}${entry.progress != null && entry.progress < Math.min(total || Infinity, airedCount(m) ?? Infinity) ? ' <button id="plus" aria-label="Watched one more episode">+1</button>' : ''}</span>` : ''}`;
+  $<HTMLSelectElement>('#status').onchange = e => {
+    const v = (e.target as HTMLSelectElement).value;
+    if (isStatus(v)) void save({ status: v, ...(v === 'COMPLETED' && final ? { progress: final } : {}) });
+  };
+  const plus = $maybe<HTMLButtonElement>('#plus'); // only there when the entry has progress to add to
+  if (plus) plus.onclick = () => {
+    if (!entry) return;
+    const progress = (entry.progress ?? 0) + 1;
+    void save({ progress, ...(finishes(progress, m) ? { status: 'COMPLETED' as const } : entry.status === 'PLANNING' ? { status: 'CURRENT' as const } : {}) });
+  };
 }
 
 // One save at a time: the controls are disabled until it lands, so a later click can't be overtaken by an earlier one.
@@ -227,19 +253,19 @@ function renderListControls() {
 // so saveChecked() checks it against AniList first: if the entry changed elsewhere meanwhile (finished on your phone,
 // say), nothing is written and the controls show what it is now.
 let saving = false;
-const said = e => (e ? `${STATUS[e.status] || 'on your list'}, ep ${e.progress ?? 0}` : 'not on your list');
-async function save(change) {
+async function save(change: Item['change']): Promise<void> {
   if (saving) return;
   saving = true;
-  document.querySelectorAll('#status, #plus, [data-upto]').forEach(b => (b.disabled = true));
+  document.querySelectorAll<HTMLButtonElement | HTMLSelectElement>('#status, #plus, [data-upto]').forEach(b => (b.disabled = true));
   const r = await saveChecked([{ id, seen: entry, change }]);
-  if (r.saved.has(id)) {
-    entry = r.saved.get(id);
-    chime(entry.status === 'COMPLETED' && entry.progress ? 'done' : 'tick');
-    toast(entry.status === 'COMPLETED' ? 'Completed. Where to next?' : `Saved: ${STATUS[entry.status]}, ep ${entry.progress}`);
+  const now = r.saved.get(id);
+  if (now) {
+    entry = now;
+    chime(now.status === 'COMPLETED' && now.progress ? 'done' : 'tick');
+    toast(now.status === 'COMPLETED' ? 'Completed. Where to next?' : `Saved: ${statusLabel(now.status)}, ep ${now.progress}`);
   } else if (r.changed.has(id)) {
     entry = r.changed.get(id) || undefined;
-    toast(`Your list changed somewhere else: this show is ${said(entry)} now. Nothing was changed here.`);
+    toast(`Your list changed somewhere else: this show is ${describeEntry(entry)} now. Nothing was changed here.`);
   } else toast(notSaved(r));
   saving = false;
   renderListControls();
@@ -249,39 +275,39 @@ async function save(change) {
 
 // ---- Welcome Back Carriage (recap.js) ---------------------------------------
 // Paused shows (or watched ones, if you opted in) open it; otherwise a "Need a recap?" button does. ?recap=1 opens it.
-function recap(force = false) {
-  const panel = $('#recap'), offer = $('#recap-offer'), mode = recapMode(entry);
+function recap(force = false): void {
+  const panel = $maybe('#recap'), offer = $maybe('#recap-offer'), mode = recapMode(entry);
   if (!panel || !offer) return;
   const open = mode && (mode === 'open' || force || !panel.hidden);
   offer.innerHTML = mode === 'offer' && !open ? '<button class="btn ghost" id="recap-btn">Need a recap?</button>' : '';
-  if (!open) { panel.hidden = true; return; }
-  recapPanel(panel, media, entry, { kitsuId: findKitsu });
+  if (!open || !media || !entry) { panel.hidden = true; return; } // a mode means there's an entry
+  void recapPanel(panel, media, entry, { kitsuId: findKitsu });
   if (force) panel.scrollIntoView({ block: 'start' });
 }
 document.addEventListener('click', e => {
-  if (!e.target.closest('#recap-btn')) return;
-  if ($('#tab-overview')) tab('overview');
+  if (!closest(e, '#recap-btn')) return;
+  if ($maybe('#tab-overview')) tab('overview');
   recap(true);
-  $('#recap-h')?.focus?.();
+  $maybe('#recap-h')?.focus();
 });
 
 // ---- Opening jingles (jingles.js) --------------------------------------------
 // The show's openings and endings from AnimeThemes. While Opening jingles is off the panel only says what turning it
 // on does: nothing is asked of AnimeThemes and no audio element exists. One <audio> for the page, so only one theme
 // plays at a time. It plays Ogg where the browser can, else the WebM video's sound (pickSource).
-const jg = { gen: 0, themes: [], audio: null, key: '', kind: '' };
+const jg: { gen: number; themes: Theme[]; audio: HTMLAudioElement | null; key: string; kind: Source['kind'] | '' } = { gen: 0, themes: [], audio: null, key: '', kind: '' };
 const ICON = {
   play: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M8 5.2v13.6a.8.8 0 0 0 1.2.7l10.6-6.8a.8.8 0 0 0 0-1.4L9.2 4.5A.8.8 0 0 0 8 5.2z" fill="currentColor"/></svg>',
   pause: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="6" y="4.5" width="4.2" height="15" rx="1.2" fill="currentColor"/><rect x="13.8" y="4.5" width="4.2" height="15" rx="1.2" fill="currentColor"/></svg>',
 };
-const canPlay = t => (jg.audio || document.createElement('audio')).canPlayType(t);
-const mmss = s => (Number.isFinite(s) ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}` : '-:--');
+const canPlay: CanPlay = t => (jg.audio || document.createElement('audio')).canPlayType(t);
+const mmss = (s: number) => (Number.isFinite(s) ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}` : '-:--');
 const playing = () => jg.themes.find(t => t.key === jg.key);
 const quizLink = '<a class="jingle-quiz" href="quiz.html">Name that opening <span aria-hidden="true">→</span></a>';
 const jinglesHead = `<div class="section-head"><h2 id="jingles-h">Themes</h2>${quizLink}</div>`;
 
-async function jingles() {
-  const el = $('#jingles');
+async function jingles(): Promise<void> {
+  const el = $maybe('#jingles');
   if (!el) return;
   const gen = ++jg.gen;
   if (!jinglesOn()) {
@@ -297,15 +323,15 @@ async function jingles() {
   }
   el.className = 'jingles';
   el.innerHTML = `${jinglesHead}<p class="hint" aria-live="polite">Asking AnimeThemes for this show's themes…</p>`;
-  let found;
+  let found: Themes | null;
   try { found = await findThemes(id); } catch (e) {
     if (gen !== jg.gen) return;
-    el.innerHTML = `${jinglesHead}<p class="hint">${esc(e.message)} <button class="spoiler-btn" data-jingles="retry">Try again</button></p>${jinglesFoot('')}`;
+    el.innerHTML = `${jinglesHead}<p class="hint">${esc(message(e))} <button class="spoiler-btn" data-jingles="retry">Try again</button></p>${jinglesFoot('')}`;
     return;
   }
   if (gen !== jg.gen) return;
   jg.themes = found?.themes || [];
-  const site = /^https:\/\/animethemes\.moe\/anime\/[\w-]+$/.test(found?.siteUrl || '') ? found.siteUrl : '';
+  const siteUrl = found?.siteUrl || '', site = /^https:\/\/animethemes\.moe\/anime\/[\w-]+$/.test(siteUrl) ? siteUrl : '';
   if (!jg.themes.length) {
     el.innerHTML = `${jinglesHead}<p class="hint">No themes found on AnimeThemes for this show.</p>${jinglesFoot(site)}`;
     return;
@@ -327,13 +353,14 @@ async function jingles() {
     ${jinglesFoot(site)}`;
   paintJingles();
 }
-const jinglesFoot = site => `<p class="hint jingle-credit">Themes and music from ${site ? `<a href="${esc(site)}" target="_blank" rel="noopener">this show on AnimeThemes</a>` : '<a href="https://animethemes.moe" target="_blank" rel="noopener">AnimeThemes</a>'}. <button class="spoiler-btn" data-jingles="off">Turn off opening jingles</button></p>`;
+const jinglesFoot = (site: string) => `<p class="hint jingle-credit">Themes and music from ${site ? `<a href="${esc(site)}" target="_blank" rel="noopener">this show on AnimeThemes</a>` : '<a href="https://animethemes.moe" target="_blank" rel="noopener">AnimeThemes</a>'}. <button class="spoiler-btn" data-jingles="off">Turn off opening jingles</button></p>`;
 
 // Buttons, playing row and its track follow the audio element, so they're painted from it rather than re-rendered.
-function paintJingles() {
-  const a = jg.audio, on = a && !a.paused && !a.ended;
-  document.querySelectorAll('.jingle').forEach(li => {
-    const t = jg.themes.find(x => x.key === li.dataset.key), active = li.dataset.key === jg.key, b = $('.jingle-play', li);
+function paintJingles(): void {
+  const a = jg.audio, on = !!a && !a.paused && !a.ended;
+  document.querySelectorAll<HTMLElement>('.jingle').forEach(li => {
+    const t = jg.themes.find(x => x.key === li.dataset['key']), active = li.dataset['key'] === jg.key, b = $('.jingle-play', li);
+    if (!t) return; // every row is drawn from jg.themes
     li.classList.toggle('active', active);
     li.classList.toggle('playing', active && on);
     b.innerHTML = active && on ? ICON.pause : ICON.play;
@@ -345,19 +372,20 @@ function paintJingles() {
 }
 // Where the length can't be trusted (an Ogg file in WebKit: the Mac app, Safari), only the time played so far shows:
 // no seek bar and no total, rather than a bar the song ends halfway along.
-function timeJingle() {
-  const a = jg.audio, li = jg.key && document.querySelector(`.jingle.active`);
+function timeJingle(): void {
+  const a = jg.audio, li = jg.key ? document.querySelector(`.jingle.active`) : null;
   if (!a || !li) return;
-  const seek = $('.jingle-seek', li), sure = lengthTrusted(jg.kind, navigator.userAgent);
+  const seek = $<HTMLInputElement>('.jingle-seek', li), sure = lengthTrusted(jg.kind || null, navigator.userAgent);
   seek.hidden = !sure;
-  if (sure && Number.isFinite(a.duration)) seek.max = a.duration;
-  if (sure && !seek.matches(':active')) seek.value = a.currentTime;
+  if (sure && Number.isFinite(a.duration)) seek.max = String(a.duration);
+  if (sure && !seek.matches(':active')) seek.value = String(a.currentTime);
   $('.jingle-time', li).textContent = sure ? `${mmss(a.currentTime)} / ${mmss(a.duration)}` : mmss(a.currentTime);
 }
 
-function audioEl() {
+function audioEl(): HTMLAudioElement {
   if (jg.audio) return jg.audio;
-  const a = (jg.audio = document.createElement('audio'));
+  const a = document.createElement('audio');
+  jg.audio = a;
   a.id = 'jingle-audio';
   a.preload = 'auto';
   ['play', 'pause', 'playing', 'ended', 'emptied'].forEach(ev => a.addEventListener(ev, paintJingles));
@@ -365,11 +393,11 @@ function audioEl() {
   a.addEventListener('error', () => {
     const t = playing();
     if (!t || !a.getAttribute('src')) return;
-    if (!jinglesOn()) return jingles(); // switched off in another tab meanwhile: nothing more is loaded
+    if (!jinglesOn()) { void jingles(); return; } // switched off in another tab meanwhile: nothing more is loaded
     // canPlayType said yes but the Ogg file can't be played here after all: try the video's sound once. A failed
     // download is only reported: the 40-60 MB video wouldn't come through any better.
     const next = jg.kind === 'ogg' && unplayable(a.error) && pickSource(t, withoutOgg(canPlay));
-    if (next) { jg.kind = next.kind; a.dataset.kind = next.kind; a.src = next.src; a.play().catch(playFailed); return; }
+    if (next) { jg.kind = next.kind; a.dataset['kind'] = next.kind; a.src = next.src; a.play().catch(playFailed); return; }
     toast(`Couldn't play ${t.label}. AnimeThemes may be busy; try again in a moment.`);
     stopJingle();
   });
@@ -377,12 +405,13 @@ function audioEl() {
   return a;
 }
 // play() refusals the error event doesn't cover: autoplay rules, mostly
-function playFailed(e) {
-  if (e?.name === 'AbortError' || e?.name === 'NotSupportedError') return; // a newer src, or the error event handles it
+function playFailed(e: unknown): void {
+  const name = (e as { name?: string } | null)?.name;
+  if (name === 'AbortError' || name === 'NotSupportedError') return; // a newer src, or the error event handles it
   toast("The browser didn't let the theme play. Press play again.");
 }
-function playJingle(key) {
-  if (!jinglesOn()) return jingles(); // switched off in another tab: stop and show the offer instead of loading anything
+function playJingle(key: string | undefined): void {
+  if (!jinglesOn()) { void jingles(); return; } // switched off in another tab: stop and show the offer instead of loading anything
   const t = jg.themes.find(x => x.key === key);
   if (!t) return;
   const a = audioEl();
@@ -391,15 +420,15 @@ function playJingle(key) {
     return;
   }
   const s = pickSource(t, canPlay);
-  if (!s) return toast("This browser can't play AnimeThemes' files.");
-  jg.key = key;
+  if (!s) { toast("This browser can't play AnimeThemes' files."); return; }
+  jg.key = t.key;
   jg.kind = s.kind;
-  a.dataset.kind = s.kind;
+  a.dataset['kind'] = s.kind;
   a.src = s.src;
   a.play().catch(playFailed);
   paintJingles();
 }
-function stopJingle() {
+function stopJingle(): void {
   const a = jg.audio;
   jg.key = '';
   if (!a) return;
@@ -409,75 +438,89 @@ function stopJingle() {
 }
 
 document.addEventListener('click', e => {
-  const p = e.target.closest('[data-play]');
-  if (p) return playJingle(p.dataset.play);
-  const j = e.target.closest('[data-jingles]');
+  const p = closest(e, '[data-play]');
+  if (p) { playJingle(p.dataset['play']); return; }
+  const j = closest(e, '[data-jingles]');
   if (!j) return;
-  if (j.dataset.jingles === 'on') { setJingles(true); toast('Opening jingles on. Press play on any theme.'); }
-  if (j.dataset.jingles === 'off') { setJingles(false); toast('Opening jingles off. Nothing more is asked of AnimeThemes.'); }
-  jingles().then(() => $('#jingles [data-play], #jingles [data-jingles]')?.focus());
+  if (j.dataset['jingles'] === 'on') { setJingles(true); toast('Opening jingles on. Press play on any theme.'); }
+  if (j.dataset['jingles'] === 'off') { setJingles(false); toast('Opening jingles off. Nothing more is asked of AnimeThemes.'); }
+  void jingles().then(() => $maybe('#jingles [data-play], #jingles [data-jingles]')?.focus());
 });
 document.addEventListener('input', e => {
-  if (!e.target.matches('.jingle-seek') || !jg.audio) return;
-  if (!jinglesOn()) return jingles(); // seeking can load more of the file
-  jg.audio.currentTime = +e.target.value;
+  const seek = e.target as HTMLInputElement;
+  if (!seek.matches('.jingle-seek') || !jg.audio) return;
+  if (!jinglesOn()) { void jingles(); return; } // seeking can load more of the file
+  jg.audio.currentTime = Number(seek.value);
   timeJingle();
 });
 
 // Switched in another tab: off stops the theme and shows the offer; on lists the themes here too.
-onJinglesChange(() => media && jingles());
+onJinglesChange(() => { if (media) void jingles(); });
 
 // ---- Episodes tab ------------------------------------------------------------
-const eps = { view: store.get('animetro.epView') === 'icons' ? 'icons' : 'list', from: 0, gen: 0, rows: null, kid: undefined, streams: null, total: 0, note: '' };
+// The Episodes tab: the view, the range shown (rows), Kitsu's id for the show (undefined until looked up, null if
+// Kitsu doesn't have it), AniList's streaming links (asked once), and gen, so an older range can't draw over a newer.
+const eps: {
+  view: 'list' | 'icons'; from: number; gen: number; rows: EpisodeRow[] | null; kid: string | null | undefined;
+  streams: Promise<StreamingEpisode[]> | null; total: number; note: string;
+} = { view: store.get('animetro.epView') === 'icons' ? 'icons' : 'list', from: 0, gen: 0, rows: null, kid: undefined, streams: null, total: 0, note: '' };
 
-function tab(name, remember = true) {
-  document.querySelectorAll('[data-tab]').forEach(b => {
-    const on = b.dataset.tab === name;
+function tab(name: string, remember = true): void {
+  document.querySelectorAll<HTMLElement>('[data-tab]').forEach(b => {
+    const on = b.dataset['tab'] === name;
     b.setAttribute('aria-selected', String(on));
     b.tabIndex = on ? 0 : -1;
-    $(`#panel-${b.dataset.tab}`).hidden = !on;
+    $(`#panel-${b.dataset['tab']}`).hidden = !on;
   });
-  if (remember) { const p = qs(); name === 'episodes' ? p.set('tab', name) : p.delete('tab'); history.replaceState(null, '', `?${p}`); }
-  if (name === 'episodes' && !eps.gen) {
+  if (remember) { const p = qs(); if (name === 'episodes') p.set('tab', name); else p.delete('tab'); history.replaceState(null, '', `?${p}`); }
+  if (name === 'episodes' && !eps.gen && media) {
     // open on the range with your next episode, but never past the last range (100 of 100 watched opens 1–100)
     const last = Math.max(0, Math.ceil(episodeTotal(media) / PAGE) - 1);
-    loadEps(Math.min(Math.floor((entry?.progress || 0) / PAGE), last) * PAGE);
+    void loadEps(Math.min(Math.floor((entry?.progress || 0) / PAGE), last) * PAGE);
   }
 }
 
-async function loadEps(from) {
+async function loadEps(from: number): Promise<void> {
+  const m = media;
+  if (!m) return; // the tab only exists once the show has loaded
   const gen = ++eps.gen; // a newer range request makes this one stale
   const panel = $('#panel-episodes');
   if (!eps.rows) panel.innerHTML = '<div class="loading"><div class="train" aria-hidden="true"><i></i><i></i><i></i></div><p>Fetching episodes…</p></div>';
-  else $('#eps')?.setAttribute('aria-busy', 'true');
+  else $maybe('#eps')?.setAttribute('aria-busy', 'true');
   // AniList's streaming links don't depend on Kitsu, so ask for them first and let both run at once (asked once per page)
-  eps.streams ??= gql('query($id:Int){Media(id:$id){streamingEpisodes{title thumbnail url site}}}', { id }).then(d => d.Media.streamingEpisodes).catch(() => []);
-  let kitsu = [], count = 0, note;
+  eps.streams ??= gql<{ Media: { streamingEpisodes: StreamingEpisode[] | null } }>('query($id:Int){Media(id:$id){streamingEpisodes{title thumbnail url site}}}', { id })
+    .then(d => d.Media.streamingEpisodes ?? []).catch((): StreamingEpisode[] => []);
+  let kitsu: KitsuEpisode[] = [], count = 0, note: string;
   try {
-    if (eps.kid === undefined) eps.kid = await findKitsu(media);
-    if (eps.kid) ({ eps: kitsu, count } = await kitsuRange(eps.kid, from, episodeTotal(media) - from));
+    if (eps.kid === undefined) eps.kid = await findKitsu(m);
+    if (eps.kid) ({ eps: kitsu, count } = await kitsuRange(eps.kid, from, episodeTotal(m) - from));
     note = eps.kid ? 'Titles, pictures and summaries from <a href="https://kitsu.app" target="_blank" rel="noopener">Kitsu</a>.' : "Kitsu doesn't have this show, so only numbers and dates are shown.";
   } catch { note = "Couldn't reach Kitsu for titles and pictures. Try again later."; }
   const streams = await eps.streams;
   if (gen !== eps.gen) return;
   eps.note = note;
   eps.from = from;
-  eps.total = Math.max(eps.total, episodeTotal(media, count));
-  const all = rows({ total: eps.total, kitsu, streams, schedule: media.airingSchedule.nodes, aired: airedCount(media) });
+  eps.total = Math.max(eps.total, episodeTotal(m, count));
+  const all = rows({ total: eps.total, kitsu, streams, schedule: m.airingSchedule.nodes, aired: airedCount(m) });
   eps.rows = all.slice(from, from + PAGE);
   drawEps();
 }
 
-function drawEps() {
+type Row = EpisodeRow & { state: EpState };
+function drawEps(): void {
+  const m = media, shown = eps.rows;
+  if (!m || !shown) return; // drawn once a range has loaded
   const progress = entry?.progress || 0, canMark = user?.canWrite;
-  eps.rows.forEach(r => (r.state = epState(r, progress)));
-  const when = r => (r.state === 'upcoming' ? (r.at > Date.now() ? `airs in <span data-at="${r.at / 1000}">${countdown(r.at / 1000 - Date.now() / 1000)}</span>` : r.unknown ? 'air date unknown' : 'not aired yet')
-    : r.at ? new Date(r.at).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : '');
-  const badge = r => (r.state === 'watched' ? '<span class="tag s-COMPLETED">✓ Watched</span>' : r.state === 'next' ? '<span class="tag next-up">Next up</span>' : r.state === 'upcoming' ? '<span class="tag soon">Upcoming</span>' : '');
-  const mark = r => (canMark && r.n > progress && !r.upcoming ? `<button class="tag add" data-upto="${r.n}" title="Set your progress to episode ${r.n}">Watched up to here</button>` : '');
-  const name = r => esc(r.title || `Episode ${r.n}`);
+  const list = shown.map((r): Row => ({ ...r, state: epState(r, progress) }));
+  const when = ({ state, at, unknown }: Row) => (state === 'upcoming' ? (at !== null && at > Date.now() ? `airs in <span data-at="${at / 1000}">${countdown(at / 1000 - Date.now() / 1000)}</span>` : unknown ? 'air date unknown' : 'not aired yet')
+    : at ? new Date(at).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : '');
+  // AniList's link to the episode, over https, if it's a link we'd open
+  const watchUrl = (r: Row) => safeUrl(r.watch?.url?.replace(/^http:/, 'https:'));
+  const badge = (r: Row) => (r.state === 'watched' ? '<span class="tag s-COMPLETED">✓ Watched</span>' : r.state === 'next' ? '<span class="tag next-up">Next up</span>' : r.state === 'upcoming' ? '<span class="tag soon">Upcoming</span>' : '');
+  const mark = (r: Row) => (canMark && r.n > progress && !r.upcoming ? `<button class="tag add" data-upto="${r.n}" title="Set your progress to episode ${r.n}">Watched up to here</button>` : '');
+  const name = (r: Row) => esc(r.title || `Episode ${r.n}`);
   const ranges = eps.total > PAGE ? Array.from({ length: Math.ceil(eps.total / PAGE) }, (_, i) => i * PAGE) : [];
-  const blur = nsfw(media), aired = media.nextAiringEpisode ? media.nextAiringEpisode.episode - 1 : eps.total;
+  const blur = nsfw(m), aired = m.nextAiringEpisode ? m.nextAiringEpisode.episode - 1 : eps.total;
 
   $('#panel-episodes').innerHTML = `
     <div class="eps-tools">
@@ -490,7 +533,7 @@ function drawEps() {
       <p class="hint" style="margin:0">${progress ? (progress >= aired ? "You're caught up. " : `You've watched ${progress} of ${aired}. `) : ''}${eps.note}</p>
     </div>
     ${eps.view === 'list'
-      ? `<ol class="eps-list" id="eps" start="${eps.from + 1}">${eps.rows.map(r => `
+      ? `<ol class="eps-list" id="eps" start="${eps.from + 1}">${list.map(r => `
         <li class="ep ${r.state}" id="ep-${r.n}">
           <span class="ep-n">${r.n}</span>
           <div class="ep-main">
@@ -498,9 +541,9 @@ function drawEps() {
             <small>${[r.native && esc(r.native), when(r), r.length && `${r.length} min`].filter(Boolean).join(' · ')}</small>
             ${r.summary ? `<details><summary>Summary</summary><p>${esc(r.summary)}</p></details>` : ''}
           </div>
-          <div class="ep-side">${badge(r)}${r.watch && safeUrl(r.watch.url.replace(/^http:/, 'https:')) ? `<a class="tag" href="${safeUrl(r.watch.url.replace(/^http:/, 'https:'))}" target="_blank" rel="noopener">${esc(r.watch.site)} ↗</a>` : ''}${mark(r)}</div>
+          <div class="ep-side">${badge(r)}${watchUrl(r) ? `<a class="tag" href="${watchUrl(r)}" target="_blank" rel="noopener">${esc(r.watch?.site)} ↗</a>` : ''}${mark(r)}</div>
         </li>`).join('')}</ol>`
-      : `<ol class="eps-grid" id="eps">${eps.rows.map(r => `
+      : `<ol class="eps-grid" id="eps">${list.map(r => `
         <li class="ep-card ${r.state}" id="ep-${r.n}">
           <div class="ep-thumb${blur}">${safeUrl(r.thumb) ? `<img src="${safeUrl(r.thumb)}" alt="" loading="lazy">` : `<span class="ep-none">${r.n}</span>`}
             <span class="ep-n">EP ${r.n}</span>${r.state === 'watched' ? '<span class="ep-check" aria-label="Watched">✓</span>' : ''}</div>
@@ -511,30 +554,32 @@ function drawEps() {
 }
 
 document.addEventListener('click', e => {
-  const t = e.target.closest('[data-tab]');
-  if (t) return tab(t.dataset.tab);
-  const v = e.target.closest('[data-epview]');
-  if (v) { eps.view = v.dataset.epview; store.set('animetro.epView', eps.view); drawEps(); return; }
-  const up = e.target.closest('[data-upto]');
-  if (up) {
-    const progress = +up.dataset.upto;
-    if (progress > (airedCount(media) ?? Infinity) || eps.rows?.find(r => r.n === progress)?.upcoming) return toast("That episode hasn't aired yet.");
-    save({ progress, ...(finishes(progress, media) ? { status: 'COMPLETED' } : !entry || entry.status === 'PLANNING' ? { status: 'CURRENT' } : {}) });
+  const t = closest(e, '[data-tab]');
+  if (t) { tab(t.dataset['tab'] ?? ''); return; }
+  const v = closest(e, '[data-epview]');
+  if (v) { eps.view = v.dataset['epview'] === 'icons' ? 'icons' : 'list'; store.set('animetro.epView', eps.view); drawEps(); return; }
+  const up = closest(e, '[data-upto]'), m = media;
+  if (up && m) {
+    const progress = Number(up.dataset['upto']);
+    if (progress > (airedCount(m) ?? Infinity) || eps.rows?.find(r => r.n === progress)?.upcoming) { toast("That episode hasn't aired yet."); return; }
+    void save({ progress, ...(finishes(progress, m) ? { status: 'COMPLETED' as const } : !entry || entry.status === 'PLANNING' ? { status: 'CURRENT' as const } : {}) });
   }
 });
-document.addEventListener('change', e => { if (e.target.name === 'eprange') loadEps(+e.target.value); });
+document.addEventListener('change', e => { const r = e.target as HTMLInputElement; if (r.name === 'eprange') void loadEps(Number(r.value)); });
 // arrow keys move between the two tabs
 document.addEventListener('keydown', e => {
-  const t = e.target.closest?.('[data-tab]');
+  const target = e.target as Partial<Element> | null; // the document itself when nothing has focus
+  const t = target?.closest?.<HTMLElement>('[data-tab]');
   if (!t || !['ArrowLeft', 'ArrowRight'].includes(e.key)) return;
-  const next = t.dataset.tab === 'overview' ? 'episodes' : 'overview';
+  const next = t.dataset['tab'] === 'overview' ? 'episodes' : 'overview';
   tab(next); $(`#tab-${next}`).focus();
 });
 
 // Sites without a search URL: copy the title as the link opens, so it's ready to paste.
 document.addEventListener('click', e => {
-  const a = e.target.closest('[data-copy]');
-  if (a) navigator.clipboard?.writeText(a.dataset.copy).then(() => toast(`Copied “${a.dataset.copy}”. Paste it in ${a.querySelector('b').textContent}'s search.`), () => {});
+  const a = closest(e, '[data-copy]'), text = a?.dataset['copy'];
+  // navigator.clipboard is missing outside secure contexts
+  if (a && text !== undefined) void navigator.clipboard?.writeText(text).then(() => toast(`Copied “${text}”. Paste it in ${$('b', a).textContent}'s search.`), () => {});
 });
-setInterval(() => document.querySelectorAll('[data-at]').forEach(el => (el.textContent = countdown(el.dataset.at - Date.now() / 1000))), 1000);
-boot().catch(e => fail($('#page'), e));
+setInterval(() => document.querySelectorAll<HTMLElement>('[data-at]').forEach(el => (el.textContent = countdown(Number(el.dataset['at']) - Date.now() / 1000))), 1000);
+boot().catch((e: unknown) => fail($('#page'), e));
