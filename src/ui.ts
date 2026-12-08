@@ -254,7 +254,8 @@ export function countdown(sec: number): string {
 
 // Pages with public content (a show, a line) still render when who you are can't be read; this says why
 // your list, progress and save buttons are missing.
-const message = (err: unknown): unknown => (err instanceof Error ? err.message : (err as { message?: unknown } | null)?.message) || err;
+// What to show for an error: its message, or the thing thrown when it has none.
+export const message = (err: unknown): unknown => (err instanceof Error ? err.message : (err as { message?: unknown } | null)?.message) || err;
 export const listNote = (err: unknown): string => `<span class="hint list-note" role="status">Couldn't load your list (${esc(String(message(err)).replace(/\.$/, ''))}). <a href="pass.html">My pass</a></span>`;
 
 // An unknown saved username can't be fixed by trying again, so that error points to where it can be.
