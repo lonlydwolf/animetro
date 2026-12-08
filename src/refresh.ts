@@ -37,17 +37,18 @@ export function refresher({ away = AWAY, gap = GAP, retries = RETRIES }: { away?
 // Nothing starts while you're busy or typing (it waits, and tick() starts it once allowed). Data that arrives after
 // a +1 started is dropped and asked for again. Data that arrives while you're typing waits until you're done
 // (settle(), on blur or change); the latest arrival wins.
+// Plain functions, not methods: refreshes() takes them apart, and pages pass them around on their own.
 export interface RefreshParts<D> {
-  load(): Promise<D>;
-  show(d: D): void;
-  saves(): number;
-  busy(): boolean;
-  editing(): boolean;
+  load: () => Promise<D>;
+  show: (d: D) => void;
+  saves: () => number;
+  busy: () => boolean;
+  editing: () => boolean;
   ats?: () => number[];
   now?: () => number;
   policy?: Refresher;
 }
-export interface Refreshes { request(): Promise<void>; settle(): void; tick(): void; hide(): void; back(): void }
+export interface Refreshes { request: () => Promise<void>; settle: () => void; tick: () => void; hide: () => void; back: () => void }
 export function refreshes<D>({ load, show, saves, busy, editing, ats = () => [], now = () => Date.now(), policy = refresher() }: RefreshParts<D>): Refreshes {
   let want = false, running = false, held: { d: D; started: number } | null = null;
   const stale = (started: number) => saves() !== started || busy();

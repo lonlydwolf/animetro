@@ -220,7 +220,7 @@ function watch(m: AnimeMedia, streams: ExternalLink[]): string {
 function vibe(t: MediaTag): string {
   return `<div class="vibe"><span>${esc(t.name)}${t.isMediaSpoiler ? ' (spoiler)' : ''}</span><div class="bar" style="--c:var(--line)"><i style="width:${t.rank}%"></i></div><span>${t.rank}</span></div>`;
 }
-function row(k: string, v: unknown): string { return v && !String(v).startsWith('undefined') ? `<dt>${k}</dt><dd>${esc(v)}</dd>` : ''; }
+function row(k: string, v: string | undefined): string { return v && !v.startsWith('undefined') ? `<dt>${k}</dt><dd>${esc(v)}</dd>` : ''; }
 
 function renderListControls(): void {
   const el = $('#list-ctl'), m = media;

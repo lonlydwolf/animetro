@@ -8,7 +8,8 @@ import { franchises, PALETTE, type Line, type MapEntry } from './map.js';
 header();
 const page = $('#page');
 const WEEK = 7 * 86400;
-let user: Rider | null = null, acts: Act[] = [], pageNo = 0, more = true, loading = false, filter = 'all';
+const acts: Act[] = [];
+let user: Rider | null = null, pageNo = 0, more = true, loading = false, filter = 'all';
 
 // A page of the activity feed. Activities other than list updates come back as {} (the query only asks ListActivity
 // for fields), and a deleted show's activity has no media.
@@ -104,7 +105,7 @@ async function older(): Promise<void> {
     timeline();
   } catch (e) {
     // keep what is already on screen; the button stays so the rider can try again
-    toast(`Older rides didn't load. ${String(message(e))}`);
+    toast(`Older rides didn't load. ${message(e)}`);
   } finally {
     btn.disabled = false;
     btn.hidden = !more;

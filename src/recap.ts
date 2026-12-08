@@ -65,7 +65,7 @@ export async function recapPanel(el: HTMLElement, media: RecapMedia, entry: Entr
       <div><h2 id="recap-h" tabindex="-1">Welcome back aboard</h2>
       <p class="hint" style="margin:0">You stopped after episode ${p}${total ? ` of ${total}` : ''}${entry.updatedAt ? `, ${when}` : ''}.</p></div></div>
     <p class="hint" id="recap-wait">Fetching your last stops…</p>`;
-  let k = new Map();
+  let k = new Map<number, KitsuEpisode>();
   try { k = await stopsFromKitsu(media, p, findKitsu); } catch { /* Kitsu down: titles and summaries just stay empty */ }
   if (latest.get(el) !== gen) return;
   const nextN = p + 1, aired = media.status === 'NOT_YET_RELEASED' ? 0 : media.nextAiringEpisode ? media.nextAiringEpisode.episode - 1 : Infinity;

@@ -1,7 +1,7 @@
 // "Got some time?": fills a time budget with episodes you can actually watch now.
 // Pure logic (no DOM, no network) so test/check.mjs can run it.
 
-import type { Media, MediaList } from './anilist.js';
+import type { Media } from './anilist.js';
 import { airedCount } from './episodes.js';
 
 type Show = Pick<Media, 'id' | 'episodes' | 'duration' | 'format' | 'status' | 'nextAiringEpisode' | 'averageScore'>;
