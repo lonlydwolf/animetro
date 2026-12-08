@@ -1,21 +1,22 @@
 // Ticket stubs: every show you've completed as a ticket stub, grouped by the year you arrived. The stubs come from
 // your AniList list (see stubs.js); nothing is stored.
+import type { MediaList, MediaListCollection, Rider, ScoreFormat } from './anilist.js';
 import { gql, me, title, prefs } from './api.js';
-import { header, $, esc, fail, cover, tint, nsfw, minutes, FORMAT, safeUrl } from './ui.js';
-import { stubs, album, serial, ordinal } from './stubs.js';
+import { header, $, esc, fail, cover, tint, nsfw, minutes, FORMAT, safeUrl, closest } from './ui.js';
+import { stubs, album, serial, ordinal, type NumberedStub } from './stubs.js';
 import { stubCard, showCard } from './share.js';
 
 header();
 const page = $('#page');
 const FIRST = 24; // stubs shown per group before "Show more"
-const byId = new Map();
+const byId = new Map<number, NumberedStub>();
 
 const Q = `query($u:Int){ User(id:$u){ mediaListOptions{ scoreFormat } }
   list: MediaListCollection(userId:$u,type:ANIME,status_in:[COMPLETED,REPEATING]){ lists{ entries{
     status score repeat progress updatedAt startedAt{year month day} completedAt{year month day}
     media{ id title{english romaji} format episodes duration isAdult coverImage{large color} } } } } }`;
 
-async function boot() {
+async function boot(): Promise<void> {
   const user = await me();
   if (!user) {
     page.innerHTML = `<section class="fy-hero"><h1>Ticket stubs</h1>
@@ -23,13 +24,13 @@ async function boot() {
       <a class="btn" href="pass.html">Connect AniList</a></section>`;
     return;
   }
-  const d = await gql(Q, { u: user.id });
+  const d = await gql<{ User: { mediaListOptions?: { scoreFormat?: ScoreFormat | null } | null }; list: MediaListCollection<MediaList> }>(Q, { u: user.id });
   const list = stubs(d.list.lists.flatMap(l => l.entries), { format: d.User.mediaListOptions?.scoreFormat, adult: prefs.adult() });
   list.forEach(s => byId.set(s.id, s));
   render(user, list);
 }
 
-function render(user, list) {
+function render(user: Rider, list: NumberedStub[]): void {
   const groups = album(list);
   const total = list.reduce((t, s) => t + (s.ride.minutes || 0), 0);
   const rewatched = list.filter(s => s.rewatch.count || s.rewatch.now).length;
@@ -57,24 +58,24 @@ function render(user, list) {
     </section>`).join('') || `<section><p class="empty">No completed shows on your list yet. Finish one and its stub turns up here.</p></section>`}`;
 
   page.addEventListener('click', e => {
-    const share = e.target.closest('[data-share]');
-    if (share) return shareStub(user, byId.get(+share.dataset.share));
-    const more = e.target.closest('[data-more]');
-    if (more) {
-      const g = groups.find(x => String(x.year ?? '') === more.dataset.more);
-      more.closest('section').querySelector('.stubs').insertAdjacentHTML('beforeend', g.stubs.slice(FIRST).map(stub).join(''));
-      more.parentElement.remove();
+    const share = closest(e, '[data-share]');
+    if (share) { shareStub(user, byId.get(Number(share.dataset['share']))); return; }
+    const more = closest(e, '[data-more]');
+    const g = more && groups.find(x => String(x.year ?? '') === more.dataset['more']);
+    if (more && g) {
+      more.closest('section')?.querySelector('.stubs')?.insertAdjacentHTML('beforeend', g.stubs.slice(FIRST).map(stub).join(''));
+      more.parentElement?.remove();
     }
   });
 }
 
-const kindOf = s => [FORMAT[s.media.format], s.route.single ? '' : s.route.stops ? `${s.route.stops} stops` : ''].filter(Boolean).join(' · ');
+const kindOf = (s: NumberedStub): string => [FORMAT[s.media.format ?? ''], s.route.single ? '' : s.route.stops ? `${s.route.stops} stops` : ''].filter(Boolean).join(' · ');
 // the stamp prints 再 ("again") and how many times; the words are for screen readers and on hover
-const rewatchOf = s => (s.rewatch.now ? ['Now', 'Riding it again now'] : s.rewatch.count
+const rewatchOf = (s: NumberedStub): [stamp: string, words: string] | null => (s.rewatch.now ? ['Now', 'Riding it again now'] : s.rewatch.count
   ? [s.rewatch.count > 1 ? `×${s.rewatch.count}` : 'Again', `Rewatched ${s.rewatch.count === 1 ? 'once' : `${s.rewatch.count} times`}`] : null);
-const rideOf = s => (s.ride.minutes ? `${s.ride.estimated ? '~' : ''}${minutes(s.ride.minutes)}` : '');
+const rideOf = (s: NumberedStub): string => (s.ride.minutes ? `${s.ride.estimated ? '~' : ''}${minutes(s.ride.minutes)}` : '');
 
-function stub(s) {
+function stub(s: NumberedStub): string {
   const m = s.media, name = title(m), kind = kindOf(s), rewatch = rewatchOf(s);
   return `
     <article class="stub${nsfw(m)}" style="--cover:${tint(m, 'var(--platform)')}" aria-label="${esc(`Stub ${s.no}: ${name}`)}"><div class="stub-paper">
@@ -104,11 +105,11 @@ function stub(s) {
 }
 
 // The stub as a picture. An 18+ cover stays off the picture while 18+ covers are blurred.
-function shareStub(user, s) {
+function shareStub(user: Rider, s: NumberedStub | undefined): void {
   if (!s) return;
-  const m = s.media, name = title(m), hide = m.isAdult && prefs.blur();
-  showCard(() => stubCard({
-    no: serial(s.no), nth: ordinal(s.no), name, color: tint(m, '#ffd23f'), cover: hide ? null : safeUrl(m.coverImage?.large) ? m.coverImage.large : '', adult: m.isAdult,
+  const m = s.media, name = title(m), hide = m.isAdult && prefs.blur(), large = m.coverImage?.large;
+  void showCard(() => stubCard({
+    no: serial(s.no), nth: ordinal(s.no), name, color: tint(m, '#ffd23f'), cover: hide ? null : large && safeUrl(large) ? large : '', adult: !!m.isAdult,
     kind: kindOf(s), origin: s.route.origin, terminus: s.route.terminus, single: s.route.single,
     boarded: s.boarded?.text, arrived: s.arrived?.text, ride: rideOf(s), days: s.days, score: s.score,
     rewatch: rewatchOf(s)?.[0] ?? null, rider: user.name,

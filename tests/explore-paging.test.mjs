@@ -34,7 +34,7 @@ test('a failed load-more keeps the results and retries the same page', { skip },
   assert.match(toastText(), /More results didn't load\. Too many requests/);
   assert.equal(more().disabled, false);
   assert.equal(more().hidden, false);
-  assert.equal(results().style.opacity, 1);
+  assert.equal(results().style.opacity, '1'); // a style property is a string, as in a browser
 
   more().onclick(); await settle();
   more().onclick(); await settle();
@@ -105,5 +105,5 @@ test('a failed first page shows the error in place and hides load-more', { skip 
   newSearch(); await settle();
   assert.match(results().innerHTML, /AniList is down/);
   assert.equal(more().hidden, true);
-  assert.equal(results().style.opacity, 1);
+  assert.equal(results().style.opacity, '1'); // a style property is a string, as in a browser
 });

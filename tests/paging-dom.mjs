@@ -18,6 +18,7 @@ export const prefs = { adult: () => false, blur: () => false };
 export const adultArg = () => false;
 export const TICKETS = { mature: { label: 'All', note: 'n', genre_not_in: [], tag_not_in: [] } };
 export const tickets = () => Object.entries(TICKETS);
+export const isTicket = k => typeof k === 'string' && Object.hasOwn(TICKETS, k);
 export const ticketAdult = () => false;
 export const seenIds = async () => [];`;
 const THEMES = 'export const mode = () => "dark", setMode = () => {}, tellApp = () => {};';
