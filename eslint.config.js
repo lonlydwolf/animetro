@@ -6,6 +6,13 @@ import globals from 'globals';
 import tseslint from 'typescript-eslint';
 import { defineConfig } from 'eslint/config';
 
+// Outside a backend feature, import it through its index.js: the operations it offers screens. What sits beside
+// the index (queries, calculations) can then change without touching a screen.
+const THROUGH_INDEX = {
+  regex: '(^|/)backend/[^/]+/(?!index\\.js$)',
+  message: 'Import a backend feature through its index.js (e.g. backend/profile/index.js), not the modules beside it.',
+};
+
 export default defineConfig([
   { ignores: ['build/', 'node_modules/', 'web/js/'] },
   js.configs.recommended,
@@ -24,6 +31,31 @@ export default defineConfig([
       // a switch over a union must handle every member, or say what the rest do with a default
       '@typescript-eslint/switch-exhaustiveness-check': ['error', { considerDefaultExhaustiveForUnions: true }],
       '@typescript-eslint/no-unnecessary-type-assertion': 'error',
+    },
+  },
+  // Feature boundaries. Features move into src/frontend/<feature>/ (screens) and src/backend/<feature>/ (data and
+  // rules) one at a time; these hold for what has moved, so the rest of src/ keeps working while it waits its turn.
+  {
+    files: ['src/**/*.ts'],
+    ignores: ['src/backend/**', 'src/frontend/**'],
+    rules: { 'no-restricted-imports': ['error', { patterns: [THROUGH_INDEX] }] },
+  },
+  {
+    files: ['src/frontend/**/*.ts'],
+    rules: {
+      'no-restricted-imports': ['error', { patterns: [THROUGH_INDEX, {
+        regex: '(^|/)api\\.js$', importNames: ['gql', 'saveEntries'],
+        message: 'A screen asks a backend feature (backend/<feature>/index.js), not AniList itself.',
+      }] }],
+    },
+  },
+  {
+    files: ['src/backend/**/*.ts'],
+    rules: {
+      'no-restricted-imports': ['error', { patterns: [{
+        regex: '(^|/)(frontend/|ui\\.js$)',
+        message: 'Backend features run without the UI: no screen code and no DOM helpers (ui.ts), so they can be tested in plain Node.',
+      }] }],
     },
   },
   {
