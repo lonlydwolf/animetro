@@ -64,13 +64,16 @@ src/            the app's scripts, in TypeScript: one module per page, plus anil
                 api.ts, ui.ts and the pure logic (order, fit, odds, map, carriage, journal, stubs, year,
                 streams, simkl, jingles), kept apart from the page scripts so it can be tested without a browser.
                 Features are moving, one at a time, into:
-  frontend/     screens by feature: what a page shows and does (frontend/profile/pass.ts is My pass)
+  frontend/     screens by feature: what a page shows and does (frontend/profile/pass.ts is My pass,
+                frontend/sharing/share.ts draws the share cards and their dialog)
   backend/      data and rules by feature, each with an index.ts holding the operations screens may use
                 (backend/profile: getProfile(), the rider rank; backend/discovery: the taste match)
+  platform/     what differs between a browser and the Mac app, as actions a page asks for (save-image.ts,
+                window.ts), with each host's way in browser/ and macos/ (macos/bridge.ts alone messages the app)
 web/            the app: one HTML page per screen, css/, img/, and js/ (src/ compiled by `npm run build`; not in git)
 macos/          the Mac app: Animetro.swift, Info.plist, icon, build.sh, dev.sh, selftest.sh,
                 test.sh and its Swift unit tests in tests/
-tests/          node:test unit tests per module (tests/backend/<feature>/ for moved ones), plus structure checks
+tests/          node:test unit tests per module (tests/backend/<feature>/ and tests/platform/ for moved ones), plus structure checks
 .github/        CI, release workflow, Dependabot, issue and pull request templates
 ```
 
