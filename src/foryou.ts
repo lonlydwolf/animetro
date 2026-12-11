@@ -1,7 +1,7 @@
 import { relations, type Media, type MediaList, type MediaListCollection, type MediaListStatus, type MediaRelation, type UserAnimeStatistics } from './anilist.js';
 import { gql, me, title, CARD, myList, adultArg, prefs } from './api.js';
 import { header, $, esc, card, fail, STATUS } from './ui.js';
-import { taste, match } from './score.js';
+import { taste, match } from './backend/discovery/index.js';
 
 // MEDIA (the card fields plus tags) as the queries below select it
 type Pick_ = Media & { id: number };

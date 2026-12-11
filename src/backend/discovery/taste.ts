@@ -1,10 +1,10 @@
-// The taste match used on For you.
-// Pure functions over AniList's User.statistics.anime: no DOM, no network.
-import type { Media, UserAnimeStatistics } from './anilist.js';
+// Taste match for For you: who you are from the tags and genres in your AniList statistics, and how well a show
+// fits that. Pure functions, with no DOM, storage or network, so they run in plain Node
+// (tests/backend/discovery/taste.test.mjs).
+import type { Media, UserAnimeStatistics } from '../../anilist.js';
 
 type Stats = UserAnimeStatistics;
 
-// ---- taste ---------------------------------------------------------------
 // Who you are, from tags and genres in your stats: each weighted by how many you've watched (square-rooted,
 // so "School" doesn't drown everything) and how you score them compared to your average.
 const SKIP = new Set(['Cast-Main Cast', 'Demographic', 'Technical']);

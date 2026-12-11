@@ -1,7 +1,7 @@
-import './setup.mjs';
+// Taste match runs in plain Node: no tests/setup.mjs, so no page address, document or window.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { taste, match } from '../web/js/score.js';
+import { taste, match } from '../../../web/js/backend/discovery/taste.js';
 
 test('taste skips tag statistics AniList left null', () => {
   const t = taste({ meanScore: 75, genres: [], tags: [null, { count: 9, meanScore: 80, tag: null }, { count: 9, meanScore: 80, tag: { name: 'Tragedy', category: 'Theme-Drama' } }] });
