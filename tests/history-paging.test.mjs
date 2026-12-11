@@ -16,7 +16,7 @@ test('a failed "Load older" keeps the timeline and can be retried', { skip: !sup
     if (failNext) { failNext = false; throw new Error("Couldn't reach AniList."); }
     return { Page: { pageInfo: { hasNextPage: v.p < 3 }, activities: [act(v.p)] } };
   };
-  await import('../web/js/history.js');
+  await import('../web/js/frontend/history/history.js');
   await settle();
   const log = $('#log'), more = $('#more');
   assert.deepEqual(asked, [1]);

@@ -1,36 +1,29 @@
-import { relations, type MediaListCollection, type Rider } from './anilist.js';
-import { gql, me, title, prefs } from './api.js';
-import { header, $, $maybe, esc, message, minutes, fail, toast, nsfw, cover, tint, safeColor, safeUrl } from './ui.js';
-import { describe, dayKey, streak, review, yearBounds, yearLoader, type Described, type Act, type Review, type Ridden, type Streak, type YearState } from './backend/history/index.js';
-import { franchises, type Line, type MapEntry } from './backend/map/index.js';
-import { PALETTE } from './frontend/map/draw.js';
+import type { Rider } from '../../anilist.js';
+import { me, title, prefs } from '../../api.js';
+import { header, $, $maybe, esc, message, minutes, fail, toast, nsfw, cover, tint, safeColor, safeUrl } from '../../ui.js';
+import {
+  describe, dayKey, streak, review, yearBounds, yearLoader, activityPage, rideDays, yearPage, activeYears as yearsWithRides, yearList,
+  type Described, type Act, type Review, type Ridden, type Streak, type YearState, type RideDay,
+} from '../../backend/history/index.js';
+import type { Line, MapEntry } from '../../backend/map/index.js';
+import { PALETTE } from '../map/draw.js';
 
 header();
 const page = $('#page');
 const WEEK = 7 * 86400;
 const acts: Act[] = [];
-let user: Rider | null = null, pageNo = 0, more = true, loading = false, filter = 'all';
-
-// A page of the activity feed. Activities other than list updates come back as {} (the query only asks ListActivity
-// for fields), and a deleted show's activity has no media.
-interface Feed { Page: { pageInfo: { hasNextPage: boolean }; activities: (Partial<Act> | null)[] } }
-// a list update we can show: it has its show, and the show isn't 18+ while 18+ is off
-const showable = (a: Partial<Act> | null): a is Act => !!a?.media && (!a.media.isAdult || prefs.adult());
-
-const Q = `query($u:Int,$p:Int){ Page(page:$p,perPage:50){ pageInfo{ hasNextPage }
-  activities(userId:$u,type:ANIME_LIST,sort:ID_DESC){ ... on ListActivity{ id status progress createdAt
-    media{ id title{english romaji} coverImage{medium color} format episodes duration isAdult } } } } }`;
+// rider: the signed-in rider's id, set by boot() before anything asks AniList
+let user: Rider | null = null, rider = 0, pageNo = 0, more = true, loading = false, filter = 'all';
 
 async function loadPage(): Promise<void> {
   if (!more || loading) return;
   loading = true;
   try {
-    // fresh: MAL-Sync and other apps log new episodes all the time
-    const d = await gql<Feed>(Q, { u: user?.id, p: pageNo + 1 }, { fresh: true });
+    const d = await activityPage(rider, pageNo + 1, { adult: prefs.adult() });
     // only count the page once it has arrived, so a failed request is retried rather than skipped
     pageNo++;
-    more = d.Page.pageInfo.hasNextPage;
-    acts.push(...d.Page.activities.filter(showable));
+    more = d.more;
+    acts.push(...d.acts);
   } finally {
     loading = false;
   }
@@ -44,18 +37,14 @@ async function boot(): Promise<void> {
       <a class="btn" href="pass.html">Connect AniList</a></section>`;
     return;
   }
-  const [h] = await Promise.all([
-    gql<{ User: { stats: { activityHistory: Day[] | null } } }>(`query($u:Int){ User(id:$u){ stats{ activityHistory{ date amount } } } }`, { u: user.id }, { fresh: true }),
-    loadPage(),
-  ]);
+  rider = user.id;
+  const [h] = await Promise.all([rideDays(rider), loadPage()]);
   // enough pages to cover this week for the numbers at the top (at most 4 requests)
   while (more && pageNo < 4 && (acts.at(-1)?.createdAt ?? 0) > Date.now() / 1000 - WEEK) await loadPage();
-  render(h.User.stats.activityHistory || []);
+  render(h);
 }
 
-// a day in AniList's activity history: date is midnight UTC, in seconds
-interface Day { date: number; amount: number }
-function render(history: Day[]): void {
+function render(history: RideDay[]): void {
   const now = Date.now() / 1000, today = dayKey(now);
   const week = acts.filter(a => a.createdAt > now - WEEK).map(describe);
   const counts = new Map(history.map(x => [dayKey(x.date, 'UTC'), x.amount]));
@@ -152,22 +141,13 @@ function timeline(): void {
 // (a busy year is dozens of requests), kept in memory for this page only, a year at a time (backend/history yearLoader).
 const THIS_YEAR = new Date().getFullYear();
 const FIRST_YEAR = 2013; // the year picker looks for activity back to here
-const YQ = `query($u:Int,$p:Int,$a:Int,$b:Int){ Page(page:$p,perPage:50){ pageInfo{ hasNextPage }
-  activities(userId:$u,type:ANIME_LIST,sort:ID_DESC,createdAt_greater:$a,createdAt_lesser:$b){ ... on ListActivity{ id status progress createdAt
-    media{ id title{english romaji} coverImage{medium color} format episodes duration isAdult } } } } }`;
-// the rider's list exactly as My map asks for it (same text, so My map's cached answer can serve here too)
-const LIST_Q = `query($u:Int){ MediaListCollection(userId:$u,type:ANIME){ lists{ entries{ status progress updatedAt completedAt{year month day} startedAt{year month day} media{
-    id title{english romaji} format status episodes duration popularity isAdult startDate{year month day} studios(isMain:true){ nodes{ name isAnimationStudio } }
-    relations{ edges{ relationType(version:2) node{ id type format status duration popularity isAdult title{english romaji} startDate{year month day} } } } } } } } }`;
 // the rider's list for the year review: their lines (with My map's colors) and entries, or why it didn't load
 interface Extras { lines: Line[]; entries: MapEntry[]; error?: unknown }
 let pick = THIS_YEAR, years = [THIS_YEAR, THIS_YEAR - 1], started = false, extras: Promise<Extras> | null = null, pause: number | null = null;
 const loader = yearLoader(async (y, p) => {
-  const { from, to } = yearBounds(y);
-  // fresh and not remembered: the year lives in this page's memory only, not in the tab's query cache
-  const d = await gql<Feed>(YQ, { u: user?.id, p, a: from - 1, b: to }, { fresh: true, remember: false });
+  const d = await yearPage(rider, y, p, { adult: prefs.adult() });
   pause = null;
-  return { acts: d.Page.activities.filter(showable), more: d.Page.pageInfo.hasNextPage };
+  return d;
 }, y => { if (y === pick) yearBody(); });
 // gql() waits out AniList's rate limit on its own; say so where the progress is, not just in the toast
 addEventListener('ratelimit', e => {
@@ -191,7 +171,7 @@ function pickYear(y: number): void {
   if (started) loadYear(); else yearBody();
 }
 
-// Lines and studios come from the rider's list (My map's question, one request); the years with activity from one
+// Lines and studios come from the rider's list (what My map's lines read, one request); the years with activity from one
 // small request that asks each earlier year for a single activity. Both only once, with the first year loaded.
 function loadYear(): void {
   if (!started) {
@@ -208,13 +188,7 @@ function loadYear(): void {
 
 async function listData(): Promise<Extras> {
   try {
-    const d = await gql<{ MediaListCollection: MediaListCollection<MapEntry> }>(LIST_Q, { u: user?.id }, { remember: false });
-    // 18+ titles (and 18+ neighbouring stops) stay out unless 18+ is on, as on My map
-    const keep = (m: { isAdult?: boolean | null }) => !m.isAdult || prefs.adult();
-    const entries: MapEntry[] = [...new Map(d.MediaListCollection.lists.flatMap(l => l.entries).map(e => [e.media.id, e])).values()]
-      .filter(e => keep(e.media))
-      .map(e => ({ ...e, media: { ...e.media, relations: { edges: relations(e.media).filter(x => keep(x.node)) } } }));
-    const lines = franchises(entries);
+    const { lines, entries } = await yearList(rider, { adult: prefs.adult() });
     lines.forEach((l, i) => (l.color = PALETTE[i % PALETTE.length])); // the colors My map gives them
     return { lines, entries };
   } catch (e) {
@@ -226,13 +200,9 @@ async function activeYears(): Promise<void> {
   const span: number[] = [];
   for (let y = FIRST_YEAR; y < THIS_YEAR - 1; y++) span.push(y);
   if (!span.length) return;
-  const parts = span.map(y => {
-    const { from, to } = yearBounds(y);
-    return `y${y}: Page(perPage:1){ activities(userId:$u,type:ANIME_LIST,createdAt_greater:${from - 1},createdAt_lesser:${to}){ ... on ListActivity{ id } } }`;
-  });
   try {
-    const d = await gql<Partial<Record<string, { activities?: unknown[] | null } | null>>>(`query($u:Int){ ${parts.join(' ')} }`, { u: user?.id }, { fresh: true, remember: false });
-    years = [...new Set([...years, ...span.filter(y => d[`y${y}`]?.activities?.length)])].sort((a, b) => b - a);
+    const found = await yearsWithRides(rider, span);
+    years = [...new Set([...years, ...found])].sort((a, b) => b - a);
     yearChips();
   } catch {} // the picker keeps this year and last year
 }
@@ -345,7 +315,7 @@ function summary(r: Review, x: Extras): string {
 }
 
 async function sharePoster(r: Rode): Promise<void> {
-  const { yearCard, showCard } = await import('./frontend/sharing/share.js'); // only when asked: the drawing code isn't needed otherwise
+  const { yearCard, showCard } = await import('../sharing/share.js'); // only when asked: the drawing code isn't needed otherwise
   const now = r.year === THIS_YEAR, b = r.busiest;
   // covers only where the page would show them unblurred
   const pics = r.completed.filter(c => !(c.media.isAdult && prefs.blur())).map(c => c.media.coverImage?.medium).filter((u): u is string => !!safeUrl(u));
