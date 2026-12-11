@@ -11,7 +11,7 @@ import { memo } from '../../memo.js';
 import { saveChecked, riderList, nextEpisode, watchedUpTo, chooseStatus, listHistory, type Change, type Entry, type SavedEntry } from '../../backend/library/index.js';
 import { getAnime, streamingEpisodes, type AnimeMedia } from '../../backend/anime/index.js';
 import { notSaved, describeEntry } from '../library/plan.js';
-import { jinglesOn, setJingles, onJinglesChange, findThemes, pickSource, withoutOgg, unplayable, lengthTrusted, type CanPlay, type Source, type Theme, type Themes } from '../../jingles.js';
+import { jinglesOn, setJingles, onJinglesChange, findThemes, pickSource, withoutOgg, unplayable, lengthTrusted, type CanPlay, type Source, type Theme, type Themes } from '../../backend/jingles/index.js';
 
 header();
 const id = Number(qs().get('id'));
@@ -259,7 +259,7 @@ document.addEventListener('click', e => {
   $maybe('#recap-h')?.focus();
 });
 
-// ---- Opening jingles (jingles.js) --------------------------------------------
+// ---- Opening jingles (backend/jingles) --------------------------------------------
 // The show's openings and endings from AnimeThemes. While Opening jingles is off the panel only says what turning it
 // on does: nothing is asked of AnimeThemes and no audio element exists. One <audio> for the page, so only one theme
 // plays at a time. It plays Ogg where the browser can, else the WebM video's sound (pickSource).

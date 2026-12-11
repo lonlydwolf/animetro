@@ -43,7 +43,7 @@ test('every link between pages points at a page that exists', () => {
 //     AniList; Kitsu episode stills; the YouTube trailer still in the Mac app; data: for the blank
 //     placeholder; blob: for the share-card preview. The Mac app's __image route is 'self'.
 //   connect-src: AniList GraphQL, Kitsu, Simkl, and AnimeThemes' GraphQL API (opening and ending themes, asked
-//     only while Opening jingles is switched on; see src/jingles.ts). frame-src: the YouTube trailer embed.
+//     only while Opening jingles is switched on; see src/backend/jingles). frame-src: the YouTube trailer embed.
 //   media-src: AnimeThemes' audio (a.animethemes.moe, Ogg) and video (v.animethemes.moe, WebM) servers, for the
 //     themes the anime page and the quiz play in an <audio> element. Without it media falls back to default-src
 //     'self' and every theme would be blocked. Nothing in Animetro plays its own media files (chimes are synthesised).

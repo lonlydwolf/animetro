@@ -1,15 +1,15 @@
 // Name that opening: a 15-second clip of an opening from a show on your list (started or finished, not Planning),
-// four shows to pick from, then the reveal. Ten stops a round. Openings come from AnimeThemes (jingles.js), so the
+// four shows to pick from, then the reveal. Ten stops a round. Openings come from AnimeThemes (backend/jingles), so the
 // quiz needs Opening jingles on, and only the shows the round needs are looked up there; decoys never are.
-import type { MediaList, MediaListCollection, Rider } from './anilist.js';
-import { gql, me, prefs } from './api.js';
-import { header, $, $maybe, closest, esc, message, toast, fail, nsfw, safeUrl, safeColor } from './ui.js';
-import { chime } from './chime.js';
+import type { Rider } from '../../anilist.js';
+import { me, prefs } from '../../api.js';
+import { header, $, $maybe, closest, esc, message, toast, fail, nsfw, safeUrl, safeColor } from '../../ui.js';
+import { chime } from '../../chime.js';
 import {
   jinglesOn, setJingles, onJinglesChange, findThemes, JinglesOff, pickSource, withoutOgg, unplayable, songLine,
-  quizPool, quizOrder, quizChoices, pickOpening, clipStart, clipEnd, lengthTrusted, SURE_END, verdict, CLIP,
+  quizShows, quizOrder, quizChoices, pickOpening, clipStart, clipEnd, lengthTrusted, SURE_END, verdict, CLIP,
   type CanPlay, type QuizShow, type Source, type Theme,
-} from './jingles.js';
+} from '../../backend/jingles/index.js';
 
 header();
 const box = $('#quiz');
@@ -56,9 +56,8 @@ function gateOff(): void {
 }
 
 async function loadPool(): Promise<void> {
-  if (pool.length) return;
-  const d = await gql<{ MediaListCollection: MediaListCollection<Pick<MediaList, 'status' | 'media'>> }>(`query($u:Int){ MediaListCollection(userId:$u,type:ANIME,status_not:PLANNING){ lists{ entries{ status media{ id isAdult title{english romaji} coverImage{large color} } } } } }`, { u: user?.id });
-  pool = quizPool(d.MediaListCollection.lists.flatMap(l => l.entries), prefs.adult());
+  if (pool.length || !user) return; // only asked once a rider is connected
+  pool = await quizShows(user.id, { adult: prefs.adult() });
 }
 
 function ready(): void {
