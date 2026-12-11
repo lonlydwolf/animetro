@@ -1,6 +1,7 @@
 // The library writes as a screen makes them: a rule from progress.ts builds the change from what the screen shows,
 // and saveChecked() decides whether it is written. One test per promise the library makes:
-//   a stale screen cannot overwrite newer progress;
+//   a stale screen cannot overwrite newer progress (newer as of the check at the click: AniList's save has no
+//   condition, so an update that lands between that check and the save itself is overwritten, see checked-save.ts);
 //   changing accounts during a save cannot write to the wrong list;
 //   catching up on an airing show keeps it Watching.
 import '../../setup.mjs';
@@ -9,7 +10,6 @@ import assert from 'node:assert/strict';
 import { saveChecked, nextEpisode, watchedUpTo, markCompleted, chooseStatus } from '../../../web/js/backend/library/index.js';
 
 const deferred = () => { let resolve; const promise = new Promise(r => (resolve = r)); return { promise, resolve }; };
-const flush = async () => { for (let i = 0; i < 20; i++) await new Promise(r => setImmediate(r)); };
 // AniList as the library sees it: `list` is each account's list (Map id -> entry); `tok` is who is signed in now
 function anilist(list) {
   const state = { tok: 'A', written: [] };
@@ -27,7 +27,7 @@ function anilist(list) {
 }
 const twelve = { episodes: 12 };
 
-test('a stale screen cannot overwrite newer progress: no rule writes over what AniList has now', async () => {
+test('a stale screen cannot overwrite newer progress: no rule writes over what AniList has at the click', async () => {
   // the screen loaded at episode 3; you have since watched to 8 on your phone
   const shown = { status: 'CURRENT', progress: 3 };
   for (const change of [nextEpisode(shown, twelve), watchedUpTo(shown, twelve, 5), markCompleted(shown, twelve), chooseStatus('PAUSED', twelve)]) {
@@ -52,11 +52,11 @@ test('…and an up-to-date screen saves the change it built', async () => {
 test('changing accounts during a save cannot write to the wrong list', async () => {
   // the same show on both lists, at the same episode, so only the account check can stop the write
   const list = { A: new Map([[7, { mediaId: 7, status: 'CURRENT', progress: 3 }]]), B: new Map([[7, { mediaId: 7, status: 'CURRENT', progress: 3 }]]) };
-  const s = anilist(list), check = deferred(), lookup = s.deps.lookup;
+  const s = anilist(list), started = deferred(), check = deferred(), lookup = s.deps.lookup;
   const shown = { status: 'CURRENT', progress: 3 };
-  const r = saveChecked([{ id: 7, seen: shown, change: nextEpisode(shown, twelve) }], { ...s.deps, lookup: async (...a) => (await check.promise, lookup(...a)) });
-  await flush();
-  s.tok = 'B'; // signed in as someone else while the check is out
+  const r = saveChecked([{ id: 7, seen: shown, change: nextEpisode(shown, twelve) }], { ...s.deps, lookup: async (...a) => (started.resolve(), await check.promise, lookup(...a)) });
+  await started.promise; // the check is out, as account A
+  s.tok = 'B'; // signed in as someone else before it answers
   check.resolve();
   const out = await r;
   assert.equal(out.accountChanged, true);

@@ -17,14 +17,11 @@ test('catching up with an airing show does not complete it; reaching the known f
   assert.equal(finishes(1, { episodes: 1, format: 'MOVIE' }), true);
 });
 
-test('what a Home action saves: +1 never passes the final count; completing clamps to it', () => {
+test('the episode a +1 logs never passes the final count', () => {
   assert.equal(logged(11, { episodes: 12 }), 12);
   assert.equal(logged(12, { episodes: 12 }), null, 'nothing past the final episode');
   assert.equal(logged(13, { episodes: 12 }), null);
   assert.equal(logged(40, { episodes: null }), 41, 'no known end');
-  assert.equal(logged(13, { episodes: 12 }, true), 12, 'an entry already past the end still completes, at the final count');
-  assert.equal(logged(12, { episodes: 12 }, true), 12);
-  assert.equal(logged(7, { episodes: null }, true), 7);
 });
 
 test('+1: the next episode, Completed only at the known final count, nothing past it', () => {
@@ -63,20 +60,26 @@ test('Mark completed keeps the episodes you logged; picking Completed jumps to t
 });
 
 // ---- the same changes each screen built inline before -----------------------------------------------------------
-// Copied from Home, My pass and the anime page as they were (3a22385), with logged()/finishes() as above. Each is
-// compared only over what that screen can show: Home lists Watching and Rewatching; My pass, Watching; the anime
-// page, any status (or, for Watched up to here, no entry).
+// Copied from Home, My pass and the anime page as they were (3a22385), with the helpers they called from fit.ts
+// frozen here too, so a change to today's rules can't change both sides. Each is compared only over what that
+// screen can show: Home lists Watching and Rewatching; My pass, Watching; the anime page, any status (or, for
+// Watched up to here, no entry).
+const wasFinishes = (progress, m) => !!m?.episodes && progress >= m.episodes;
+const wasLogged = (progress, m, complete = false) => {
+  const total = m?.episodes || Infinity;
+  return complete ? Math.min(progress, total) : progress + 1 > total ? null : progress + 1;
+};
 const before = {
-  homePlus: (e, m) => { const progress = logged(e.progress ?? 0, m, false); if (progress == null) return null; const finished = finishes(progress, m); return { progress, ...(finished ? { status: 'COMPLETED' } : {}) }; },
-  homeComplete: (e, m) => { const progress = logged(e.progress ?? 0, m, true); return { progress, status: 'COMPLETED' }; },
+  homePlus: (e, m) => { const progress = wasLogged(e.progress ?? 0, m, false); if (progress == null) return null; const finished = wasFinishes(progress, m); return { progress, ...(finished ? { status: 'COMPLETED' } : {}) }; },
+  homeComplete: (e, m) => { const progress = wasLogged(e.progress ?? 0, m, true); return { progress, status: 'COMPLETED' }; },
   passPlus: (seen, m) => { const final = m.episodes || 0; const progress = (seen?.progress ?? 0) + 1, done = final > 0 && progress >= final; return { progress, ...(done ? { status: 'COMPLETED' } : {}) }; },
-  animePlus: (entry, m) => { const progress = (entry.progress ?? 0) + 1; return { progress, ...(finishes(progress, m) ? { status: 'COMPLETED' } : entry.status === 'PLANNING' ? { status: 'CURRENT' } : {}) }; },
-  animeUpTo: (entry, m, progress) => ({ progress, ...(finishes(progress, m) ? { status: 'COMPLETED' } : !entry || entry.status === 'PLANNING' ? { status: 'CURRENT' } : {}) }),
+  animePlus: (entry, m) => { const progress = (entry.progress ?? 0) + 1; return { progress, ...(wasFinishes(progress, m) ? { status: 'COMPLETED' } : entry.status === 'PLANNING' ? { status: 'CURRENT' } : {}) }; },
+  animeUpTo: (entry, m, progress) => ({ progress, ...(wasFinishes(progress, m) ? { status: 'COMPLETED' } : !entry || entry.status === 'PLANNING' ? { status: 'CURRENT' } : {}) }),
   animeSelect: (v, m) => { const final = m.episodes || 0; return { status: v, ...(v === 'COMPLETED' && final ? { progress: final } : {}) }; },
 };
 const STATUSES = ['CURRENT', 'PLANNING', 'COMPLETED', 'DROPPED', 'PAUSED', 'REPEATING'];
-const shows = [twelve, { episodes: 1 }, { episodes: null }, airing, { episodes: 12, nextAiringEpisode: { episode: 6 } }];
-const progresses = [0, 1, 4, 5, 11, 12, 13];
+const shows = [twelve, { episodes: 1 }, { episodes: null }, { episodes: 0 }, {}, airing, { episodes: 12, nextAiringEpisode: { episode: 6 } }];
+const progresses = [undefined, null, 0, 1, 4, 5, 11, 12, 13];
 
 test('every screen gets the change it built before (Home, My pass, the anime page)', () => {
   let compared = 0;

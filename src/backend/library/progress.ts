@@ -18,12 +18,8 @@ type Show = Pick<Media, 'episodes'> | null | undefined;
 // (Episodes aired so far is not the end: catching up with an airing show must not mark it Completed.)
 export const finishes = (progress: number, m: Show): boolean => !!m?.episodes && progress >= m.episodes;
 
-// The progress a Home action saves. +1 is the next episode, or null (save nothing) past a known final count;
-// Mark completed keeps what you've watched, brought down to the final count if a list somehow went past it.
-export const logged = (progress: number, m: Show, complete = false): number | null => {
-  const total = m?.episodes || Infinity;
-  return complete ? Math.min(progress, total) : progress + 1 > total ? null : progress + 1;
-};
+// The episode a +1 logs: the next one, or null (save nothing) past a known final count.
+export const logged = (progress: number, m: Show): number | null => (progress + 1 > (m?.episodes || Infinity) ? null : progress + 1);
 
 // You've watched up to `progress` ("Watched up to here", and every +1): Completed at the known final count; a show
 // on Planning, or not on your list yet, starts (Watching); any other status stays (Paused stays Paused, Rewatching
