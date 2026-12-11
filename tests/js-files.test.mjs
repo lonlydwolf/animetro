@@ -76,4 +76,6 @@ test('api.js may hold saveEntries()\'s transport mutation, and nothing more', ()
   assert.deepEqual(listWriters(fixture({ 'api.js': transport })), []);
   const more = `${transport}\nconst SCORE = 'mutation($id:Int,$s:Float){ SaveMediaListEntry(mediaId:$id,score:$s){ id } }';`;
   assert.deepEqual(listWriters(fixture({ 'api.js': more })), ['api.js']);
+  const again = `${transport}\nconst score = (e, i) => \`m\${i}: SaveMediaListEntry(mediaId:\${+e.mediaId},score:\${e.s}){ score }\`;`;
+  assert.deepEqual(listWriters(fixture({ 'api.js': again })), ['api.js'], 'a second mutation with the same opening is not exempt');
 });
