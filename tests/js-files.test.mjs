@@ -51,10 +51,12 @@ test('a deliberately broken nested import fails the check', () => {
   assert.deepEqual(brokenImports(dir), [['frontend/profile/pass.js', '../../backend/profile/index.js'], ['frontend/profile/pass.js', '../../share.js']]);
 });
 
-test('import circles are found, and what a page loads is followed through every import', () => {
+test('import circles are found, and what a page loads is followed through every import it runs at once', () => {
   const dir = fixture({ 'page.js': "import './a/one.js';", 'a/one.js': "import '../b/two.js';", 'b/two.js': "import '../a/one.js';", 'other.js': '' });
   assert.deepEqual(importCycles(dir), [['a/one.js', 'b/two.js', 'a/one.js']]);
   assert.deepEqual([...loadedBy(dir, 'page.js')], ['page.js', 'a/one.js', 'b/two.js']);
+  const later = fixture({ 'page.js': "export * from './now.js';\nbutton.onclick = () => import('./later.js');", 'now.js': '', 'later.js': '' });
+  assert.deepEqual([...loadedBy(later, 'page.js')], ['page.js', 'now.js'], 'a click handler may never run');
   assert.deepEqual(importCycles(fixture({ 'a.js': "import './b.js'; import './c.js';", 'b.js': "import './c.js';", 'c.js': '' })), []);
 });
 
@@ -74,7 +76,7 @@ test('a score write misplaced in a nested folder is found too', () => {
     'backend/library/rating.js': 'const q = `SaveMediaListEntry(mediaId:$id,score:$s)`;',
     'frontend/rating/rate.js': 'const q = `SaveMediaListEntry(mediaId:$id,score:$s)`;',
   });
-  assert.deepEqual(listWriters(dir), ['backend/library/rating.js', 'frontend/rating/rate.js']);
+  assert.deepEqual(listWriters(dir), ['frontend/rating/rate.js']);
   assert.deepEqual(rawListWrites(dir), [], 'a score alone is not a status or progress write');
 });
 
@@ -85,4 +87,14 @@ test('save-entries.js may hold saveEntries()\'s transport mutation, and nothing 
   assert.deepEqual(listWriters(fixture({ 'backend/library/save-entries.js': more })), ['backend/library/save-entries.js']);
   const again = `${transport}\nconst score = (e, i) => \`m\${i}: SaveMediaListEntry(mediaId:\${+e.mediaId},score:\${e.s}){ score }\`;`;
   assert.deepEqual(listWriters(fixture({ 'backend/library/save-entries.js': again })), ['backend/library/save-entries.js'], 'a second mutation with the same opening is not exempt');
+});
+
+test('rating.js may hold its one score mutation, and nothing more', () => {
+  const score = 'const SCORE = `SaveMediaListEntry(mediaId:$id,score:$s){ id }`;';
+  const rating = body => fixture({ 'backend/library/rating.js': body });
+  assert.deepEqual(listWriters(rating(score)), []);
+  const spaced = rating(`${score}\nconst q = \`SaveMediaListEntry (mediaId:7,progress:1)\`;`);
+  assert.deepEqual(listWriters(spaced), ['backend/library/rating.js']);
+  assert.deepEqual(rawListWrites(spaced), [['backend/library/rating.js', 'SaveMediaListEntry (mediaId:7,progress:1)']], 'a space before ( hides nothing');
+  assert.deepEqual(listWriters(rating('const q = `SaveMediaListEntry(mediaId:$id,score:$s,status:$t)`;')), ['backend/library/rating.js'], 'a score and something else is not the score mutation');
 });

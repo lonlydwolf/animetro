@@ -16,12 +16,12 @@ export function jsFiles(dir) {
 
 // the relative module specifiers a compiled file loads: import/export … from './x.js', import './x.js' and import('./x.js').
 // The file is parsed by TypeScript, so comments, strings and regex literals that look like imports are what they are,
-// and a comment inside an import doesn't hide it.
-export function relativeImports(source) {
+// and a comment inside an import doesn't hide it. lazy: false leaves out import(), which runs later or never.
+export function relativeImports(source, { lazy = true } = {}) {
   const specs = [];
   const visit = node => {
     const spec = ts.isImportDeclaration(node) || ts.isExportDeclaration(node) ? node.moduleSpecifier
-      : ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword ? node.arguments[0] : undefined;
+      : lazy && ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword ? node.arguments[0] : undefined;
     if (spec && ts.isStringLiteralLike(spec) && /^\.{1,2}\//.test(spec.text)) specs.push(spec.text);
     ts.forEachChild(node, visit);
   };
@@ -42,10 +42,10 @@ export function brokenImports(dir) {
 }
 
 // file -> the files it imports, all as paths from dir
-const importGraph = dir => new Map(jsFiles(dir).map(f => [f, relativeImports(readFileSync(join(dir, f), 'utf8')).map(spec => posix.join(posix.dirname(f), spec))]));
-// every file a page gets by loading `entry`, itself included
+const importGraph = (dir, opts) => new Map(jsFiles(dir).map(f => [f, relativeImports(readFileSync(join(dir, f), 'utf8'), opts).map(spec => posix.join(posix.dirname(f), spec))]));
+// every file that runs as a page loads `entry`, itself included; not what an import() may fetch later
 export function loadedBy(dir, entry) {
-  const graph = importGraph(dir), seen = new Set();
+  const graph = importGraph(dir, { lazy: false }), seen = new Set();
   const load = f => { if (!seen.has(f)) { seen.add(f); (graph.get(f) ?? []).forEach(load); } };
   load(entry);
   return seen;
@@ -67,18 +67,22 @@ export function importCycles(dir) {
 const LIST_API = 'backend/library/save-entries.js';
 // the files that call saveEntries() (only backend/library/checked-save.js should, behind saveChecked)
 export const saveEntriesUsers = dir => jsFiles(dir).filter(f => f !== LIST_API && /\bsaveEntries\b/.test(readFileSync(join(dir, f), 'utf8')));
-// the files that send a SaveMediaListEntry of their own (only backend/library should). save-entries.js is exempt
-// only for saveEntries()'s one aliased mutation, the transport behind saveChecked: one, even if the same text appears again.
-const TRANSPORT = 'm${i}: SaveMediaListEntry(mediaId:${+e.mediaId}';
+// The two places that may write to your list, each with the one mutation it may hold: saveEntries()'s aliased one, the
+// transport behind saveChecked, and Rapid rating's score.
+const ALLOWED = {
+  [LIST_API]: 'm${i}: SaveMediaListEntry(mediaId:${+e.mediaId}',
+  'backend/library/rating.js': 'SaveMediaListEntry(mediaId:$id,score:$s)',
+};
+// the files that send any other SaveMediaListEntry: a second one counts, even if the same text appears again
 export const listWriters = dir => jsFiles(dir).filter(f => {
   const src = readFileSync(join(dir, f), 'utf8');
-  return (src.match(/\bSaveMediaListEntry\b/g) || []).length > (f === LIST_API && src.includes(TRANSPORT) ? 1 : 0);
+  return (src.match(/\bSaveMediaListEntry\b/g) || []).length > (f in ALLOWED && src.includes(ALLOWED[f]) ? 1 : 0);
 });
 // [file, call] for every SaveMediaListEntry(…) outside save-entries.js that sets a status or progress itself
 export function rawListWrites(dir) {
   const found = [];
   for (const f of jsFiles(dir).filter(f => f !== LIST_API)) {
-    for (const [m] of readFileSync(join(dir, f), 'utf8').matchAll(/SaveMediaListEntry\([^)]*\)/g)) {
+    for (const [m] of readFileSync(join(dir, f), 'utf8').matchAll(/SaveMediaListEntry\s*\([^)]*\)/g)) {
       if (/\b(status|progress)\s*:/.test(m)) found.push([f, m]);
     }
   }

@@ -27,6 +27,34 @@ const PLATFORM_ACTION = {
   message: 'Use a platform action (e.g. platform/save-image.js), not one host\'s implementation of it.',
 };
 
+// Backend features run without the UI, so they can be tested in plain Node.
+const NO_SCREENS = {
+  regex: '(^|/)frontend/',
+  message: 'Backend features run without the UI: no screen code and no DOM helpers (frontend/shell/), so they can be tested in plain Node.',
+};
+const NO_FEATURES = { regex: '(^|/)(frontend|backend)/', message: 'Platform actions know nothing about screens or features.' };
+
+// One TypeScript owner for the Mac app's messages: src/platform/macos/bridge.ts. The Swift side checks them.
+const BRIDGE_ONLY = {
+  // window.webkit, window['webkit'], window[`webkit`], const { webkit } = window, and the same for messageHandlers
+  selector: ['MemberExpression[property.name=NAMES]', 'MemberExpression[property.value=NAMES]', 'MemberExpression[property.quasis.length=1][property.quasis.0.value.cooked=NAMES]',
+    'ObjectPattern > Property[key.name=NAMES]', 'ObjectPattern > Property[key.value=NAMES]', 'ObjectPattern > Property[key.quasis.length=1][key.quasis.0.value.cooked=NAMES]'].join(', ').replaceAll('NAMES', '/^(webkit|messageHandlers)$/'),
+  message: 'Only src/platform/macos/bridge.ts talks to the Mac app; use a platform action (platform/window.js, platform/save-image.js).',
+};
+
+// What the files of one layer may not import. no-restricted-imports doesn't see import(), so the same patterns also
+// become selectors for import('…') and import(`…`) without ${}.
+const layer = (files, patterns, syntax = [BRIDGE_ONLY]) => ({
+  files,
+  rules: {
+    'no-restricted-imports': ['error', { patterns }],
+    'no-restricted-syntax': ['error', ...syntax, ...patterns.map(({ regex, message }) => {
+      const path = `/${regex.replaceAll('/', '\\/')}/`;
+      return { selector: `ImportExpression[source.value=${path}], ImportExpression[source.quasis.length=1][source.quasis.0.value.cooked=${path}]`, message };
+    })],
+  },
+});
+
 export default defineConfig([
   { ignores: ['build/', 'node_modules/', 'web/js/'] },
   js.configs.recommended,
@@ -48,46 +76,13 @@ export default defineConfig([
     },
   },
   // Feature boundaries: src/frontend/<feature>/ has the screens, src/backend/<feature>/ their data and rules, and
-  // src/platform/ what differs between hosts.
-  {
-    // platform code serves screens and backend features; it uses neither
-    files: ['src/platform/**/*.ts'],
-    rules: { 'no-restricted-imports': ['error', { patterns: [{ regex: '(^|/)(frontend|backend)/', message: 'Platform actions know nothing about screens or features.' }] }] },
-  },
-  {
-    files: ['src/frontend/**/*.ts'],
-    rules: {
-      'no-restricted-imports': ['error', { patterns: [THROUGH_INDEX, NOT_ANILIST, PLATFORM_ACTION] }],
-    },
-  },
-  {
-    files: ['src/backend/**/*.ts'],
-    rules: {
-      'no-restricted-imports': ['error', { patterns: [PLATFORM_ACTION, {
-        regex: '(^|/)frontend/',
-        message: 'Backend features run without the UI: no screen code and no DOM helpers (frontend/shell/), so they can be tested in plain Node.',
-      }] }],
-    },
-  },
-  {
-    // One TypeScript owner for the Mac app's messages: src/platform/macos/bridge.ts. The Swift side checks them.
-    // no-restricted-imports doesn't see import(), so a dynamic import of a host folder is caught here too.
-    files: ['src/**/*.ts'],
-    ignores: ['src/platform/macos/bridge.ts'],
-    rules: {
-      'no-restricted-syntax': ['error', {
-        // window.webkit, window['webkit'], window[`webkit`], and the same for messageHandlers
-        selector: 'MemberExpression[property.name=/^(webkit|messageHandlers)$/], MemberExpression[property.value=/^(webkit|messageHandlers)$/],'
-          + ' MemberExpression[property.quasis.length=1][property.quasis.0.value.cooked=/^(webkit|messageHandlers)$/]',
-        message: 'Only src/platform/macos/bridge.ts talks to the Mac app; use a platform action (platform/window.js, platform/save-image.js).',
-      }, {
-        // import('…') and import(`…`) without ${}: a fixed path to a host folder
-        selector: 'ImportExpression[source.value=/(^|\\/)platform\\/(macos|browser)\\//],'
-          + ' ImportExpression[source.quasis.length=1][source.quasis.0.value.cooked=/(^|\\/)platform\\/(macos|browser)\\//]',
-        message: PLATFORM_ACTION.message,
-      }],
-    },
-  },
+  // src/platform/ what differs between hosts. tests/lint-boundaries.test.mjs shows each one still catches a mistake.
+  layer(['src/**/*.ts'], [PLATFORM_ACTION]), // everywhere, also outside the three layers; each layer below repeats it
+  layer(['src/frontend/**/*.ts'], [THROUGH_INDEX, NOT_ANILIST, PLATFORM_ACTION]),
+  layer(['src/backend/**/*.ts'], [NO_SCREENS, PLATFORM_ACTION]),
+  // platform code serves screens and backend features; it uses neither
+  layer(['src/platform/**/*.ts'], [NO_FEATURES, PLATFORM_ACTION]),
+  layer(['src/platform/macos/bridge.ts'], [NO_FEATURES], []),
   {
     files: ['eslint.config.js'],
     languageOptions: { ecmaVersion: 2024, sourceType: 'module', globals: globals.node },

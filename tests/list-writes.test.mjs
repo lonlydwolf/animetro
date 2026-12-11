@@ -20,8 +20,8 @@ test('no page sends its own SaveMediaListEntry with a status or progress', () =>
   assert.deepEqual(rawListWrites(dir), []);
 });
 
-test('only backend/library writes to your list itself (Rapid rating\'s scores, in rating.js)', () => {
-  assert.deepEqual(listWriters(dir), ['backend/library/rating.js']);
+test('only backend/library writes to your list itself: the save behind saveChecked, and Rapid rating\'s scores', () => {
+  assert.deepEqual(listWriters(dir), []);
 });
 
 test('the pages that change your list use saveChecked', () => {
