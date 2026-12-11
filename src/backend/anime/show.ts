@@ -1,7 +1,7 @@
 // A show as the anime page shows it: everything AniList knows about it (details, cast, rankings, recommendations,
 // what airs next) in one request, and its streaming links per episode, asked for separately when the Episodes tab
 // opens. Your own entry for the show is backend/library's (riderList).
-import type { Airing, CharacterEdge, ExternalLink, Media, MediaEdge, MediaRank, MediaTag, MediaTitle, StreamingEpisode, Studio } from '../../anilist.js';
+import type { Airing, CardMedia, CharacterEdge, ExternalLink, Media, MediaEdge, MediaRank, MediaTag, MediaTitle, StreamingEpisode, Studio } from '../../anilist.js';
 import { gql, CARD } from '../../api.js';
 
 const Q = `query($id:Int){ Media(id:$id,type:ANIME){
@@ -28,7 +28,7 @@ export interface CastEdge {
   voiceActors: { name: { full?: string | null }; image?: { medium?: string | null } | null }[];
 }
 /** A recommended show, with the fields a card needs (CARD). */
-export type Recommended = Pick<Media, 'id' | 'title' | 'format' | 'seasonYear' | 'episodes' | 'averageScore' | 'coverImage' | 'isAdult'>;
+export type Recommended = CardMedia;
 type Listed = 'nextAiringEpisode' | 'title' | 'genres' | 'tags' | 'studios' | 'airingSchedule' | 'rankings' | 'externalLinks' | 'stats' | 'characters' | 'recommendations' | 'relations';
 export type AnimeMedia = Omit<Media, Listed> & {
   nextAiringEpisode?: Airing | null;

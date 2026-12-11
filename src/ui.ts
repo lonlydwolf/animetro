@@ -1,5 +1,5 @@
 import { gql, me, UnknownUser, title, listStatus, rankSearch, CARD, prefs, adultArg } from './api.js';
-import type { Media, MediaListStatus } from './anilist.js';
+import type { CardMedia, Media, MediaListStatus } from './anilist.js';
 import { mode, setMode, tellApp } from './themes.js';
 import { esc } from './frontend/shell/escape.js';
 
@@ -201,7 +201,8 @@ export function searchBox(input: HTMLInputElement, onPick: (m: Suggestion) => vo
 
 // Poster card used in grids. `entry` is the rider's list entry, if any; `extra` is HTML under the title.
 // What a poster card shows (CARD is the matching selection).
-export type CardMedia = Pick<Media, 'id' | 'title' | 'format' | 'seasonYear' | 'episodes' | 'averageScore' | 'coverImage' | 'isAdult'>;
+// CardMedia (the fields a card needs, as api.ts's CARD asks for them) lives with the other AniList types.
+export type { CardMedia };
 export function card(m: CardMedia, entry?: { status?: MediaListStatus | null } | null, extra = ''): string {
   const color = tint(m, '#4b5684');
   const meta = [FORMAT[m.format ?? ''], m.seasonYear, m.episodes && m.format !== 'MOVIE' ? `${m.episodes} ep` : ''].filter(Boolean).join('  ');

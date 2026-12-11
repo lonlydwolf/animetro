@@ -258,3 +258,6 @@ export interface GqlError {
 
 /** Helper: Media with some fields known to be present (selected and non-null). */
 export type With<T, K extends keyof T> = T & { [P in K]-?: NonNullable<T[P]> };
+
+/** A show with the fields a card needs (what api.ts's CARD asks for). */
+export type CardMedia = Pick<Media, 'id' | 'title' | 'format' | 'seasonYear' | 'episodes' | 'averageScore' | 'coverImage' | 'isAdult'>;

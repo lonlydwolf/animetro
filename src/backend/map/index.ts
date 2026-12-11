@@ -9,3 +9,4 @@ export {
   clean, overlay, apart, compatibility, rideTogether, RODE, STEP, MIN_SHARED, MIN_SCORED, FAR,
   type RiderEntry, type SharedLine, type Rider_, type Compatibility,
 } from './carriage.js';
+export { mapList, findRider, showCards, type MapList } from './lists.js';

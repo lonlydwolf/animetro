@@ -1,9 +1,9 @@
-import type { Media, MediaListCollection, Rider, ScoreFormat, User } from './anilist.js';
-import { gql, me, title, prefs, CARD } from './api.js';
-import { header, $, $maybe, closest, esc, message, fail, qs, safeUrl, STATUS, card, type CardMedia } from './ui.js';
-import { franchises, districts, ride, rewind, firstYear, clean, overlay, apart, compatibility, rideTogether, STEP, MIN_SHARED, MIN_SCORED, type District, type Line, type Station, type Compatibility, type RiderEntry, type SharedLine } from './backend/map/index.js';
-import { lineSvg, marker, riderMarker, STATE, PALETTE, type LineLook } from './frontend/map/draw.js';
-import type { Level } from './backend/watch-order/index.js';
+import type { CardMedia, Media, Rider, ScoreFormat, User } from '../../anilist.js';
+import { me, title, prefs } from '../../api.js';
+import { header, $, $maybe, closest, esc, message, fail, qs, safeUrl, STATUS, card } from '../../ui.js';
+import { franchises, districts, ride, rewind, firstYear, clean, overlay, apart, compatibility, rideTogether, STEP, MIN_SHARED, MIN_SCORED, type District, type Line, type Station, type Compatibility, type RiderEntry, type SharedLine, mapList, findRider, showCards, type MapList } from '../../backend/map/index.js';
+import { lineSvg, marker, riderMarker, STATE, PALETTE, type LineLook } from './draw.js';
+import type { Level } from '../../backend/watch-order/index.js';
 
 header();
 const page = $('#page');
@@ -25,14 +25,7 @@ type Friend = { name: string; state: 'loading' } | { name: string; state: 'error
 let rider: Rider | null = null, myFormat: ScoreFormat | null | undefined = null, friend: Friend | null = null, seq = 0, allTheirs = false;
 const aboard = (): Ready | null => (friend?.state === 'ready' ? friend : null);
 const riding = () => !!aboard();
-// What LIST answers. A private list comes back as a null MediaListCollection, with an error beside it.
-interface ListData { User: { mediaListOptions?: { scoreFormat?: ScoreFormat | null } | null } | null; MediaListCollection: MediaListCollection<RiderEntry> | null }
 const statusOf = (e: unknown) => (e as { status?: number } | null)?.status;
-// The same question for you and your friend: the whole list with each show's franchise neighbours, scores on
-// AniList's 100-point scale whatever format the rider uses, and that format.
-const LIST = `query($u:Int){ User(id:$u){ mediaListOptions{ scoreFormat } } MediaListCollection(userId:$u,type:ANIME){ lists{ entries{ status progress score(format:POINT_100) updatedAt completedAt{year month day} startedAt{year month day} media{
-    id title{english romaji} format status episodes duration popularity averageScore isAdult startDate{year month day} studios(isMain:true){ nodes{ name isAnimationStudio } }
-    relations{ edges{ relationType(version:2) node{ id type format status duration popularity isAdult title{english romaji} startDate{year month day} } } } } } } } }`;
 
 async function boot(): Promise<void> {
   const user = await me();
@@ -42,11 +35,11 @@ async function boot(): Promise<void> {
       <a class="btn" href="pass.html">Connect AniList</a></section>`;
     return;
   }
-  const d = await gql<ListData>(LIST, { u: user.id });
-  if (!d.MediaListCollection) throw new Error("AniList didn't send your list. Try again.");
+  const d = await mapList(user.id);
+  if (!d.entries) throw new Error("AniList didn't send your list. Try again.");
   // 18+ titles (and 18+ neighbouring stops) stay off the map unless 18+ is on
-  mine = clean(d.MediaListCollection.lists.flatMap(l => l.entries), prefs.adult());
-  myFormat = d.User?.mediaListOptions?.scoreFormat;
+  mine = clean(d.entries, prefs.adult());
+  myFormat = d.format;
   rider = user;
   lines = franchises(mine);
   lines.forEach((l, i) => (l.color = PALETTE[i % PALETTE.length]));
@@ -76,31 +69,31 @@ async function board(typed: string): Promise<void> {
   carriage();
   let user: User | null;
   try {
-    user = (await gql<{ User: User | null }>(`query($n:String){ User(name:$n){ id name avatar{large} } }`, { n: name }, { remember: false })).User;
+    user = await findRider(name);
   } catch (e) {
     return statusOf(e) === 404 ? failed(`No AniList user called "${name}". Check the spelling.`) : failed(`Couldn't look up ${name}: ${message(e)}`, true);
   }
   if (my !== seq) return;
   if (!user) return failed(`No AniList user called "${name}". Check the spelling.`);
   if (user.id === rider?.id) return failed("That's you! Enter a friend's username to ride together.");
-  let d: ListData;
+  let d: MapList;
   try {
-    d = await gql<ListData>(LIST, { u: user.id }, { remember: false }); // nothing of theirs is kept, not even in this tab's cache
+    d = await mapList(user.id, { remember: false }); // nothing of theirs is kept, not even in this tab's cache
   } catch (e) {
     const status = statusOf(e), text = message(e);
     return /private/i.test(text) || status === 404 || status === 403 ? failed(`${user.name}'s list is private, so there's nothing to ride along with.`)
       : failed(`Couldn't load ${user.name}'s map: ${text}`, true);
   }
   // AniList answers a private list with an error next to the user, rather than failing the whole request
-  if (!d.MediaListCollection) return failed(`${user.name}'s list is private, so there's nothing to ride along with.`);
+  if (!d.entries) return failed(`${user.name}'s list is private, so there's nothing to ride along with.`);
   if (my !== seq) return;
-  const entries = clean(d.MediaListCollection.lists.flatMap(l => l.entries), prefs.adult());
+  const entries = clean(d.entries, prefs.adult());
   const view = overlay(mine, entries);
   // your lines keep the colors they have on your own map; their lines take the palette in turn
   const color = new Map(lines.flatMap(l => l.stations.map(s => [s.id, l.color] as const)));
   view.lines.forEach((l, i) => (l.color = l.stations.map(s => color.get(s.id)).find(Boolean) || PALETTE[i % PALETTE.length]));
   view.theirs.forEach((l, i) => (l.color = PALETTE[i % PALETTE.length]));
-  const format = d.User?.mediaListOptions?.scoreFormat;
+  const format = d.format;
   const compat = compatibility({ entries: mine, format: myFormat }, { entries, format });
   friend = { name: user.name, state: 'ready', user, format, entries, view, compat, picks: rideTogether(mine, entries) };
   address(user.name);
@@ -181,9 +174,7 @@ async function together(my: number, all = false): Promise<void> {
   if (!all) el.innerHTML = `<section class="district together">${head}<div class="loading"><div class="train" aria-hidden="true"><i></i><i></i><i></i></div></div></section>`;
   let media: CardMedia[];
   try {
-    const d = await gql<{ Page: { media: CardMedia[] } }>(`query($ids:[Int]){ Page(perPage:50){ media(id_in:$ids,type:ANIME){ ${CARD} } } }`, { ids }, { remember: false });
-    const by = new Map(d.Page.media.map(m => [m.id, m]));
-    media = ids.map(id => by.get(id)).filter((m): m is CardMedia => !!m);
+    media = await showCards(ids);
   } catch (e) {
     if (my === seq) el.innerHTML = `<section class="district together">${head}<p class="carriage-error" role="alert">Couldn't load the picks: ${esc(message(e))}</p></section>`;
     return;
