@@ -14,6 +14,14 @@ export interface Line { stops: LineStop[]; transfers: Stop[]; anchor: Stop; capp
 // adult: 18+ titles are on (prefs.adult()); off, AniList's search and the line leave them out.
 export interface Adult { adult?: boolean }
 
+/** What the typeahead shows of a series it suggests. */
+export type Suggestion = Pick<Media, 'id' | 'popularity' | 'isAdult' | 'title' | 'format' | 'startDate' | 'coverImage'>;
+// The series a half-typed title may mean: AniList's ten best matches, re-ranked (rankSearch).
+export async function suggestSeries(q: string, { adult = false }: Adult = {}): Promise<Suggestion[]> {
+  const d = await gql<{ Page: { media: Suggestion[] } }>(`query($s:String,$a:Boolean){Page(perPage:10){media(search:$s,type:ANIME,sort:SEARCH_MATCH,isAdult:$a){id popularity isAdult title{english romaji} format startDate{year} coverImage{medium}}}}`, { s: q, a: adult ? undefined : false });
+  return rankSearch(d.Page.media, q);
+}
+
 // The series a search names: AniList's ten best matches, re-ranked (rankSearch), or undefined if there are none.
 export async function findSeries(q: string, { adult = false }: Adult = {}): Promise<number | undefined> {
   const d = await gql<{ Page: { media: Pick<Media, 'id' | 'popularity' | 'title'>[] } }>(`query($s:String,$a:Boolean){Page(perPage:10){media(search:$s,type:ANIME,sort:SEARCH_MATCH,isAdult:$a){id popularity title{english romaji}}}}`, { s: q, a: adult ? undefined : false });

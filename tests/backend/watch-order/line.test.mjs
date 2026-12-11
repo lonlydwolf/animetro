@@ -3,7 +3,7 @@
 import '../../setup.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { findSeries, getLine } from '../../../web/js/backend/watch-order/index.js';
+import { suggestSeries, findSeries, getLine } from '../../../web/js/backend/watch-order/index.js';
 
 const asked = [];
 let answer = () => ({});
@@ -15,6 +15,14 @@ globalThis.fetch = async (_, opts) => {
 const show = (id, format, year, rel = {}, extra = {}) => ({
   id, format, popularity: 100, isAdult: false, status: 'FINISHED', episodes: 12, title: { romaji: `Show ${id}` }, startDate: { year, month: 1, day: 1 },
   relations: { edges: Object.entries(rel).flatMap(([type, ids]) => ids.map(n => ({ relationType: type, node: { id: n, type: 'ANIME' } }))) }, ...extra,
+});
+
+test('suggestSeries: every match, the closest title first, with 18+ results left out unless they are on', async () => {
+  answer = () => ({ Page: { media: [{ id: 2, popularity: 10, title: { romaji: 'Mushishi Special' } }, { id: 1, popularity: 5, title: { romaji: 'Mushishi' } }] } });
+  assert.deepEqual((await suggestSeries('mushishi')).map(m => m.id), [1, 2]);
+  assert.deepEqual(asked.at(-1).variables, { s: 'mushishi', a: false });
+  await suggestSeries('mushishi', { adult: true });
+  assert.deepEqual(asked.at(-1).variables, { s: 'mushishi' }, 'adult on: isAdult left unset');
 });
 
 test('findSeries: the best match by title, with 18+ results left out unless they are on', async () => {

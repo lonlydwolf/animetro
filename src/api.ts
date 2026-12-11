@@ -39,8 +39,6 @@ export const prefs = {
   blur: () => store.get(KEY.blur) !== '0',
   set(adult: boolean, blur: boolean) { store.set(KEY.adult, adult ? '1' : null); store.set(KEY.blur, blur ? null : '0'); },
 };
-// GraphQL isAdult argument: false hides 18+, undefined (omitted) allows everything.
-export const adultArg = () => (prefs.adult() ? undefined : false);
 // Who AniList is asked to log you in for. AniList sends the token only to the redirect URL a client registered,
 // so a client works on exactly one address.
 // - The Mac app: Animetro's own client, registered with the redirect animetro://auth, which the app's window

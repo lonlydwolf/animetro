@@ -1,7 +1,8 @@
-import { gql, me, UnknownUser, title, listStatus, rankSearch, CARD, prefs, adultArg } from './api.js';
+import { me, UnknownUser, title, listStatus, CARD, prefs } from './api.js';
 import type { CardMedia, Media, MediaListStatus } from './anilist.js';
 import { mode, setMode, tellApp } from './themes.js';
 import { esc } from './frontend/shell/escape.js';
+import { suggestSeries, type Suggestion } from './backend/watch-order/index.js';
 
 // An element the page's HTML (or the markup a script just wrote) is known to have. Missing means the page and its
 // script are out of step, so it throws a clear error instead of handing back null to fail later.
@@ -138,8 +139,6 @@ export const nsfw = (m: Pick<Media, 'isAdult'> | null | undefined): string => (m
 // Typeahead that searches English + romaji titles. Debounced: AniList allows only so many requests a minute.
 // Enter picks the highlighted suggestion; with none (yet) it hands the typed text to `onQuery`, which by
 // default opens line.html?q=, the page that finds the best match for a typed title.
-// What a suggestion row knows about a show (the typeahead's query).
-export type Suggestion = Pick<Media, 'id' | 'popularity' | 'isAdult' | 'title' | 'format' | 'startDate' | 'coverImage'>;
 export function searchBox(input: HTMLInputElement, onPick: (m: Suggestion) => void, onQuery: (q: string) => void = q => (location.href = `line.html?q=${encodeURIComponent(q)}`)): void {
   const box = document.createElement('div');
   box.className = 'suggest';
@@ -168,9 +167,9 @@ export function searchBox(input: HTMLInputElement, onPick: (m: Suggestion) => vo
     const s = input.value.trim();
     if (s.length < 2) return;
     timer = setTimeout(async () => {
-      const d = await gql<{ Page: { media: Suggestion[] } }>(`query($s:String,$a:Boolean){Page(perPage:10){media(search:$s,type:ANIME,sort:SEARCH_MATCH,isAdult:$a){id popularity isAdult title{english romaji} format startDate{year} coverImage{medium}}}}`, { s, a: adultArg() }).catch(() => null);
-      if (my !== seq || !d || input.value.trim() !== s) return;
-      items = rankSearch(d.Page.media, s).slice(0, 7); itemsFor = s; active = items.length ? 0 : -1; render();
+      const found = await suggestSeries(s, { adult: prefs.adult() }).catch(() => null);
+      if (my !== seq || !found || input.value.trim() !== s) return;
+      items = found.slice(0, 7); itemsFor = s; active = items.length ? 0 : -1; render();
     }, 350);
   });
   input.addEventListener('keydown', (e: KeyboardEvent) => {
