@@ -4,9 +4,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-const src = readFileSync(new URL('../web/js/anime.js', import.meta.url), 'utf8');
+const src = readFileSync(new URL('../web/js/frontend/anime/anime.js', import.meta.url), 'utf8');
 
-test('anime.js never puts cap() output into a template unescaped', () => {
+test('the anime page never puts cap() output into a template unescaped', () => {
   const bare = src.split('\n').map((l, i) => [i + 1, l]).filter(([, l]) => /\$\{\s*cap\(|\|\|\s*cap\(/.test(l));
   assert.deepEqual(bare, []);
 });

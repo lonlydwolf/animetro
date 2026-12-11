@@ -25,7 +25,7 @@ test('only backend/library writes to your list itself (Rapid rating\'s scores, i
 });
 
 test('the pages that change your list use saveChecked', () => {
-  for (const f of ['line.js', 'anime.js', 'frontend/home/home.js', 'frontend/profile/pass.js']) {
+  for (const f of ['line.js', 'frontend/anime/anime.js', 'frontend/home/home.js', 'frontend/profile/pass.js']) {
     assert.ok(files.includes(f), `${f} is where this check expects it`);
     assert.match(src(f), /\bsaveChecked\b|\baddToPlanning\b/, f);
   }

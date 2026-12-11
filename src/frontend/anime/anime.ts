@@ -1,16 +1,17 @@
-import type { Airing, CharacterEdge, ExternalLink, FuzzyDate, Media, MediaEdge, MediaListCollection, MediaListStatus, MediaRank, MediaTag, MediaTitle, Rider, StreamingEpisode, Studio } from './anilist.js';
-import { gql, title, plainText, CARD, prefs, inApp, store } from './api.js';
-import { header, $, $maybe, closest, esc, message, qs, FORMAT, STATUS, statusLabel, minutes, countdown, cards, toast, fail, listNote, adultGate, nsfw, safeUrl, safeColor, cover, tint, type CardMedia } from './ui.js';
-import { siteLinks, type SiteLink } from './streams.js';
-import { chime } from './chime.js';
-import { finishOdds, type Past } from './odds.js';
-import { kitsuId, kitsuRange, rows, epState, episodeTotal, airedCount, PAGE, type EpisodeRow, type EpState, type KitsuEpisode } from './episodes.js';
-import { recapMode, recapPanel } from './recap.js';
-import { youtubeId } from './trailer.js';
-import { memo } from './memo.js';
-import { saveChecked, riderList, nextEpisode, watchedUpTo, chooseStatus, type Change, type Entry, type SavedEntry } from './backend/library/index.js';
-import { notSaved, describeEntry } from './frontend/library/plan.js';
-import { jinglesOn, setJingles, onJinglesChange, findThemes, pickSource, withoutOgg, unplayable, lengthTrusted, type CanPlay, type Source, type Theme, type Themes } from './jingles.js';
+import type { ExternalLink, FuzzyDate, Media, MediaListStatus, MediaTag, Rider, StreamingEpisode } from '../../anilist.js';
+import { title, plainText, prefs, inApp, store } from '../../api.js';
+import { header, $, $maybe, closest, esc, message, qs, FORMAT, STATUS, statusLabel, minutes, countdown, cards, toast, fail, listNote, adultGate, nsfw, safeUrl, safeColor, cover, tint, type CardMedia } from '../../ui.js';
+import { siteLinks, type SiteLink } from '../../streams.js';
+import { chime } from '../../chime.js';
+import { finishOdds } from '../../odds.js';
+import { kitsuId, kitsuRange, rows, epState, episodeTotal, airedCount, PAGE, type EpisodeRow, type EpState, type KitsuEpisode } from '../../episodes.js';
+import { recapMode, recapPanel } from '../../recap.js';
+import { youtubeId } from '../../trailer.js';
+import { memo } from '../../memo.js';
+import { saveChecked, riderList, nextEpisode, watchedUpTo, chooseStatus, listHistory, type Change, type Entry, type SavedEntry } from '../../backend/library/index.js';
+import { getAnime, streamingEpisodes, type AnimeMedia } from '../../backend/anime/index.js';
+import { notSaved, describeEntry } from '../library/plan.js';
+import { jinglesOn, setJingles, onJinglesChange, findThemes, pickSource, withoutOgg, unplayable, lengthTrusted, type CanPlay, type Source, type Theme, type Themes } from '../../jingles.js';
 
 header();
 const id = Number(qs().get('id'));
@@ -19,37 +20,6 @@ const findKitsu = memo(kitsuId, (m: Pick<Media, 'id' | 'idMal'>) => m.id);
 const cap = (s: string | null | undefined) => (s ? s.charAt(0) + s.slice(1).toLowerCase().replace(/_/g, ' ') : '');
 const date = (d: FuzzyDate | null | undefined) => (d?.year ? new Date(d.year, (d.month || 1) - 1, d.day || 1).toLocaleDateString(undefined, { year: 'numeric', month: d.month ? 'short' : undefined, day: d.day ? 'numeric' : undefined }) : '');
 
-const Q = `query($id:Int){ Media(id:$id,type:ANIME){
-  id idMal title{english romaji native} synonyms format status episodes duration season seasonYear source countryOfOrigin
-  startDate{year month day} endDate{year month day} averageScore meanScore popularity favourites genres isAdult
-  description bannerImage coverImage{extraLarge color} siteUrl hashtag
-  studios(isMain:true){nodes{name}}
-  trailer{id site}
-  nextAiringEpisode{episode airingAt}
-  airingSchedule(notYetAired:true,perPage:25){nodes{episode airingAt}}
-  tags{name rank isMediaSpoiler}
-  rankings{rank type allTime context year season}
-  externalLinks{site url type color icon}
-  stats{scoreDistribution{score amount}}
-  characters(sort:[ROLE,RELEVANCE],perPage:12){edges{role node{name{full} image{medium}} voiceActors(language:JAPANESE){name{full} image{medium}}}}
-  recommendations(perPage:14,sort:RATING_DESC){nodes{rating mediaRecommendation{${CARD}}}}
-  relations{edges{relationType(version:2)}}
-}}`;
-
-// The show as Q asks for it. AniList sends every list Q selects (empty when there's nothing), so those aren't optional.
-interface CastEdge {
-  role?: CharacterEdge['role'];
-  node: { name: { full?: string | null }; image?: { medium?: string | null } | null };
-  voiceActors: { name: { full?: string | null }; image?: { medium?: string | null } | null }[];
-}
-type Listed = 'nextAiringEpisode' | 'title' | 'genres' | 'tags' | 'studios' | 'airingSchedule' | 'rankings' | 'externalLinks' | 'stats' | 'characters' | 'recommendations' | 'relations';
-type AnimeMedia = Omit<Media, Listed> & {
-  nextAiringEpisode?: Airing | null;
-  title: MediaTitle; genres: string[]; tags: MediaTag[]; studios: { nodes: Studio[] }; airingSchedule: { nodes: Airing[] };
-  rankings: MediaRank[]; externalLinks: ExternalLink[]; stats: { scoreDistribution: { score: number; amount: number }[] };
-  characters: { edges: CastEdge[] }; recommendations: { nodes: { mediaRecommendation: CardMedia | null }[] };
-  relations: { edges: (Pick<MediaEdge, 'relationType'> | null)[] | null } | null;
-};
 // relations that put a show on a watch-order line
 const LINE_RELATIONS: ReadonlySet<string> = new Set(['PREQUEL', 'SEQUEL', 'SIDE_STORY', 'PARENT', 'SPIN_OFF', 'ALTERNATIVE', 'SUMMARY']);
 const isStatus = (s: string): s is MediaListStatus => Object.hasOwn(STATUS, s);
@@ -60,7 +30,7 @@ let listError: unknown; // who you are or your list couldn't be read, so the pag
 async function boot(): Promise<void> {
   if (!id) { location.href = 'index.html'; return; }
   const mine = riderList([id]); // needs only the rider and the id, so it runs alongside the media request (never rejects)
-  const m = await gql<{ Media: AnimeMedia }>(Q, { id }).then(d => d.Media);
+  const m = await getAnime(id);
   media = m;
   if (m.isAdult && !prefs.adult()) {
     $('#page').innerHTML = `<section class="fy-hero"><span class="roundel" style="border-color:var(--marunouchi)">18</span><h1 style="margin-top:16px">This stop is 18+</h1>
@@ -184,10 +154,7 @@ async function boot(): Promise<void> {
 async function odds(): Promise<void> {
   const m = media;
   if (!m || !user || entry?.status === 'COMPLETED' || entry?.status === 'REPEATING') return;
-  const d = await gql<{ MediaListCollection: MediaListCollection<Past & { media: Pick<Media, 'id'> }> }>(`query($u:Int){ MediaListCollection(userId:$u,type:ANIME,status_in:[COMPLETED,REPEATING,DROPPED,PAUSED,CURRENT]){
-    lists{ entries{ status updatedAt media{ id episodes format genres status nextAiringEpisode{ episode } } } } } }`, { u: user.id });
-  const seen = new Map(d.MediaListCollection.lists.flatMap(l => l.entries).filter(e => e.media.id !== m.id).map(e => [e.media.id, e]));
-  const o = finishOdds([...seen.values()], m);
+  const o = finishOdds((await listHistory(user.id)).filter(e => e.media.id !== m.id), m);
   if (!o) return;
   const el = $('#odds');
   el.hidden = false;
@@ -489,8 +456,7 @@ async function loadEps(from: number): Promise<void> {
   if (!eps.rows) panel.innerHTML = '<div class="loading"><div class="train" aria-hidden="true"><i></i><i></i><i></i></div><p>Fetching episodes…</p></div>';
   else $maybe('#eps')?.setAttribute('aria-busy', 'true');
   // AniList's streaming links don't depend on Kitsu, so ask for them first and let both run at once (asked once per page)
-  eps.streams ??= gql<{ Media: { streamingEpisodes: StreamingEpisode[] | null } }>('query($id:Int){Media(id:$id){streamingEpisodes{title thumbnail url site}}}', { id })
-    .then(d => d.Media.streamingEpisodes ?? []).catch((): StreamingEpisode[] => []);
+  eps.streams ??= streamingEpisodes(id).catch((): StreamingEpisode[] => []);
   let kitsu: KitsuEpisode[] = [], count = 0, note: string;
   try {
     if (eps.kid === undefined) eps.kid = await findKitsu(m);

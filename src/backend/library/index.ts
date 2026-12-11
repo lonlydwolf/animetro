@@ -9,3 +9,4 @@ export {
 export { watchedUpTo, nextEpisode, markCompleted, chooseStatus, type Change, type Progressed } from './progress.js';
 export { unscored, saveScore, finishedOn, type Unscored, type Unrated } from './rating.js';
 export { watchingLists, type WatchEntry, type WatchLists } from './watching.js';
+export { listHistory, type Started } from './history.js';
