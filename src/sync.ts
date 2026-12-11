@@ -1,7 +1,7 @@
 import type { MediaListCollection, Rider } from './anilist.js';
 import { gql, me, title } from './api.js';
 import { header, $, esc, toast, fail } from './ui.js';
-import { syncOn, setSyncOn, simklClient, setSimklClient, simklConnected, simklDisconnect, startLogin, waitForLogin, simklLibrary, plan, send, SIMKL_LABEL, type Change, type SimklStatus, type SyncEntry, type SyncPlan } from './simkl.js';
+import { syncOn, setSyncOn, simklClient, setSimklClient, simklConnected, simklDisconnect, startLogin, waitForLogin, simklLibrary, plan, send, SIMKL_LABEL, type Change, type SimklStatus, type SyncEntry, type SyncPlan } from './backend/sync/index.js';
 
 const button = (s: string) => $<HTMLButtonElement>(s);
 

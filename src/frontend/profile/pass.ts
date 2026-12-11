@@ -2,7 +2,7 @@ import type { MediaList, Rider } from '../../anilist.js';
 import { me, title, clientId, setClientId, loginUrl, useUsername, logout, builtInLogin, loginRejected, prefs } from '../../api.js';
 import { header, $, $maybe, closest, message, esc, toast, cover, tint, safeUrl, nsfw, safeColor } from '../../ui.js';
 import { getProfile, pickPlanned, TIERS, type Current, type Ride } from '../../backend/profile/index.js';
-import { syncOn, simklConnected } from '../../simkl.js';
+import { syncOn, simklConnected } from '../../backend/sync/index.js';
 import { chime } from '../../chime.js';
 import { passCard, showCard } from '../sharing/share.js';
 import { picker } from '../../themes.js';
