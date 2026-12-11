@@ -4,7 +4,7 @@
 import { sleep, exclusive, LOCK } from './turns.js';
 import { KEY, get, put, syncOn, simklClient, tokens, held } from './settings.js';
 import { API, access } from './login.js';
-import type { LibraryRow, SimklIds, SyncPlan } from './plan.js';
+import { requests, type LibraryRow, type SimklIds, type SyncPlan } from './plan.js';
 
 const APP = 'app-name=animetro&app-version=1.0';
 
@@ -55,11 +55,10 @@ async function call<T>(path: string, body?: unknown, { renewed = false, waited =
 // Your anime on Simkl, every status.
 export const simklLibrary = (): Promise<LibraryRow[]> => call<{ anime?: LibraryRow[] } | null>('/sync/all-items/anime').then(d => d?.anime || []);
 
-// Sends a plan in batches of 50, one write per second. Returns what Simkl couldn't match.
+// Sends a plan's requests, one write per second. Returns what Simkl couldn't match.
 interface NotFound { not_found?: Partial<Record<'anime' | 'shows' | 'movies', { ids?: SimklIds }[]>> }
 export async function send(p: Pick<SyncPlan, 'history' | 'list' | 'ratings'>, onProgress: (done: number, of: number) => void = () => {}): Promise<Set<number>> {
-  const batches = (path: string, items: unknown[]) => Array.from({ length: Math.ceil(items.length / 50) }, (_, i): [string, { anime: unknown[] }] => [path, { anime: items.slice(i * 50, i * 50 + 50) }]);
-  const jobs = [...batches('/sync/history', p.history), ...batches('/sync/add-to-list', p.list), ...batches('/sync/ratings', p.ratings)];
+  const jobs = requests(p);
   const missing = new Set<number>();
   for (const [i, [path, body]] of jobs.entries()) {
     const r = await call<NotFound | null>(path, body);

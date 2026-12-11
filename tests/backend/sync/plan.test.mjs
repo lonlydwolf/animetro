@@ -1,7 +1,7 @@
 // What a backup would send: the rules alone, in plain Node (no tests/setup.mjs).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { plan } from '../../../web/js/backend/sync/plan.js';
+import { plan, requests } from '../../../web/js/backend/sync/plan.js';
 
 test('runs without the browser stand-ins', () => {
   assert.equal(typeof location, 'undefined');
@@ -35,4 +35,14 @@ test('backup sync only sends what differs and never removes anything', () => {
 
 test('a show on AniList with no progress yet is added as watching', () => {
   assert.equal(plan([ent(9, 'CURRENT', 0)], []).list[0].to, 'watching');
+});
+
+test('a plan goes out 50 shows a request: progress, then lists, then scores', () => {
+  const many = (n, make) => Array.from({ length: n }, (_, i) => make(i + 1));
+  const ids = id => ({ ids: { anilist: id } });
+  const p = { history: many(101, id => ({ ...ids(id), status: 'completed' })), list: many(50, id => ({ ...ids(id), to: 'hold' })), ratings: many(1, id => ({ ...ids(id), rating: 8 })) };
+  const sent = requests(p);
+  assert.deepEqual(sent.map(([path, body]) => [path, body.anime.length]), [['/sync/history', 50], ['/sync/history', 50], ['/sync/history', 1], ['/sync/add-to-list', 50], ['/sync/ratings', 1]]);
+  assert.deepEqual(sent.slice(0, 3).flatMap(([, body]) => body.anime), p.history, 'every show once, in order');
+  assert.deepEqual(requests({ history: [], list: [], ratings: [] }), [], 'nothing to send is no request at all');
 });

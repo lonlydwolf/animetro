@@ -1,7 +1,9 @@
-import type { MediaListCollection, Rider } from './anilist.js';
-import { gql, me, title } from './api.js';
-import { header, $, esc, toast, fail } from './ui.js';
-import { syncOn, setSyncOn, simklClient, setSimklClient, simklConnected, simklDisconnect, startLogin, waitForLogin, simklLibrary, plan, send, SIMKL_LABEL, type Change, type SimklStatus, type SyncEntry, type SyncPlan } from './backend/sync/index.js';
+import { me, title } from '../../api.js';
+import { header, $, esc, toast, fail } from '../../ui.js';
+import {
+  syncOn, setSyncOn, simklClient, setSimklClient, simklConnected, simklDisconnect, startLogin, waitForLogin,
+  backupList, simklLibrary, plan, requests, send, SIMKL_LABEL, type Change, type SimklStatus, type SyncEntry, type SyncPlan,
+} from '../../backend/sync/index.js';
 
 const button = (s: string) => $<HTMLButtonElement>(s);
 
@@ -114,15 +116,6 @@ async function connect(): Promise<void> {
 }
 
 // ---- preview, then send ----------------------------------------------------
-async function anilistList(user: Rider): Promise<SyncEntry[]> {
-  // fresh: skip the 5-minute cache so the backup reflects AniList right now
-  const d = await gql<{ MediaListCollection: MediaListCollection<SyncEntry> }>(`query($u:Int){ MediaListCollection(userId:$u,type:ANIME){ lists{ entries{
-    status progress score(format:POINT_10_DECIMAL) media{ id idMal episodes title{ romaji english } } } } } }`, { u: user.id }, { fresh: true });
-  const byId = new Map<number, SyncEntry>();
-  for (const e of d.MediaListCollection.lists.flatMap(l => l.entries)) byId.set(e.media.id, e); // custom lists repeat entries
-  return [...byId.values()];
-}
-
 async function check(): Promise<void> {
   const box = $('#preview'), btn = button('#check');
   btn.disabled = true;
@@ -130,12 +123,11 @@ async function check(): Promise<void> {
     const user = await me();
     if (!user) { box.innerHTML = '<p class="hint">Connect AniList on <a href="pass.html">My pass</a> first.</p>'; return; }
     box.innerHTML = '<p class="hint">Reading both lists…</p>';
-    const [entries, library] = await Promise.all([anilistList(user), simklLibrary()]);
+    const [entries, library] = await Promise.all([backupList(user.id), simklLibrary()]);
     const p = plan(entries, library);
-    const writes = p.history.length + p.list.length + p.ratings.length;
-    if (!writes) { box.innerHTML = `<p class="done-note">Simkl already matches your AniList list (${entries.length} titles). Nothing to send.</p>`; return; }
+    const batches = requests(p).length;
+    if (!batches) { box.innerHTML = `<p class="done-note">Simkl already matches your AniList list (${entries.length} titles). Nothing to send.</p>`; return; }
     const added = p.changes.filter(c => !c.from).length;
-    const batches = Math.ceil(p.history.length / 50) + Math.ceil(p.list.length / 50) + Math.ceil(p.ratings.length / 50);
     const SHOW = 200;
     box.innerHTML = `
       <div class="sync-sum">

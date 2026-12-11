@@ -56,3 +56,11 @@ export function plan(entries: SyncEntry[], library: LibraryRow[]): SyncPlan {
   }
   return out;
 }
+
+// The requests a plan takes, in the order they're sent: up to 50 shows each.
+const BATCH = 50;
+export type SimklRequest = [path: string, body: { anime: unknown[] }];
+export function requests(p: Pick<SyncPlan, 'history' | 'list' | 'ratings'>): SimklRequest[] {
+  const batches = (path: string, items: unknown[]) => Array.from({ length: Math.ceil(items.length / BATCH) }, (_, i): SimklRequest => [path, { anime: items.slice(i * BATCH, (i + 1) * BATCH) }]);
+  return [...batches('/sync/history', p.history), ...batches('/sync/add-to-list', p.list), ...batches('/sync/ratings', p.ratings)];
+}
