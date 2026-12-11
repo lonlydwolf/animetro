@@ -3,6 +3,8 @@
 import type { Airing, CardMedia, Media, MediaTag, PageInfo } from '../../anilist.js';
 import { gql, CARD, seenIds } from '../../api.js';
 import { browseVars, type BrowseChoice } from './filters.js';
+import { pullVars, type PullChoice } from './gacha.js';
+import { countPages } from './probe.js';
 
 /** An episode about to air, with the show fields Search's "Next departures" card reads. */
 export type Soon = Pick<Airing, 'episode' | 'airingAt'> & { media: Media };
@@ -42,4 +44,38 @@ export async function browse(choice: BrowseChoice, { adult, page, fresh }: { adu
   const vars: ReturnType<typeof browseVars> & { not?: number[] } = browseVars(choice, adult);
   if (fresh) vars.not = await seenIds();
   return (await gql<{ Page: { media: CardMedia[]; pageInfo: PageInfo } }>(BROWSE, { ...vars, page })).Page;
+}
+
+/** A show a pull landed on: the card fields (popularity included, for its rarity). */
+export type Pulled = CardMedia & { popularity?: number | null };
+type PullVars = ReturnType<typeof pullVars> & { not?: number[] };
+const ARGS = 'type:ANIME,isAdult:$adult,id_not_in:$not,popularity_greater:$pop,genre:$genre,genre_not_in:$gnot,tag_not_in:$tnot,startDate_greater:$from,startDate_lesser:$to';
+const VARS = '$adult:Boolean,$not:[Int],$pop:Int,$genre:String,$gnot:[String],$tnot:[String],$from:FuzzyDateInt,$to:FuzzyDateInt';
+
+// How many shows match, exactly (see probe.ts): every match can then be pulled.
+function count(f: PullVars): Promise<number> {
+  return countPages(async positions => {
+    const parts = positions.map((p, i) => `p${i}: Page(page:${p},perPage:1){ media(${ARGS},sort:ID){id} }`);
+    const d = await gql<Record<string, { media: { id: number }[] } | null | undefined>>(`query(${VARS}){ ${parts.join(' ')} }`, f);
+    return positions.filter((_, i) => d[`p${i}`]?.media.length);
+  });
+}
+
+const totals = new Map<string, number>(); // filter key -> how many shows match (memory only)
+/** n random shows that match, each at most once (a repeat position is dropped), in one aliased request. `fresh`
+ * leaves out everything you've started, finished or dropped. Throws when nothing matches. */
+export async function pull(n: number, choice: PullChoice, { adult, fresh }: { adult: boolean; fresh: boolean }): Promise<Pulled[]> {
+  const f: PullVars = { ...pullVars(choice, adult), not: fresh ? await seenIds() : undefined };
+  const key = JSON.stringify({ ...f, not: !!f.not });
+  const total = totals.get(key) ?? (await count(f));
+  totals.set(key, total);
+  if (!total) throw new Error('No shows match these settings. Loosen a filter.');
+  // Random positions, all n pulls in one aliased request.
+  const parts = Array.from({ length: n }, (_, i) => {
+    const page = 1 + Math.floor(Math.random() * total);
+    return `p${i}: Page(page:${page},perPage:1){ media(${ARGS},sort:ID){ ${CARD} } }`;
+  });
+  const d = await gql<Record<string, { media: Pulled[] }>>(`query(${VARS}){ ${parts.join(' ')} }`, f);
+  const seen = new Set<number>();
+  return Object.values(d).map(p => p.media[0]).filter((m): m is Pulled => !!m && !seen.has(m.id) && !!seen.add(m.id));
 }

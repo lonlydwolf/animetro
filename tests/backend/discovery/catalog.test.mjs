@@ -3,7 +3,7 @@
 import '../../setup.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { whatsOn, filterOptions, browse } from '../../../web/js/backend/discovery/index.js';
+import { whatsOn, filterOptions, browse, pull } from '../../../web/js/backend/discovery/index.js';
 
 const asked = [];
 let answer = () => ({});
@@ -46,4 +46,31 @@ test("browse: one page of results; new to me leaves out what you've seen", async
   assert.deepEqual([v.page, v.adult, v.genre_not_in, v.not, v.sort], [2, false, ['Ecchi', 'Hentai'], undefined, ['SCORE_DESC']]);
   await browse(choice, { adult: false, page: 1, fresh: true });
   assert.deepEqual(asked.at(-1).variables.not, [3], 'Planning still counts as new');
+});
+
+test('pull: counts the matches once per setting, then lands on random positions within them, each show once', async () => {
+  const MATCHES = 3; // AniList has exactly three shows for these settings
+  let counts = 0;
+  answer = body => {
+    const pages = [...body.query.matchAll(/(p\d+): Page\(page:(\d+)/g)];
+    if (!body.query.includes('title')) counts++;
+    return Object.fromEntries(pages.map(([, alias, page]) => [alias, { media: +page <= MATCHES ? [{ id: +page, title: { english: `Show ${page}` } }] : [] }]));
+  };
+  const choice = { ticket: 'teen', genre: '', era: '' };
+  const got = await pull(10, choice, { adult: false, fresh: false });
+  assert.ok(got.length >= 1 && got.length <= MATCHES);
+  assert.equal(new Set(got.map(m => m.id)).size, got.length, 'each show once');
+  assert.ok(got.every(m => m.id >= 1 && m.id <= MATCHES));
+  assert.equal(asked.at(-1).variables.gnot.join(), 'Ecchi,Hentai');
+  const counted = counts;
+  await pull(1, choice, { adult: false, fresh: false });
+  assert.equal(counts, counted, 'the same settings are not counted again');
+  await pull(1, choice, { adult: false, fresh: true });
+  assert.ok(counts > counted, '"new to me" is counted on its own');
+  assert.deepEqual(asked.at(-1).variables.not, [3], 'your list as browse() read it: myList() keeps it for the page');
+});
+
+test('pull: nothing matches', async () => {
+  answer = body => Object.fromEntries([...body.query.matchAll(/(p\d+): Page/g)].map(([, alias]) => [alias, { media: [] }]));
+  await assert.rejects(pull(1, { ticket: 'everyone', genre: 'Mecha', era: '1960-1970' }, { adult: false, fresh: false }), /No shows match these settings/);
 });

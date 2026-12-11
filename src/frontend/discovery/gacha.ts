@@ -1,8 +1,8 @@
-import type { Rider } from './anilist.js';
-import { gql, me, title, CARD, prefs, seenIds } from './api.js';
-import { isTicket, ticket, tickets, ticketAdult, countPages } from './backend/discovery/index.js';
-import { header, $, esc, FORMAT, toast, nsfw, cover, closest, type CardMedia } from './ui.js';
-import { planBoard, ACCOUNT_CHANGED } from './frontend/library/plan.js';
+import type { Rider } from '../../anilist.js';
+import { me, title, prefs } from '../../api.js';
+import { isTicket, tickets, pull as pullShows, rarity, type Pulled } from '../../backend/discovery/index.js';
+import { header, $, esc, FORMAT, toast, nsfw, cover, closest } from '../../ui.js';
+import { planBoard, ACCOUNT_CHANGED } from '../library/plan.js';
 
 const select = (s: string) => $<HTMLSelectElement>(s);
 
@@ -14,59 +14,15 @@ $('#ticket').innerHTML = tickets(prefs.adult()).map(([k, t]) => `<option value="
 $('#dome').innerHTML = Array.from({ length: 16 }, (_, i) =>
   `<span class="capsule" style="--c:var(--${COLORS[i % COLORS.length]});left:${12 + ((i * 53) % 200)}px;top:${110 + ((i * 37) % 120)}px;transform:rotate(${i * 47}deg)"></span>`).join('');
 
-type Rarity = 'SSR' | 'SR' | 'R' | 'N';
-const rarity = (m: CardMedia & { popularity?: number | null }): Rarity => {
-  const score = m.averageScore ?? 0;
-  return score >= 80 && (m.popularity ?? 0) < 60000 ? 'SSR' : score >= 78 ? 'SR' : score >= 68 ? 'R' : 'N';
-};
-type Pulled = CardMedia & { popularity?: number | null };
-
-const totals = new Map<string, number>(); // filter key -> how many shows match (memory only)
 const board = planBoard(); // what we know about your list, per show; every card of a show paints from it
 let user: Rider | null | undefined;
 me().then(u => { user = u; $('#fresh-wrap').hidden = !u; }, () => {}); // unknown for now: the first pull asks again
 
-type Filters = Awaited<ReturnType<typeof filters>>;
-async function filters() {
-  const tk = select('#ticket').value, t = ticket(isTicket(tk) ? tk : 'mature', prefs.adult());
-  const [a, b] = (select('#era').value || '').split('-').map(Number);
-  const adult = select('#genre').value === 'Hentai' ? true : ticketAdult(t, prefs.adult());
-  return {
-    adult,
-    pop: adult ? 300 : 2500, // 18+ titles have far fewer viewers
-    not: $<HTMLInputElement>('#fresh').checked ? await seenIds() : undefined,
-    genre: select('#genre').value || undefined,
-    gnot: t.genre_not_in.length ? t.genre_not_in : undefined,
-    tnot: t.tag_not_in.length ? t.tag_not_in : undefined,
-    from: a ? a * 10000 : undefined,
-    to: b ? b * 10000 : undefined,
-  };
-}
-const ARGS = 'type:ANIME,isAdult:$adult,id_not_in:$not,popularity_greater:$pop,genre:$genre,genre_not_in:$gnot,tag_not_in:$tnot,startDate_greater:$from,startDate_lesser:$to';
-const VARS = '$adult:Boolean,$not:[Int],$pop:Int,$genre:String,$gnot:[String],$tnot:[String],$from:FuzzyDateInt,$to:FuzzyDateInt';
-
-// How many shows match, exactly (see backend/discovery/probe.ts): every match can then be pulled.
-function count(f: Filters): Promise<number> {
-  return countPages(async positions => {
-    const parts = positions.map((p, i) => `p${i}: Page(page:${p},perPage:1){ media(${ARGS},sort:ID){id} }`);
-    const d = await gql<Record<string, { media: { id: number }[] } | null | undefined>>(`query(${VARS}){ ${parts.join(' ')} }`, f);
-    return positions.filter((_, i) => d[`p${i}`]?.media.length);
-  });
-}
-
+// what the machine is set to: the backend turns it into what a pull may land on
 async function pull(n: number): Promise<Pulled[]> {
-  const f = await filters(), key = JSON.stringify({ ...f, not: !!f.not });
-  const total = totals.get(key) ?? (await count(f));
-  totals.set(key, total);
-  if (!total) throw new Error('No shows match these settings. Loosen a filter.');
-  // Random positions, all n pulls in one aliased request.
-  const parts = Array.from({ length: n }, (_, i) => {
-    const page = 1 + Math.floor(Math.random() * total);
-    return `p${i}: Page(page:${page},perPage:1){ media(${ARGS},sort:ID){ ${CARD} } }`;
-  });
-  const d = await gql<Record<string, { media: Pulled[] }>>(`query(${VARS}){ ${parts.join(' ')} }`, f);
-  const seen = new Set<number>();
-  return Object.values(d).map(p => p.media[0]).filter((m): m is Pulled => !!m && !seen.has(m.id) && !!seen.add(m.id));
+  const tk = select('#ticket').value;
+  return pullShows(n, { ticket: isTicket(tk) ? tk : 'mature', genre: select('#genre').value, era: select('#era').value },
+    { adult: prefs.adult(), fresh: $<HTMLInputElement>('#fresh').checked });
 }
 
 function reveal(list: Pulled[]): void {

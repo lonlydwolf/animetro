@@ -29,5 +29,5 @@ test('the pages that change your list use saveChecked', () => {
     assert.ok(files.includes(f), `${f} is where this check expects it`);
     assert.match(src(f), /\bsaveChecked\b|\baddToPlanning\b/, f);
   }
-  assert.match(src('gacha.js'), /planBoard/);
+  assert.match(src('frontend/discovery/gacha.js'), /planBoard/);
 });
