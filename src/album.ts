@@ -4,7 +4,7 @@ import type { MediaList, MediaListCollection, Rider, ScoreFormat } from './anili
 import { gql, me, title, prefs } from './api.js';
 import { header, $, esc, fail, cover, tint, nsfw, minutes, FORMAT, safeUrl, closest } from './ui.js';
 import { stubs, album, serial, ordinal, type NumberedStub } from './stubs.js';
-import { stubCard, showCard } from './share.js';
+import { stubCard, showCard } from './frontend/sharing/share.js';
 
 header();
 const page = $('#page');

@@ -1,10 +1,10 @@
 // Share cards: a watch-order line, your pass, a ticket stub or your year, drawn on a canvas as a 1200x675 image you can save,
 // copy, or share. No libraries; AniList's image server allows canvas export (it sends CORS headers;
 // the Mac app proxies pictures instead, see img below).
-import { toast, safeFilename } from './ui.js';
-import { inApp } from './api.js';
-import { saveImage, saveImageLabel } from './platform/save-image.js';
-import type { ScoreText } from './stubs.js';
+import { toast, safeFilename } from '../../ui.js';
+import { inApp } from '../../api.js';
+import { saveImage, saveImageLabel } from '../../platform/save-image.js';
+import type { ScoreText } from '../../stubs.js';
 
 // What each card draws. The pages build these from what they show.
 export type CardStopState = 'done' | 'here' | 'todo' | 'recap' | 'soon';

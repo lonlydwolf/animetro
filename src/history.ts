@@ -345,7 +345,7 @@ function summary(r: Review, x: Extras): string {
 }
 
 async function sharePoster(r: Rode): Promise<void> {
-  const { yearCard, showCard } = await import('./share.js'); // only when asked: the drawing code isn't needed otherwise
+  const { yearCard, showCard } = await import('./frontend/sharing/share.js'); // only when asked: the drawing code isn't needed otherwise
   const now = r.year === THIS_YEAR, b = r.busiest;
   // covers only where the page would show them unblurred
   const pics = r.completed.filter(c => !(c.media.isAdult && prefs.blur())).map(c => c.media.coverImage?.medium).filter((u): u is string => !!safeUrl(u));

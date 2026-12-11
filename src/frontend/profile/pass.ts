@@ -4,7 +4,7 @@ import { header, $, $maybe, closest, message, esc, toast, cover, tint, safeUrl, 
 import { getProfile, pickPlanned, TIERS, type Current, type Ride } from '../../backend/profile/index.js';
 import { syncOn, simklConnected } from '../../simkl.js';
 import { chime } from '../../chime.js';
-import { passCard, showCard } from '../../share.js';
+import { passCard, showCard } from '../sharing/share.js';
 import { picker } from '../../themes.js';
 import { lock } from '../../lock.js';
 import { saveChecked, describeEntry, notSaved, type Item } from '../../plan.js';
