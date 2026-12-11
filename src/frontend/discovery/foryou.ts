@@ -1,5 +1,10 @@
 import { me, prefs } from '../../api.js';
-import { header, $, esc, card, fail, STATUS } from '../../ui.js';
+import { header } from '../shell/header.js';
+import { $ } from '../shell/dom.js';
+import { esc } from '../shell/escape.js';
+import { STATUS } from '../shell/labels.js';
+import { card } from '../shell/cards.js';
+import { fail } from '../shell/messages.js';
 import { forYou, type Fit } from '../../backend/discovery/index.js';
 
 header();

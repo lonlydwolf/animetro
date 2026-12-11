@@ -1,6 +1,10 @@
 import type { MediaList, Rider } from '../../anilist.js';
 import { me, title, clientId, setClientId, loginUrl, useUsername, logout, builtInLogin, loginRejected, prefs } from '../../api.js';
-import { header, $, $maybe, closest, message, esc, toast, cover, tint, safeUrl, nsfw, safeColor } from '../../ui.js';
+import { header } from '../shell/header.js';
+import { $, $maybe, closest } from '../shell/dom.js';
+import { esc, safeUrl, safeColor } from '../shell/escape.js';
+import { cover, tint, nsfw } from '../shell/cards.js';
+import { message, toast } from '../shell/messages.js';
 import { getProfile, pickPlanned, TIERS, type Current, type Ride } from '../../backend/profile/index.js';
 import { syncOn, simklConnected } from '../../backend/sync/index.js';
 import { chime } from '../shell/chime.js';

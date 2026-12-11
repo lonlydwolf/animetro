@@ -1,5 +1,9 @@
 import { me, title, listStatus, prefs, type ListBadge } from '../../api.js';
-import { header, $, esc, countdown, cover, closest } from '../../ui.js';
+import { header } from '../shell/header.js';
+import { $, closest } from '../shell/dom.js';
+import { esc } from '../shell/escape.js';
+import { countdown } from '../shell/labels.js';
+import { cover } from '../shell/cards.js';
 import { departures, type Departure } from '../../backend/episodes/index.js';
 
 header();

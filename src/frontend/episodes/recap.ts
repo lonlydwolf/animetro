@@ -2,7 +2,7 @@
 // stops (Kitsu's episode summaries, opened one at a time). Paused shows always get it; shows you're watching
 // get it on request, or always if you opt in (home page: Recaps on). Which and what is backend/episodes/recap.ts.
 import { store } from '../../api.js';
-import { esc, safeUrl } from '../../ui.js';
+import { esc, safeUrl } from '../shell/escape.js';
 import { ago, epTitle, kitsuId, lastStops, stopsFromKitsu, type FindKitsu, type KitsuEpisode, type RecapEntry, type RecapMedia } from '../../backend/episodes/index.js';
 
 const KEY = 'animetro.recap';

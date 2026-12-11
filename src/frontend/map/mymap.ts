@@ -1,6 +1,11 @@
 import type { CardMedia, Media, Rider, ScoreFormat, User } from '../../anilist.js';
 import { me, title, prefs } from '../../api.js';
-import { header, $, $maybe, closest, esc, message, fail, qs, safeUrl, STATUS, card } from '../../ui.js';
+import { header } from '../shell/header.js';
+import { $, $maybe, closest, qs } from '../shell/dom.js';
+import { esc, safeUrl } from '../shell/escape.js';
+import { STATUS } from '../shell/labels.js';
+import { card } from '../shell/cards.js';
+import { message, fail } from '../shell/messages.js';
 import { franchises, districts, ride, rewind, firstYear, clean, overlay, apart, compatibility, rideTogether, STEP, MIN_SHARED, MIN_SCORED, type District, type Line, type Station, type Compatibility, type RiderEntry, type SharedLine, mapList, findRider, showCards, type MapList } from '../../backend/map/index.js';
 import { lineSvg, marker, riderMarker, STATE, PALETTE, type LineLook } from './draw.js';
 import type { Level } from '../../backend/watch-order/index.js';

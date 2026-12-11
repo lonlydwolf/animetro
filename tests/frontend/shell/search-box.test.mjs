@@ -1,7 +1,7 @@
-import './setup.mjs';
+import '../../setup.mjs';
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { searchBox } from '../web/js/ui.js';
+import { searchBox } from '../../../web/js/frontend/shell/search-box.js';
 
 // The header typeahead against a scripted AniList: each search term gets its own pending answer.
 const answers = new Map();

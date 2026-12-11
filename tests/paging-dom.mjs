@@ -48,7 +48,7 @@ class El {
 
 const els = new Map();
 globalThis.document = {
-  // every id the scripts ask for exists; the toast only once ui.js has made it
+  // every id the scripts ask for exists; the toast only once toast() has made it
   querySelector: s => { if (!els.has(s) && s !== '.toast') els.set(s, new El()); return els.get(s) ?? null; },
   createElement: () => new El(),
   body: Object.assign(new El(), { append: e => e.className === 'toast' && els.set('.toast', e) }),

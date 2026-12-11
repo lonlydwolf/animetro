@@ -1,6 +1,12 @@
-import type { ExternalLink, FuzzyDate, Media, MediaListStatus, MediaTag, Rider, StreamingEpisode } from '../../anilist.js';
+import type { CardMedia, ExternalLink, FuzzyDate, Media, MediaListStatus, MediaTag, Rider, StreamingEpisode } from '../../anilist.js';
 import { title, plainText, prefs, inApp, store } from '../../api.js';
-import { header, $, $maybe, closest, esc, message, qs, FORMAT, STATUS, statusLabel, minutes, countdown, cards, toast, fail, listNote, adultGate, nsfw, safeUrl, safeColor, cover, tint, type CardMedia } from '../../ui.js';
+import { header } from '../shell/header.js';
+import { $, $maybe, closest, qs } from '../shell/dom.js';
+import { esc, safeUrl, safeColor } from '../shell/escape.js';
+import { FORMAT, STATUS, statusLabel, minutes, countdown } from '../shell/labels.js';
+import { cards, nsfw, cover, tint } from '../shell/cards.js';
+import { message, toast, fail, listNote } from '../shell/messages.js';
+import { adultGate } from '../shell/adult-gate.js';
 import { chime } from '../shell/chime.js';
 import { kitsuId, kitsuRange, rows, epState, episodeTotal, airedCount, recapMode, PAGE, type EpisodeRow, type EpState, type KitsuEpisode } from '../../backend/episodes/index.js';
 import { recapOn, recapPanel } from '../episodes/recap.js';

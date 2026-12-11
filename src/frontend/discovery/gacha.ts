@@ -1,7 +1,12 @@
 import type { Rider } from '../../anilist.js';
 import { me, title, prefs } from '../../api.js';
 import { isTicket, tickets, pull as pullShows, rarity, type Pulled } from '../../backend/discovery/index.js';
-import { header, $, esc, FORMAT, toast, nsfw, cover, closest } from '../../ui.js';
+import { header } from '../shell/header.js';
+import { $, closest } from '../shell/dom.js';
+import { esc } from '../shell/escape.js';
+import { FORMAT } from '../shell/labels.js';
+import { nsfw, cover } from '../shell/cards.js';
+import { toast } from '../shell/messages.js';
 import { planBoard, ACCOUNT_CHANGED } from '../library/plan.js';
 
 const select = (s: string) => $<HTMLSelectElement>(s);

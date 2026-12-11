@@ -2,7 +2,12 @@
 // your AniList list (backend/history ticketStubs()); nothing is stored.
 import type { Rider } from '../../anilist.js';
 import { me, title, prefs } from '../../api.js';
-import { header, $, esc, fail, cover, tint, nsfw, minutes, FORMAT, safeUrl, closest } from '../../ui.js';
+import { header } from '../shell/header.js';
+import { $, closest } from '../shell/dom.js';
+import { esc, safeUrl } from '../shell/escape.js';
+import { minutes, FORMAT } from '../shell/labels.js';
+import { cover, tint, nsfw } from '../shell/cards.js';
+import { fail } from '../shell/messages.js';
 import { ticketStubs, album, serial, ordinal, type NumberedStub } from '../../backend/history/index.js';
 import { stubCard, showCard } from '../sharing/share.js';
 

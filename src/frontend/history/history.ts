@@ -1,6 +1,11 @@
 import type { Rider } from '../../anilist.js';
 import { me, title, prefs } from '../../api.js';
-import { header, $, $maybe, esc, message, minutes, fail, toast, nsfw, cover, tint, safeColor, safeUrl } from '../../ui.js';
+import { header } from '../shell/header.js';
+import { $, $maybe } from '../shell/dom.js';
+import { esc, safeColor, safeUrl } from '../shell/escape.js';
+import { minutes } from '../shell/labels.js';
+import { nsfw, cover, tint } from '../shell/cards.js';
+import { message, fail, toast } from '../shell/messages.js';
 import {
   describe, dayKey, streak, review, yearBounds, yearLoader, activityPage, rideDays, yearPage, activeYears as yearsWithRides, yearList,
   type Described, type Act, type Review, type Ridden, type Streak, type YearState, type RideDay,

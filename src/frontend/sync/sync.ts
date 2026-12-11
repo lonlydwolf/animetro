@@ -1,5 +1,8 @@
 import { me, title } from '../../api.js';
-import { header, $, esc, toast, fail } from '../../ui.js';
+import { header } from '../shell/header.js';
+import { $ } from '../shell/dom.js';
+import { esc } from '../shell/escape.js';
+import { toast, fail } from '../shell/messages.js';
 import {
   syncOn, setSyncOn, simklClient, setSimklClient, simklConnected, simklDisconnect, startLogin, waitForLogin,
   backupList, simklLibrary, plan, requests, send, SIMKL_LABEL, type Change, type SimklStatus, type SyncEntry, type SyncPlan,

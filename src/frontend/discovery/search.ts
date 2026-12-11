@@ -1,5 +1,11 @@
 import { title, prefs } from '../../api.js';
-import { header, searchBox, $, esc, cards, countdown, fail, cover, tint } from '../../ui.js';
+import { header } from '../shell/header.js';
+import { $ } from '../shell/dom.js';
+import { esc } from '../shell/escape.js';
+import { countdown } from '../shell/labels.js';
+import { cards, cover, tint } from '../shell/cards.js';
+import { fail } from '../shell/messages.js';
+import { searchBox } from '../shell/search-box.js';
 import { whatsOn } from '../../backend/discovery/index.js';
 
 header();

@@ -3,7 +3,11 @@
 // quiz needs Opening jingles on, and only the shows the round needs are looked up there; decoys never are.
 import type { Rider } from '../../anilist.js';
 import { me, prefs } from '../../api.js';
-import { header, $, $maybe, closest, esc, message, toast, fail, nsfw, safeUrl, safeColor } from '../../ui.js';
+import { header } from '../shell/header.js';
+import { $, $maybe, closest } from '../shell/dom.js';
+import { esc, safeUrl, safeColor } from '../shell/escape.js';
+import { nsfw } from '../shell/cards.js';
+import { message, toast, fail } from '../shell/messages.js';
 import { chime } from '../shell/chime.js';
 import {
   jinglesOn, setJingles, onJinglesChange, findThemes, JinglesOff, pickSource, withoutOgg, unplayable, songLine,

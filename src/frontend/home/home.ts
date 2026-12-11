@@ -1,6 +1,11 @@
 import type { Rider } from '../../anilist.js';
 import { me, title, prefs } from '../../api.js';
-import { header, $, $maybe, esc, countdown, minutes, toast, fail, cover, tint, nsfw, closest } from '../../ui.js';
+import { header } from '../shell/header.js';
+import { $, $maybe, closest } from '../shell/dom.js';
+import { esc } from '../shell/escape.js';
+import { countdown, minutes } from '../shell/labels.js';
+import { cover, tint, nsfw } from '../shell/cards.js';
+import { toast, fail } from '../shell/messages.js';
 import { remaining, fit, ago, type Remaining } from '../../backend/episodes/index.js';
 import { chime, soundOn, setSound } from '../shell/chime.js';
 import { recapOn, setRecap } from '../episodes/recap.js';

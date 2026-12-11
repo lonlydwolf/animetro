@@ -2,7 +2,12 @@
 // Scores save in the background, one after another, so fast rating can't trip AniList's rate limit or land
 // out of order. A show only leaves the queue for good once AniList has its score.
 import { me, title, prefs } from '../../api.js';
-import { header, $, esc, toast, fail, cover, tint, nsfw, FORMAT, closest } from '../../ui.js';
+import { header } from '../shell/header.js';
+import { $, closest } from '../shell/dom.js';
+import { esc } from '../shell/escape.js';
+import { FORMAT } from '../shell/labels.js';
+import { cover, tint, nsfw } from '../shell/cards.js';
+import { toast, fail } from '../shell/messages.js';
 import { reportSavesInFlight } from '../../platform/window.js';
 import { unscored, saveScore, finishedOn, scale, type ScoreButton, type Unscored } from '../../backend/library/index.js';
 

@@ -60,8 +60,8 @@ export default defineConfig([
     files: ['src/backend/**/*.ts'],
     rules: {
       'no-restricted-imports': ['error', { patterns: [PLATFORM_ACTION, {
-        regex: '(^|/)(frontend/|ui\\.js$)',
-        message: 'Backend features run without the UI: no screen code and no DOM helpers (ui.ts), so they can be tested in plain Node.',
+        regex: '(^|/)frontend/',
+        message: 'Backend features run without the UI: no screen code and no DOM helpers (frontend/shell/), so they can be tested in plain Node.',
       }] }],
     },
   },

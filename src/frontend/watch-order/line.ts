@@ -1,6 +1,11 @@
 import type { Media, Rider } from '../../anilist.js';
 import { title, prefs, inApp } from '../../api.js';
-import { header, $, $maybe, esc, qs, FORMAT, statusLabel, minutes, toast, countdown, fail, listNote, nsfw, cover, tint, safeUrl, closest } from '../../ui.js';
+import { header } from '../shell/header.js';
+import { $, $maybe, qs, closest } from '../shell/dom.js';
+import { esc, safeUrl } from '../shell/escape.js';
+import { FORMAT, statusLabel, minutes, countdown } from '../shell/labels.js';
+import { nsfw, cover, tint } from '../shell/cards.js';
+import { toast, fail, listNote } from '../shell/messages.js';
 import { findSeries, getLine, storyOrder, byDate, ROLE, junctions, type Junction, type Level, type LineStop, type Stop } from '../../backend/watch-order/index.js';
 import { lineCard, showCard } from '../sharing/share.js';
 import { addToPlanning, riderList, type Entry, type SavedEntry } from '../../backend/library/index.js';
