@@ -4,7 +4,7 @@
 import { toast, safeFilename } from '../../ui.js';
 import { inApp } from '../../api.js';
 import { saveImage, saveImageLabel } from '../../platform/save-image.js';
-import type { ScoreText } from '../../stubs.js';
+import type { ScoreText } from '../../backend/history/index.js';
 
 // What each card draws. The pages build these from what they show.
 export type CardStopState = 'done' | 'here' | 'todo' | 'recap' | 'soon';

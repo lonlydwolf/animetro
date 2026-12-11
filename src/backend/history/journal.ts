@@ -1,6 +1,6 @@
 // Watch history helpers: turn AniList list activities into readable rows, and daily counts into a streak.
-// Pure logic (no DOM, no network) so test/check.mjs can run it.
-import type { ListActivity } from './anilist.js';
+// Pure logic (no DOM, no network), so it runs in plain Node (tests/backend/history/journal.test.mjs).
+import type { ListActivity } from '../../anilist.js';
 
 // AniList writes progress as "4" or "1 - 10".
 export function episodesIn(progress: string | number | null | undefined): number {

@@ -1,7 +1,13 @@
-import './setup.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fuzzyDate, journeyDays, route, rideTime, scoreText, guessFormat, stubs, album, serial, ordinal } from '../web/js/stubs.js';
+import { fuzzyDate, journeyDays, route, rideTime, scoreText, guessFormat, stubs, album, serial, ordinal } from '../../../web/js/backend/history/stubs.js';
+
+// Runs in plain Node: no tests/setup.mjs, so no page address, document or window.
+test('runs without the browser stand-ins', () => {
+  assert.equal(typeof location, 'undefined');
+  assert.equal(typeof document, 'undefined');
+  assert.equal(typeof window, 'undefined');
+});
 
 const media = (id, more = {}) => ({ id, format: 'TV', episodes: 12, duration: 24, isAdult: false, ...more });
 const entry = (id, completedAt, more = {}) => ({

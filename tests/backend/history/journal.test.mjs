@@ -1,7 +1,13 @@
-import './setup.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { episodesIn, describe, streak } from '../web/js/journal.js';
+import { episodesIn, describe, streak } from '../../../web/js/backend/history/journal.js';
+
+// Runs in plain Node: no tests/setup.mjs, so no page address, document or window.
+test('runs without the browser stand-ins', () => {
+  assert.equal(typeof location, 'undefined');
+  assert.equal(typeof document, 'undefined');
+  assert.equal(typeof window, 'undefined');
+});
 
 test('episode ranges from AniList progress strings', () => {
   assert.equal(episodesIn('1 - 10'), 10);

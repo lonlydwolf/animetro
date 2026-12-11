@@ -1,8 +1,7 @@
 import { relations, type MediaListCollection, type Rider } from './anilist.js';
 import { gql, me, title, prefs } from './api.js';
 import { header, $, $maybe, esc, message, minutes, fail, toast, nsfw, cover, tint, safeColor, safeUrl } from './ui.js';
-import { describe, dayKey, streak, type Described } from './journal.js';
-import { review, yearBounds, yearLoader, type Act, type Review, type Ridden, type Streak, type YearState } from './year.js';
+import { describe, dayKey, streak, review, yearBounds, yearLoader, type Described, type Act, type Review, type Ridden, type Streak, type YearState } from './backend/history/index.js';
 import { franchises, type Line, type MapEntry } from './backend/map/index.js';
 import { PALETTE } from './frontend/map/draw.js';
 
@@ -150,7 +149,7 @@ function timeline(): void {
 
 // ---- Year on the rails ----------------------------------------------------------
 // A year in review from the year's whole activity feed, so the numbers are exact. Loaded only when the rider asks
-// (a busy year is dozens of requests), kept in memory for this page only, a year at a time (year.js yearLoader).
+// (a busy year is dozens of requests), kept in memory for this page only, a year at a time (backend/history yearLoader).
 const THIS_YEAR = new Date().getFullYear();
 const FIRST_YEAR = 2013; // the year picker looks for activity back to here
 const YQ = `query($u:Int,$p:Int,$a:Int,$b:Int){ Page(page:$p,perPage:50){ pageInfo{ hasNextPage }

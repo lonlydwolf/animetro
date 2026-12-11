@@ -1,10 +1,11 @@
 // Year on the rails: a year of riding, from every list update the rider logged on AniList that year.
-// Distance, busiest line, longest streak, new studio districts, completions. Pure logic (no DOM, no network) so
-// tests/year.test.mjs can run it; history.js does the fetching (through yearLoader below) and the drawing.
-import type { ListActivity, Media } from './anilist.js';
-import { title } from './api.js';
+// Distance, busiest line, longest streak, new studio districts, completions. Pure logic (no DOM, no network), so it
+// runs in plain Node (tests/backend/history/year.test.mjs); the History screen does the drawing and loads the year
+// through yearLoader below.
+import type { ListActivity, Media } from '../../anilist.js';
+import { title } from '../../title.js';
 import { describe, dayKey, type Described } from './journal.js';
-import type { Line, MapEntry } from './backend/map/index.js';
+import type { Line, MapEntry } from '../map/index.js';
 
 /** A history activity with its show (the year's query always asks for media). */
 export type Act = ListActivity & { media: Media };

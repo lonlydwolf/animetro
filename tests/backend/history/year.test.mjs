@@ -1,12 +1,18 @@
 // Days follow the rider's clock, so pin one: New York, which has daylight saving time (and the tests say which zone
 // they mean when it matters). Set before any date is made.
 process.env.TZ = 'America/New_York';
-import './setup.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { review, longestStreak, yearBounds, yearLoader, studioOf } from '../web/js/year.js';
-import { franchises } from '../web/js/backend/map/lines.js';
-import { PALETTE } from '../web/js/frontend/map/draw.js';
+import { review, longestStreak, yearBounds, yearLoader, studioOf } from '../../../web/js/backend/history/year.js';
+import { franchises } from '../../../web/js/backend/map/lines.js';
+import { PALETTE } from '../../../web/js/frontend/map/draw.js';
+
+// Runs in plain Node: no tests/setup.mjs, so no page address, document or window.
+test('runs without the browser stand-ins', () => {
+  assert.equal(typeof location, 'undefined');
+  assert.equal(typeof document, 'undefined');
+  assert.equal(typeof window, 'undefined');
+});
 
 // an activity at a UTC time ('2026-03-01T12:00')
 let nextId = 1;

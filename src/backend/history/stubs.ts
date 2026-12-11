@@ -1,8 +1,8 @@
 // Ticket stubs: every show you've completed as a collectible stub, numbered in the order you finished them and
 // grouped by the year you arrived. Everything comes from your AniList list entries (COMPLETED and REPEATING);
-// nothing is stored. Pure logic (no DOM, no network) so tests/stubs.test.mjs can run it.
-import type { FuzzyDate, Media, MediaList, ScoreFormat } from './anilist.js';
-import { scale } from './scale.js';
+// nothing is stored. Pure logic (no DOM, no network), so it runs in plain Node (tests/backend/history/stubs.test.mjs).
+import type { FuzzyDate, Media, MediaList, ScoreFormat } from '../../anilist.js';
+import { scale } from '../../scale.js';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const FACE_WORDS = ["Didn't like it", 'It was okay', 'Liked it'];

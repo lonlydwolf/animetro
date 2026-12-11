@@ -1,9 +1,9 @@
 // Ticket stubs: every show you've completed as a ticket stub, grouped by the year you arrived. The stubs come from
-// your AniList list (see stubs.js); nothing is stored.
+// your AniList list (see backend/history/stubs.ts); nothing is stored.
 import type { MediaList, MediaListCollection, Rider, ScoreFormat } from './anilist.js';
 import { gql, me, title, prefs } from './api.js';
 import { header, $, esc, fail, cover, tint, nsfw, minutes, FORMAT, safeUrl, closest } from './ui.js';
-import { stubs, album, serial, ordinal, type NumberedStub } from './stubs.js';
+import { stubs, album, serial, ordinal, type NumberedStub } from './backend/history/index.js';
 import { stubCard, showCard } from './frontend/sharing/share.js';
 
 header();
