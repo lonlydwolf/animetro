@@ -1,6 +1,6 @@
-import type { Airing, Media } from './anilist.js';
-import { gql, title, CARD, prefs, adultArg } from './api.js';
-import { header, searchBox, $, esc, cards, countdown, fail, cover, tint, type CardMedia } from './ui.js';
+import { title, prefs } from '../../api.js';
+import { header, searchBox, $, esc, cards, countdown, fail, cover, tint } from '../../ui.js';
+import { whatsOn } from '../../backend/discovery/index.js';
 
 header();
 searchBox($<HTMLInputElement>('#q'), m => (location.href = `line.html?id=${m.id}`));
@@ -24,15 +24,9 @@ $('#moods').innerHTML = MOODS.map(([c, l, name, blurb, q]) => `
     <span><b>${name}</b><small>${blurb}</small></span>
   </a>`).join('');
 
-type Soon = Pick<Airing, 'episode' | 'airingAt'> & { media: Media };
-const now = Math.floor(Date.now() / 1000);
-gql<{ trending: { media: CardMedia[] }; soon: { airingSchedules: Soon[] } }>(`query($now:Int,$a:Boolean){
-  trending: Page(perPage:14){ media(type:ANIME,sort:TRENDING_DESC,isAdult:$a){ ${CARD} } }
-  soon: Page(perPage:40){ airingSchedules(airingAt_greater:$now,sort:TIME){ episode airingAt media{ id isAdult popularity episodes title{english romaji} coverImage{medium color} } } }
-}`, { now, a: adultArg() }).then(async d => {
-  await cards($('#trending'), d.trending.media);
-  const soon = d.soon.airingSchedules.filter(a => (!a.media.isAdult || prefs.adult()) && (a.media.popularity ?? 0) > 8000).slice(0, 4);
-  $('#soon').innerHTML = soon.map(a => `
+whatsOn({ adult: prefs.adult(), now: Math.floor(Date.now() / 1000) }).then(async d => {
+  await cards($('#trending'), d.trending);
+  $('#soon').innerHTML = d.soon.map(a => `
     <a class="journey" href="anime.html?id=${a.media.id}" style="--c:${tint(a.media, 'var(--led)')}">
       <img src="${cover(a.media, 'medium')}" alt="" loading="lazy">
       <div><b>${esc(title(a.media))}</b>
