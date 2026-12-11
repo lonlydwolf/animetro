@@ -1,12 +1,12 @@
 import type { Airing, Media, MediaList, MediaListCollection, Rider } from './anilist.js';
 import { gql, me, title, prefs } from './api.js';
 import { header, $, $maybe, esc, countdown, minutes, toast, fail, cover, tint, nsfw, closest } from './ui.js';
-import { remaining, fit, finishes, logged, type Remaining } from './fit.js';
+import { remaining, fit, type Remaining } from './fit.js';
 import { chime, soundOn, setSound } from './chime.js';
 import { recapOn, setRecap, ago } from './recap.js';
 import { holdFocus, refocus } from './focus.js';
 import { refreshes } from './refresh.js';
-import { saveChecked } from './backend/library/index.js';
+import { saveChecked, finishes, logged } from './backend/library/index.js';
 import { describeEntry, notSaved } from './plan.js';
 
 header();

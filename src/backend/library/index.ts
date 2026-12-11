@@ -5,3 +5,4 @@ export {
   type Entry, type Who, type Lookup, type LookupOptions, type Save, type RiderList, type SlotState,
   type Item, type Deps, type SavedEntry, type Checked,
 } from './checked-save.js';
+export { finishes, logged, watchedUpTo, nextEpisode, markCompleted, chooseStatus, type Change, type Progressed } from './progress.js';

@@ -4,12 +4,11 @@ import { header, $, $maybe, closest, esc, message, qs, FORMAT, STATUS, statusLab
 import { siteLinks, type SiteLink } from './streams.js';
 import { chime } from './chime.js';
 import { finishOdds, type Past } from './odds.js';
-import { finishes } from './fit.js';
 import { kitsuId, kitsuRange, rows, epState, episodeTotal, airedCount, PAGE, type EpisodeRow, type EpState, type KitsuEpisode } from './episodes.js';
 import { recapMode, recapPanel } from './recap.js';
 import { youtubeId } from './trailer.js';
 import { memo } from './memo.js';
-import { saveChecked, riderList, type Entry, type Item, type SavedEntry } from './backend/library/index.js';
+import { saveChecked, riderList, finishes, type Entry, type Item, type SavedEntry } from './backend/library/index.js';
 import { notSaved, describeEntry } from './plan.js';
 import { jinglesOn, setJingles, onJinglesChange, findThemes, pickSource, withoutOgg, unplayable, lengthTrusted, type CanPlay, type Source, type Theme, type Themes } from './jingles.js';
 

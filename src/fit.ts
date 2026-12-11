@@ -1,5 +1,5 @@
 // "Got some time?": fills a time budget with episodes you can actually watch now.
-// Pure logic (no DOM, no network) so test/check.mjs can run it.
+// Pure logic, no DOM and no network (tests/fit.test.mjs). What a list action saves is backend/library/progress.ts.
 
 import type { Media } from './anilist.js';
 import { airedCount } from './episodes.js';
@@ -9,17 +9,6 @@ type Show = Pick<Media, 'id' | 'episodes' | 'duration' | 'format' | 'status' | '
 export interface Riding<M extends Show = Show> { progress?: number | null; media: M }
 
 export const epMinutes = (m: Pick<Media, 'duration' | 'format'>): number => m.duration || (m.format === 'MOVIE' ? 100 : 24);
-
-// Logging this episode completes the show only when AniList knows the final count and you've reached it.
-// (Episodes aired so far is not the end: catching up with an airing show must not mark it Completed.)
-export const finishes = (progress: number, m: Pick<Media, 'episodes'> | null | undefined): boolean => !!m?.episodes && progress >= m.episodes;
-
-// The progress a Home action saves. +1 is the next episode, or null (save nothing) past a known final count;
-// Mark completed keeps what you've watched, brought down to the final count if a list somehow went past it.
-export const logged = (progress: number, m: Pick<Media, 'episodes'> | null | undefined, complete = false): number | null => {
-  const total = m?.episodes || Infinity;
-  return complete ? Math.min(progress, total) : progress + 1 > total ? null : progress + 1;
-};
 
 // What's left of a show you're watching: episodes out but unwatched, and whether watching them all finishes it.
 // airedCount() decides what is out. When it can't tell (airing with no schedule on AniList), out is null and nothing
