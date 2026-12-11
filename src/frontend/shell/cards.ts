@@ -1,6 +1,5 @@
 // A show's cover, and the poster card grids are made of.
 import type { CardMedia, Media, MediaListStatus } from '../../backend/integrations/anilist/types.js';
-import { listStatus } from '../../api.js';
 import { prefs } from './prefs.js';
 import { title } from '../../backend/integrations/anilist/media.js';
 import { esc, safeColor, safeUrl } from './escape.js';
@@ -31,14 +30,4 @@ export function card(m: CardMedia, entry?: { status?: MediaListStatus | null } |
       <b>${esc(title(m))}</b>
       <small>${esc(meta)}</small>${extra}
     </a>`;
-}
-
-// Fills `el` with cards once the rider's list status is known. Pass `current` to skip the write when the
-// caller's request went stale during that wait; returns whether it wrote.
-export async function cards(el: Element, media: CardMedia[], { append = false, current = () => true }: { append?: boolean; current?: () => boolean } = {}): Promise<boolean> {
-  const list = await listStatus(media.map(m => m.id));
-  if (!current()) return false;
-  const html = media.map(m => card(m, list.get(m.id))).join('');
-  if (append) el.insertAdjacentHTML('beforeend', html); else el.innerHTML = html;
-  return true;
 }

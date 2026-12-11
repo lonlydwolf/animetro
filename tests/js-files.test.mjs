@@ -53,9 +53,9 @@ test('a deliberately broken nested import fails the check', () => {
 
 test('a list write misplaced in a nested folder is still found', () => {
   const dir = fixture({
-    'api.js': 'export function saveEntries() {}\nconst q = `SaveMediaListEntry(mediaId:$m, status:$s)`;',
-    'plan.js': "import { saveEntries } from './api.js';",
-    'frontend/profile/pass.js': "import { saveEntries } from '../../api.js';\nconst q = `SaveMediaListEntry(mediaId:$m, progress:$p)`;",
+    'backend/library/save-entries.js': 'export function saveEntries() {}\nconst q = `SaveMediaListEntry(mediaId:$m, status:$s)`;',
+    'plan.js': "import { saveEntries } from './backend/library/save-entries.js';",
+    'frontend/profile/pass.js': "import { saveEntries } from '../../backend/library/save-entries.js';\nconst q = `SaveMediaListEntry(mediaId:$m, progress:$p)`;",
   });
   assert.deepEqual(saveEntriesUsers(dir), ['frontend/profile/pass.js', 'plan.js']);
   assert.deepEqual(rawListWrites(dir), [['frontend/profile/pass.js', 'SaveMediaListEntry(mediaId:$m, progress:$p)']]);
@@ -63,7 +63,7 @@ test('a list write misplaced in a nested folder is still found', () => {
 
 test('a score write misplaced in a nested folder is found too', () => {
   const dir = fixture({
-    'api.js': 'const body = entries.map((e, i) => `m${i}: SaveMediaListEntry(mediaId:${+e.mediaId})`);',
+    'backend/library/save-entries.js': 'const body = entries.map((e, i) => `m${i}: SaveMediaListEntry(mediaId:${+e.mediaId})`);',
     'backend/library/rating.js': 'const q = `SaveMediaListEntry(mediaId:$id,score:$s)`;',
     'frontend/rating/rate.js': 'const q = `SaveMediaListEntry(mediaId:$id,score:$s)`;',
   });
@@ -71,11 +71,11 @@ test('a score write misplaced in a nested folder is found too', () => {
   assert.deepEqual(rawListWrites(dir), [], 'a score alone is not a status or progress write');
 });
 
-test('api.js may hold saveEntries()\'s transport mutation, and nothing more', () => {
+test('save-entries.js may hold saveEntries()\'s transport mutation, and nothing more', () => {
   const transport = 'const body = entries.map((e, i) => `m${i}: SaveMediaListEntry(mediaId:${+e.mediaId}){ mediaId }`);';
-  assert.deepEqual(listWriters(fixture({ 'api.js': transport })), []);
+  assert.deepEqual(listWriters(fixture({ 'backend/library/save-entries.js': transport })), []);
   const more = `${transport}\nconst SCORE = 'mutation($id:Int,$s:Float){ SaveMediaListEntry(mediaId:$id,score:$s){ id } }';`;
-  assert.deepEqual(listWriters(fixture({ 'api.js': more })), ['api.js']);
+  assert.deepEqual(listWriters(fixture({ 'backend/library/save-entries.js': more })), ['backend/library/save-entries.js']);
   const again = `${transport}\nconst score = (e, i) => \`m\${i}: SaveMediaListEntry(mediaId:\${+e.mediaId},score:\${e.s}){ score }\`;`;
-  assert.deepEqual(listWriters(fixture({ 'api.js': again })), ['api.js'], 'a second mutation with the same opening is not exempt');
+  assert.deepEqual(listWriters(fixture({ 'backend/library/save-entries.js': again })), ['backend/library/save-entries.js'], 'a second mutation with the same opening is not exempt');
 });

@@ -1,6 +1,7 @@
 // What For you asks AniList for: everything about you in one request, then the shows on your taste tags and the
 // sequels you skipped in a second. The ranking is picks.ts.
-import { gql, myList } from '../../api.js';
+import { gql } from '../../api.js';
+import { myList } from '../library/index.js';
 import { CARD } from '../integrations/anilist/media.js';
 import { taste } from './taste.js';
 import { askedTags, pickSections, sequelsAfter, type Found, type Picks, type YouAnswer } from './picks.js';

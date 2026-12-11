@@ -1,7 +1,8 @@
 import './setup.mjs';
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { me, logout, listStatus, UnknownUser } from '../web/js/api.js';
+import { me, logout, UnknownUser } from '../web/js/api.js';
+import { listStatus } from '../web/js/backend/library/index.js';
 
 const viewer = { id: 7, name: 'Rider', avatar: { large: '' }, bannerImage: null, siteUrl: '', options: { profileColor: 'blue' } };
 const answer = body => async () => new Response(JSON.stringify(body));

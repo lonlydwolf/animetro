@@ -8,9 +8,13 @@ export const supported = typeof mod.registerHooks === 'function';
 
 const API = `
 export const gql = (...a) => globalThis.__gql(...a);
-export const listStatus = ids => globalThis.__listStatus(ids);
 export const me = async () => globalThis.__me;
+export const identity = () => undefined;
+export const reserve = async () => {};
 export class UnknownUser extends Error {}
+export class RateLimited extends Error {}`;
+const MY_LIST = `
+export const listStatus = ids => globalThis.__listStatus(ids);
 export const seenIds = async () => [];
 export const myList = async () => new Map();`;
 const THEMES = 'export const mode = () => "dark", setMode = () => {}, tellApp = () => {};';
@@ -20,6 +24,7 @@ if (supported) {
   mod.registerHooks({
     resolve(spec, ctx, next) {
       if (/(^|\/)api\.js$/.test(spec)) return { url: asUrl(API), shortCircuit: true };
+      if (/(^|\/)my-list\.js$/.test(spec)) return { url: asUrl(MY_LIST), shortCircuit: true };
       if (/(^|\/)themes\.js$/.test(spec)) return { url: asUrl(THEMES), shortCircuit: true };
       return next(spec, ctx);
     },

@@ -1,7 +1,8 @@
-import './setup.mjs';
+import '../../setup.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { myList, seenIds } from '../web/js/api.js';
+import { myList, seenIds } from '../../../web/js/backend/library/my-list.js';
+import { logout } from '../../../web/js/api.js';
 
 const profile = { id: 5, name: 'rider', avatar: { large: '' }, bannerImage: null, siteUrl: '', options: { profileColor: 'blue' } };
 const lists = { MediaListCollection: { lists: [{ entries: [{ mediaId: 1, status: 'COMPLETED' }, { mediaId: 2, status: 'PLANNING' }] }] } };
@@ -25,9 +26,9 @@ test("a list that can't be read rejects instead of passing for an empty one, and
 });
 
 test('nobody logged in is an empty list, without asking', async () => {
-  // fresh module state isn't available here, so check the logged-out branch through a new import
-  const { myList: fresh } = await import('../web/js/api.js?logged-out');
-  localStorage.removeItem('animetro.user');
+  // myList() keeps its answer for the page, so ask through a fresh copy of it, with nobody logged in
+  const { myList: fresh } = await import('../../../web/js/backend/library/my-list.js?logged-out');
+  logout();
   const before = calls;
   assert.equal((await fresh()).size, 0);
   assert.equal(calls, before);

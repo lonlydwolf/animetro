@@ -41,18 +41,18 @@ export function brokenImports(dir) {
   return broken;
 }
 
-// List writes (see list-writes.test.mjs). api.js defines saveEntries() and its mutation, so it is left out.
-const LIST_API = 'api.js';
+// List writes (see list-writes.test.mjs). save-entries.js defines saveEntries() and its mutation, so it is left out.
+const LIST_API = 'backend/library/save-entries.js';
 // the files that call saveEntries() (only backend/library/checked-save.js should, behind saveChecked)
 export const saveEntriesUsers = dir => jsFiles(dir).filter(f => f !== LIST_API && /\bsaveEntries\b/.test(readFileSync(join(dir, f), 'utf8')));
-// the files that send a SaveMediaListEntry of their own (only backend/library should). api.js is exempt only for
-// saveEntries()'s one aliased mutation, the transport behind saveChecked: one, even if the same text appears again.
+// the files that send a SaveMediaListEntry of their own (only backend/library should). save-entries.js is exempt
+// only for saveEntries()'s one aliased mutation, the transport behind saveChecked: one, even if the same text appears again.
 const TRANSPORT = 'm${i}: SaveMediaListEntry(mediaId:${+e.mediaId}';
 export const listWriters = dir => jsFiles(dir).filter(f => {
   const src = readFileSync(join(dir, f), 'utf8');
   return (src.match(/\bSaveMediaListEntry\b/g) || []).length > (f === LIST_API && src.includes(TRANSPORT) ? 1 : 0);
 });
-// [file, call] for every SaveMediaListEntry(…) outside api.js that sets a status or progress itself
+// [file, call] for every SaveMediaListEntry(…) outside save-entries.js that sets a status or progress itself
 export function rawListWrites(dir) {
   const found = [];
   for (const f of jsFiles(dir).filter(f => f !== LIST_API)) {

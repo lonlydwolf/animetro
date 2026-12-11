@@ -3,7 +3,7 @@ import { me } from '../../api.js';
 import { header } from '../shell/header.js';
 import { $, qs } from '../shell/dom.js';
 import { esc } from '../shell/escape.js';
-import { cards } from '../shell/cards.js';
+import { cards } from '../shell/card-grid.js';
 import { message, fail, toast } from '../shell/messages.js';
 import { adultGate } from '../shell/adult-gate.js';
 import { isTicket, ticket as ticketClass, tickets, chosenTicket, filterOptions, browse, type BrowseChoice } from '../../backend/discovery/index.js';
