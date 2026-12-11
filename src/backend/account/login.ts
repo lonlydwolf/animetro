@@ -8,7 +8,10 @@ import { KEY } from './keys.js';
 // Only a login this app started is accepted: the state must match the one-time value loginUrl() made,
 // so a crafted link can't quietly swap in someone else's account.
 export let loginRejected = false;
-const hash = new URLSearchParams(location.hash.slice(1));
+const inHash = () => new URLSearchParams(location.hash.slice(1));
+// never leave a token in the address bar
+const clearHash = (): void => history.replaceState(null, '', location.pathname + location.search);
+const hash = inHash();
 if (hash.get('access_token')) {
   const expected = store.get(KEY.state);
   store.set(KEY.state, null);
@@ -17,12 +20,16 @@ if (hash.get('access_token')) {
     store.set(KEY.user, null);
     store.set(KEY.me, null, sessionStorage);
   } else loginRejected = true;
-  history.replaceState(null, '', location.pathname + location.search); // never leave a token in the address bar
+  clearHash();
 }
 // When you're still signed in at AniList, it approves at once and the Mac app hands the token to a My pass that never
 // left the screen. Only the hash changes then, so nothing loads: start the page again to take the token in above.
+// Only while logged out, as My pass is when it offers the login: with a login in place nobody asked for this token,
+// and a reload could cut off a list change that is still saving.
 addEventListener('hashchange', () => {
-  if (new URLSearchParams(location.hash.slice(1)).get('access_token')) location.reload();
+  if (!inHash().get('access_token')) return;
+  if (store.get(KEY.token)) clearHash();
+  else location.reload();
 });
 
 // Who AniList is asked to log you in for. AniList sends the token only to the redirect URL a client registered,

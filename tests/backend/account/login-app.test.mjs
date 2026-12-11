@@ -50,13 +50,22 @@ test('a login that comes back while My pass is still on screen reloads the page,
   // already signed in at AniList: it approves at once, and the app only changes the hash of the page that is open
   let reloads = 0;
   location.reload = () => { reloads++; };
+  localStorage.removeItem('animetro.token');
   await load('', 20);
-  location.hash = '#livery';
-  dispatchEvent(new Event('hashchange'));
+  const arrive = hash => { reloads = 0; location.hash = hash; dispatchEvent(new Event('hashchange')); };
+  arrive('#livery');
   assert.equal(reloads, 0, 'any other hash leaves the page alone');
-  location.hash = '#access_token=good&state=anything';
-  dispatchEvent(new Event('hashchange'));
+  arrive('#access_token=good&state=anything');
   assert.ok(reloads > 0);
+  assert.equal(location.hash, '#access_token=good&state=anything', 'left for the reloaded page to check and take in');
+
+  // already logged in, so no login was asked for: a reload could cut off a +1 that is still saving
+  localStorage.setItem('animetro.token', 'mine');
+  arrive('#access_token=planted&state=guess');
+  assert.equal(reloads, 0);
+  assert.equal(location.hash, '', 'the token still leaves the address');
+  assert.equal(localStorage.getItem('animetro.token'), 'mine');
+  localStorage.removeItem('animetro.token');
   location.hash = '';
   delete location.reload;
 });
