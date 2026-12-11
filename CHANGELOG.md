@@ -11,6 +11,8 @@ All notable changes to Animetro. The format follows [Keep a Changelog](https://k
 - A list status AniList leaves out now shows as nothing, not as "undefined", on cards, the line page and the show page.
 - Data AniList leaves incomplete (a related show, a tag statistic, a page of your list) is skipped instead of stopping the show page, For you or the watch-order line with an error.
 - A Simkl login that answers without a usable code or token now says so, instead of carrying on with a broken login.
+- A +1, Mark completed or status change is no longer saved when AniList answers the check before it with an entry an error left incomplete. It used to read a missing episode count as 0, so a page that had not caught up could write over newer progress; now it says your list couldn't be checked.
+- On My pass, a +1 that AniList confirmed without echoing the entry no longer leaves the card unsure of its status, which made the next +1 report "changed somewhere else" and log nothing.
 
 ## [1.3.0] - 2026-11-17
 
