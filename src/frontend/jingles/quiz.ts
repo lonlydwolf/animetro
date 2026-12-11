@@ -62,7 +62,7 @@ function gateOff(): void {
 
 async function loadPool(): Promise<void> {
   if (pool.length || !user) return; // only asked once a rider is connected
-  pool = await quizShows(user.id, { adult: prefs.adult() });
+  pool = await quizShows(user.id, { adult: prefs.adult });
 }
 
 function ready(): void {

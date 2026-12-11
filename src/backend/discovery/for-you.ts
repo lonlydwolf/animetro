@@ -9,7 +9,7 @@ import { askedTags, pickSections, sequelsAfter, type Found, type Picks, type You
 const MEDIA = `${CARD} tags{name rank category}`;
 
 /** For you's sections for the signed-in rider (`riderId`), with 18+ shows only when `adult` is on. */
-export async function forYou(riderId: number, { adult }: { adult: boolean }): Promise<Picks> {
+export async function forYou(riderId: number, { adult }: { adult: () => boolean }): Promise<Picks> {
   // 1 request for everything about you, plus your list as an id -> status map.
   const [d, list] = await Promise.all([gql<YouAnswer>(`query($u:Int){
     User(id:$u){ statistics{ anime{ count meanScore genres(limit:30,sort:COUNT_DESC){ genre count meanScore } tags(limit:60,sort:COUNT_DESC){ count meanScore tag{ name category } } } } }
@@ -30,7 +30,7 @@ export async function forYou(riderId: number, { adult }: { adult: boolean }): Pr
     ${per('line', 'popularity_greater:15000')}
     ${per('gem', 'popularity_greater:1000,popularity_lesser:15000,averageScore_greater:70')}
     next: Page(perPage:50){ media(id_in:$ids,type:ANIME){ ${MEDIA} } }
-  }`, { not: [...list.keys()], ids: ids.length ? ids : [0], adult: adult ? undefined : false, ...Object.fromEntries(T.map((k, i) => [`t${i}`, k])) });
+  }`, { not: [...list.keys()], ids: ids.length ? ids : [0], adult: adult() ? undefined : false, ...Object.fromEntries(T.map((k, i) => [`t${i}`, k])) });
   // ids:[0] because id_in:[] would mean "no filter"
-  return pickSections(d, e, t, list, after, { adult });
+  return pickSections(d, e, t, list, after, { adult: adult() });
 }

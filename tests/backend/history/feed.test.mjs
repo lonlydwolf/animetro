@@ -18,10 +18,10 @@ const feed = (more, ...activities) => ({ Page: { pageInfo: { hasNextPage: more }
 
 test('a feed page keeps the list updates it can show: no other activity, no deleted show, 18+ only with 18+ on', async () => {
   answer = () => feed(true, act(1), {}, null, { id: 2, status: 'watched episode', media: null }, act(3, true));
-  const off = await activityPage(7, 2, { adult: false });
+  const off = await activityPage(7, 2, { adult: () => false });
   assert.deepEqual(asked.at(-1).variables, { u: 7, p: 2 });
   assert.deepEqual([off.acts.map(a => a.id), off.more], [[1], true]);
-  const on = await activityPage(7, 2, { adult: true });
+  const on = await activityPage(7, 2, { adult: () => true });
   assert.deepEqual(on.acts.map(a => a.id), [1, 3], 'asked again: the feed is never served from the cache');
 });
 
@@ -34,7 +34,7 @@ test('ride days: the activity history, or none when AniList has none', async () 
 
 test("a year's page asks between the year's first second and the next year's", async () => {
   answer = () => feed(false, act(5));
-  const got = await yearPage(7, 2025, 3, { adult: false });
+  const got = await yearPage(7, 2025, 3, { adult: () => false });
   const from = new Date(2025, 0, 1).getTime() / 1000, to = new Date(2026, 0, 1).getTime() / 1000;
   assert.deepEqual(asked.at(-1).variables, { u: 7, p: 3, a: from - 1, b: to });
   assert.deepEqual([got.acts.map(a => a.id), got.more], [[5], false]);
@@ -57,10 +57,10 @@ test('the year\'s list: each show once, 18+ shows and 18+ neighbours only with 1
     { entries: [entry(1, false)] },
     { entries: [entry(1, false, [{ relationType: 'SEQUEL', node: node(2) }, { relationType: 'SIDE_STORY', node: node(3, true) }]), entry(4, true)] },
   ] } });
-  const off = await yearList(7, { adult: false });
+  const off = await yearList(7, { adult: () => false });
   assert.deepEqual(off.entries.map(e => e.media.id), [1]);
   assert.deepEqual(off.entries[0].media.relations.edges.map(e => e.node.id), [2]);
   assert.ok(off.lines.length >= 1 && off.lines.every(l => l.color == null), 'lines come uncoloured');
-  const on = await yearList(8, { adult: true });
+  const on = await yearList(8, { adult: () => true });
   assert.deepEqual(on.entries.map(e => e.media.id), [1, 4]);
 });

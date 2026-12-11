@@ -1,6 +1,6 @@
 // What the History screen asks AniList for: your activity feed a page at a time, the days you logged anything, a
 // whole year's activity for Year on the rails, which earlier years have any, and your list for the year's lines and
-// studios. The rider's 18+ setting comes in as `adult`.
+// studios. `adult` reads the rider's 18+ setting.
 import { relations } from '../integrations/anilist/media.js';
 import type { MediaListCollection } from '../integrations/anilist/types.js';
 import { gql } from '../integrations/anilist/gql.js';
@@ -13,14 +13,14 @@ interface Feed { Page: { pageInfo: { hasNextPage: boolean }; activities: (Partia
 /** A page of activities: the list updates that can be shown, and whether there are older ones. */
 export interface ActPage { acts: Act[]; more: boolean }
 // a list update we can show: it has its show, and the show isn't 18+ while 18+ is off
-const showable = (adult: boolean) => (a: Partial<Act> | null): a is Act => !!a?.media && (!a.media.isAdult || adult);
-const page = (d: Feed, adult: boolean): ActPage => ({ acts: d.Page.activities.filter(showable(adult)), more: d.Page.pageInfo.hasNextPage });
+const showable = (adult: () => boolean) => (a: Partial<Act> | null): a is Act => !!a?.media && (!a.media.isAdult || adult());
+const page = (d: Feed, adult: () => boolean): ActPage => ({ acts: d.Page.activities.filter(showable(adult)), more: d.Page.pageInfo.hasNextPage });
 
 const Q = `query($u:Int,$p:Int){ Page(page:$p,perPage:50){ pageInfo{ hasNextPage }
   activities(userId:$u,type:ANIME_LIST,sort:ID_DESC){ ... on ListActivity{ id status progress createdAt
     media{ id title{english romaji} coverImage{medium color} format episodes duration isAdult } } } } }`;
 /** Page `p` (from 1) of the rider's activity feed, newest first, 50 a page. */
-export async function activityPage(riderId: number, p: number, { adult }: { adult: boolean }): Promise<ActPage> {
+export async function activityPage(riderId: number, p: number, { adult }: { adult: () => boolean }): Promise<ActPage> {
   // fresh: MAL-Sync and other apps log new episodes all the time
   return page(await gql<Feed>(Q, { u: riderId, p }, { fresh: true }), adult);
 }
@@ -37,7 +37,7 @@ const YQ = `query($u:Int,$p:Int,$a:Int,$b:Int){ Page(page:$p,perPage:50){ pageIn
   activities(userId:$u,type:ANIME_LIST,sort:ID_DESC,createdAt_greater:$a,createdAt_lesser:$b){ ... on ListActivity{ id status progress createdAt
     media{ id title{english romaji} coverImage{medium color} format episodes duration isAdult } } } } }`;
 /** Page `p` of the rider's activity in `year` (the rider's local year), for Year on the rails. */
-export async function yearPage(riderId: number, year: number, p: number, { adult }: { adult: boolean }): Promise<ActPage> {
+export async function yearPage(riderId: number, year: number, p: number, { adult }: { adult: () => boolean }): Promise<ActPage> {
   const { from, to } = yearBounds(year);
   // fresh and not remembered: the year lives in the page's memory only, not in the tab's query cache
   return page(await gql<Feed>(YQ, { u: riderId, p, a: from - 1, b: to }, { fresh: true, remember: false }), adult);
@@ -60,10 +60,10 @@ const LIST_Q = `query($u:Int){ MediaListCollection(userId:$u,type:ANIME){ lists{
     relations{ edges{ relationType(version:2) node{ id type format status duration popularity isAdult title{english romaji} startDate{year month day} } } } } } } } }`;
 /** The rider's list as franchise lines (uncoloured; the screen gives them My map's colours) and its entries, each
  * show once, for Year on the rails. Not remembered in the tab's query cache. */
-export async function yearList(riderId: number, { adult }: { adult: boolean }): Promise<{ lines: Line[]; entries: MapEntry[] }> {
+export async function yearList(riderId: number, { adult }: { adult: () => boolean }): Promise<{ lines: Line[]; entries: MapEntry[] }> {
   const d = await gql<{ MediaListCollection: MediaListCollection<MapEntry> }>(LIST_Q, { u: riderId }, { remember: false });
   // 18+ titles (and 18+ neighbouring stops) stay out unless 18+ is on, as on My map
-  const keep = (m: { isAdult?: boolean | null }) => !m.isAdult || adult;
+  const keep = (m: { isAdult?: boolean | null }) => !m.isAdult || adult();
   const entries: MapEntry[] = [...new Map(d.MediaListCollection.lists.flatMap(l => l.entries).map(e => [e.media.id, e])).values()]
     .filter(e => keep(e.media))
     .map(e => ({ ...e, media: { ...e.media, relations: { edges: relations(e.media).filter(x => keep(x.node)) } } }));

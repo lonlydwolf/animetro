@@ -11,7 +11,7 @@ const Q = `query($u:Int){ User(id:$u){ mediaListOptions{ scoreFormat } }
 
 /** The rider's ticket stubs, numbered in the order they finished (18+ shows count toward the numbers either way,
  * and are left out unless `adult` is on). */
-export async function ticketStubs(riderId: number, { adult }: { adult: boolean }): Promise<NumberedStub[]> {
+export async function ticketStubs(riderId: number, { adult }: { adult: () => boolean }): Promise<NumberedStub[]> {
   const d = await gql<{ User: { mediaListOptions?: { scoreFormat?: ScoreFormat | null } | null }; list: MediaListCollection<MediaList> }>(Q, { u: riderId });
-  return stubs(d.list.lists.flatMap(l => l.entries), { format: d.User.mediaListOptions?.scoreFormat, adult });
+  return stubs(d.list.lists.flatMap(l => l.entries), { format: d.User.mediaListOptions?.scoreFormat, adult: adult() });
 }

@@ -19,12 +19,12 @@ test("stubs from your completed and rewatching shows, scored in your format, 18+
   answer = () => ({ User: { mediaListOptions: { scoreFormat: 'POINT_100' } }, list: { lists: [{ entries: [
     entry(1, 5), entry(2, 6, { media: { id: 2, format: 'TV', episodes: 12, duration: 24, isAdult: true, title: { english: 'Adult' } } }), entry(3, 7, { status: 'REPEATING', repeat: 1 }),
   ] }] } });
-  const off = await ticketStubs(7, { adult: false });
+  const off = await ticketStubs(7, { adult: () => false });
   assert.match(asked.at(-1).query, /status_in:\[COMPLETED,REPEATING\]/);
   assert.deepEqual(asked.at(-1).variables, { u: 7 });
   assert.deepEqual(off.map(s => [s.id, s.no]), [[1, 1], [3, 3]]);
   assert.equal(off[0].score.text, '80');
   assert.equal(off[1].rewatch.now, true);
-  const on = await ticketStubs(8, { adult: true });
+  const on = await ticketStubs(8, { adult: () => true });
   assert.deepEqual(on.map(s => s.no), [1, 2, 3]);
 });

@@ -10,27 +10,28 @@ import { countPages } from './probe.js';
 
 /** An episode about to air, with the show fields Search's "Next departures" card reads. */
 export type Soon = Pick<Airing, 'episode' | 'airingAt'> & { media: Media };
-export interface WhatsOn { trending: CardMedia[]; soon: Soon[] }
+export interface WhatsOn { trending: CardMedia[]; soon: () => Soon[] }
 
-/** Search's front page: what's trending, and the next four popular episodes to air after `now` (AniList's seconds). */
-export async function whatsOn({ adult, now }: { adult: boolean; now: number }): Promise<WhatsOn> {
+/** Search's front page: what's trending, and the next four popular episodes to air after `now` (AniList's seconds).
+ * Ask for soon() when drawing it: the page waits for your list in between, and 18+ can be switched off meanwhile. */
+export async function whatsOn({ adult, now }: { adult: () => boolean; now: number }): Promise<WhatsOn> {
   const d = await gql<{ trending: { media: CardMedia[] }; soon: { airingSchedules: Soon[] } }>(`query($now:Int,$a:Boolean){
   trending: Page(perPage:14){ media(type:ANIME,sort:TRENDING_DESC,isAdult:$a){ ${CARD} } }
   soon: Page(perPage:40){ airingSchedules(airingAt_greater:$now,sort:TIME){ episode airingAt media{ id isAdult popularity episodes title{english romaji} coverImage{medium color} } } }
-}`, { now, a: adult ? undefined : false });
+}`, { now, a: adult() ? undefined : false });
   // the schedule can't be asked to leave 18+ out, so it's filtered here; under 8,000 viewers is too obscure to list
-  const soon = d.soon.airingSchedules.filter(a => (!a.media.isAdult || adult) && (a.media.popularity ?? 0) > 8000).slice(0, 4);
+  const soon = () => d.soon.airingSchedules.filter(a => (!a.media.isAdult || adult()) && (a.media.popularity ?? 0) > 8000).slice(0, 4);
   return { trending: d.trending.media, soon };
 }
 
 /** Explore's filter choices: AniList's genres and tags (Hentai and 18+ tags only with 18+ on), and every tag name
  * AniList knows, for checking what a rider types. */
 export interface FilterOptions { genres: string[]; tags: string[]; known: Set<string> }
-export async function filterOptions({ adult }: { adult: boolean }): Promise<FilterOptions> {
+export async function filterOptions({ adult }: { adult: () => boolean }): Promise<FilterOptions> {
   const d = await gql<{ GenreCollection: string[]; MediaTagCollection: MediaTag[] }>(`{ GenreCollection MediaTagCollection{ name category isAdult } }`);
   return {
-    genres: d.GenreCollection.filter(g => g !== 'Hentai' || adult),
-    tags: d.MediaTagCollection.filter(t => !t.isAdult || adult).map(t => t.name),
+    genres: d.GenreCollection.filter(g => g !== 'Hentai' || adult()),
+    tags: d.MediaTagCollection.filter(t => !t.isAdult || adult()).map(t => t.name),
     known: new Set(d.MediaTagCollection.map(t => t.name)),
   };
 }
@@ -42,8 +43,8 @@ const BROWSE = `query($page:Int,$adult:Boolean,$not:[Int],$search:String,$genre_
       format:$format,season:$season,seasonYear:$seasonYear,status:$status,averageScore_greater:$score,sort:$sort){ ${CARD} } } }`;
 /** One page of Explore's results, 30 a page. `fresh` leaves out everything you've started, finished or dropped
  * ("new to me"), which needs your list. */
-export async function browse(choice: BrowseChoice, { adult, page, fresh }: { adult: boolean; page: number; fresh: boolean }): Promise<{ media: CardMedia[]; pageInfo: PageInfo }> {
-  const vars: ReturnType<typeof browseVars> & { not?: number[] } = browseVars(choice, adult);
+export async function browse(choice: BrowseChoice, { adult, page, fresh }: { adult: () => boolean; page: number; fresh: boolean }): Promise<{ media: CardMedia[]; pageInfo: PageInfo }> {
+  const vars: ReturnType<typeof browseVars> & { not?: number[] } = browseVars(choice, adult());
   if (fresh) vars.not = await seenIds();
   return (await gql<{ Page: { media: CardMedia[]; pageInfo: PageInfo } }>(BROWSE, { ...vars, page })).Page;
 }
@@ -66,8 +67,8 @@ function count(f: PullVars): Promise<number> {
 const totals = new Map<string, number>(); // filter key -> how many shows match (memory only)
 /** n random shows that match, each at most once (a repeat position is dropped), in one aliased request. `fresh`
  * leaves out everything you've started, finished or dropped. Throws when nothing matches. */
-export async function pull(n: number, choice: PullChoice, { adult, fresh }: { adult: boolean; fresh: boolean }): Promise<Pulled[]> {
-  const f: PullVars = { ...pullVars(choice, adult), not: fresh ? await seenIds() : undefined };
+export async function pull(n: number, choice: PullChoice, { adult, fresh }: { adult: () => boolean; fresh: boolean }): Promise<Pulled[]> {
+  const f: PullVars = { ...pullVars(choice, adult()), not: fresh ? await seenIds() : undefined };
   const key = JSON.stringify({ ...f, not: !!f.not });
   const total = totals.get(key) ?? (await count(f));
   totals.set(key, total);

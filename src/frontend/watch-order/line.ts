@@ -190,12 +190,12 @@ async function boot(): Promise<void> {
   let id: number | undefined = Number(qs().get('id'));
   const q = qs().get('q');
   if (!id && q) {
-    id = await findSeries(q, { adult: prefs.adult() });
+    id = await findSeries(q, { adult: prefs.adult });
     if (!id) throw new Error(`No series called "${qs().get('q')}" found. Try the English or Japanese title.`);
     history.replaceState(null, '', `line.html?id=${id}`);
   }
   if (!id) { location.href = 'search.html'; return; }
-  const { stops, transfers, anchor, capped } = await getLine(id, { adult: prefs.adult(), found: n => ($('#found').textContent = `${n} stop${n === 1 ? '' : 's'} found`) });
+  const { stops, transfers, anchor, capped } = await getLine(id, { adult: prefs.adult, found: n => ($('#found').textContent = `${n} stop${n === 1 ? '' : 's'} found`) });
   // who you are or your list couldn't be read (error): the line still shows, without your progress or save buttons
   const { user, list, error: listError } = await riderList([...stops, ...transfers].map(m => m.id));
   data = { stops, transfers, anchor, list, user, listError, capped };

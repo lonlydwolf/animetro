@@ -85,21 +85,21 @@ const planning = list => [[/status:PLANNING/, { data: { Page: { mediaList: list 
 
 test('the pick comes from the Planning list, never an 18+ show while 18+ is off', async () => {
   anilist(planning([show(1, true), show(2)]));
-  for (let i = 0; i < 10; i++) assert.equal((await pickPlanned(70, 2, { adult: false })).id, 2);
+  for (let i = 0; i < 10; i++) assert.equal((await pickPlanned(70, 2, { adult: () => false })).id, 2);
   anilist(planning([show(1, true)]));
-  assert.equal((await pickPlanned(71, 1, { adult: true })).id, 1, '18+ can be picked once switched on');
+  assert.equal((await pickPlanned(71, 1, { adult: () => true })).id, 1, '18+ can be picked once switched on');
 });
 
 test('an empty Planning list, or one that is all hidden 18+, says so', async () => {
   anilist(planning([]));
-  await assert.rejects(pickPlanned(72, 0, { adult: false }), /Your Planning list is empty/);
+  await assert.rejects(pickPlanned(72, 0, { adult: () => false }), /Your Planning list is empty/);
   anilist(planning([show(1, true)]));
-  await assert.rejects(pickPlanned(73, 1, { adult: false }), /Everything left on your Planning list is 18\+/);
+  await assert.rejects(pickPlanned(73, 1, { adult: () => false }), /Everything left on your Planning list is 18\+/);
 });
 
 test('a long Planning list is read at most 8 pages deep, in random order', async () => {
   anilist(planning([]));
-  await assert.rejects(pickPlanned(74, 1000, { adult: false }), /empty/);
+  await assert.rejects(pickPlanned(74, 1000, { adult: () => false }), /empty/);
   const pages = asked.map(a => a.variables.p);
   assert.equal(pages.length, 8);
   assert.equal(new Set(pages).size, 8);

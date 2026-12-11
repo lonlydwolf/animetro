@@ -25,7 +25,7 @@ async function load() {
   rows = null;
   const from = startOfDay(day).getTime() / 1000, to = startOfDay(day + 1).getTime() / 1000;
   try {
-    const found = await departures({ from, to }, { adult: prefs.adult() });
+    const found = await departures({ from, to }, { adult: prefs.adult });
     if (my !== seq) return;
     const status = await listStatus(found.map(a => a.media.id));
     // a slower answer for a day the rider has since left must not land under the new day

@@ -32,9 +32,9 @@ $('#moods').innerHTML = MOODS.map(([c, l, name, blurb, q]) => `
     <span><b>${name}</b><small>${blurb}</small></span>
   </a>`).join('');
 
-whatsOn({ adult: prefs.adult(), now: Math.floor(Date.now() / 1000) }).then(async d => {
+whatsOn({ adult: prefs.adult, now: Math.floor(Date.now() / 1000) }).then(async d => {
   await cards($('#trending'), d.trending);
-  $('#soon').innerHTML = d.soon.map(a => `
+  $('#soon').innerHTML = d.soon().map(a => `
     <a class="journey" href="anime.html?id=${a.media.id}" style="--c:${tint(a.media, 'var(--led)')}">
       <img src="${cover(a.media, 'medium')}" alt="" loading="lazy">
       <div><b>${esc(title(a.media))}</b>

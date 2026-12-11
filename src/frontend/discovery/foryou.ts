@@ -20,7 +20,7 @@ async function boot(): Promise<void> {
     return;
   }
 
-  const p = await forYou(user.id, { adult: prefs.adult() });
+  const p = await forYou(user.id, { adult: prefs.adult });
   const { scored, list, after } = p;
   const topTags = p.tags.slice(0, 6);
   const pill = (r: Fit) => `<span class="match" style="--m:${r.pct}"><b>${r.pct}% match</b>${r.why.length ? `<i>${esc(r.why.join(', '))}</i>` : ''}</span>`;

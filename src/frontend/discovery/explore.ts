@@ -17,7 +17,7 @@ let tags = (state['tags'] || '').split(',').filter(Boolean);
 let page = 1, seq = 0;
 
 async function setup(): Promise<void> {
-  const { genres, tags: tagNames, known } = await filterOptions({ adult: prefs.adult() });
+  const { genres, tags: tagNames, known } = await filterOptions({ adult: prefs.adult });
   const chosen = (state['genres'] || '').split(',');
   $('#genres').innerHTML = genres.map(g => `<label><input type="checkbox" name="genre" value="${esc(g)}"${chosen.includes(g) ? ' checked' : ''}><span>${esc(g)}</span></label>`).join('');
   $('#tag-list').innerHTML = tagNames.map(t => `<option value="${esc(t)}">`).join('');
@@ -77,7 +77,7 @@ async function search(more = false) {
   if (!more) results.style.opacity = '.4';
   btn.disabled = true;
   try {
-    const { media, pageInfo } = await browse(choice, { adult: prefs.adult(), page: next, fresh });
+    const { media, pageInfo } = await browse(choice, { adult: prefs.adult, page: next, fresh });
     if (!current()) return;
     // cards() guards its own write, but a newer search can start before this line resumes
     if (!await cards(results, media, { append: more, current }) || !current()) return;

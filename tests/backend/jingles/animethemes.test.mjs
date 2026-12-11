@@ -82,8 +82,8 @@ test("the quiz's shows: asked of AniList without Planning, 18+ only with 18+ on"
     asked.push(JSON.parse(opts.body));
     return new Response(JSON.stringify({ data: { MediaListCollection: { lists: [{ entries: [{ status: 'COMPLETED', media: media(1) }, { status: 'CURRENT', media: media(2, true) }] }] } } }), { headers: { 'X-RateLimit-Remaining': '80' } });
   };
-  assert.deepEqual((await quizShows(7, { adult: false })).map(s => s.id), [1]);
-  assert.deepEqual((await quizShows(7, { adult: true })).map(s => s.id), [1, 2]);
+  assert.deepEqual((await quizShows(7, { adult: () => false })).map(s => s.id), [1]);
+  assert.deepEqual((await quizShows(7, { adult: () => true })).map(s => s.id), [1, 2]);
   assert.deepEqual(asked[0].variables, { u: 7 });
   assert.match(asked[0].query, /status_not:PLANNING/);
 });

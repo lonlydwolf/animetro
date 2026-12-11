@@ -29,7 +29,7 @@ me().then(u => { user = u; $('#fresh-wrap').hidden = !u; }, () => {}); // unknow
 async function pull(n: number): Promise<Pulled[]> {
   const tk = select('#ticket').value;
   return pullShows(n, { ticket: isTicket(tk) ? tk : 'mature', genre: select('#genre').value, era: select('#era').value },
-    { adult: prefs.adult(), fresh: $<HTMLInputElement>('#fresh').checked });
+    { adult: prefs.adult, fresh: $<HTMLInputElement>('#fresh').checked });
 }
 
 function reveal(list: Pulled[]): void {

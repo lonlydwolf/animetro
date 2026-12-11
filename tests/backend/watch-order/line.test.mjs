@@ -21,7 +21,7 @@ test('suggestSeries: every match, the closest title first, with 18+ results left
   answer = () => ({ Page: { media: [{ id: 2, popularity: 10, title: { romaji: 'Mushishi Special' } }, { id: 1, popularity: 5, title: { romaji: 'Mushishi' } }] } });
   assert.deepEqual((await suggestSeries('mushishi')).map(m => m.id), [1, 2]);
   assert.deepEqual(asked.at(-1).variables, { s: 'mushishi', a: false });
-  await suggestSeries('mushishi', { adult: true });
+  await suggestSeries('mushishi', { adult: () => true });
   assert.deepEqual(asked.at(-1).variables, { s: 'mushishi' }, 'adult on: isAdult left unset');
 });
 
@@ -29,7 +29,7 @@ test('findSeries: the best match by title, with 18+ results left out unless they
   answer = () => ({ Page: { media: [{ id: 2, popularity: 10, title: { romaji: 'Fate/Zero Special' } }, { id: 1, popularity: 5, title: { romaji: 'Fate/Zero' } }] } });
   assert.equal(await findSeries('Fate/Zero'), 1, 'an exact title wins over AniList\'s order');
   assert.deepEqual(asked.at(-1).variables, { s: 'Fate/Zero', a: false });
-  await findSeries('Fate/Zero', { adult: true });
+  await findSeries('Fate/Zero', { adult: () => true });
   assert.deepEqual(asked.at(-1).variables, { s: 'Fate/Zero' }, 'adult on: isAdult left unset');
   answer = () => ({ Page: { media: [] } });
   assert.equal(await findSeries('nothing'), undefined);
@@ -53,6 +53,6 @@ test('getLine: crawls from the show, sorts stops from transfers, and gives each 
   assert.equal(line.capped, false);
   assert.ok(found.length && found.at(-1) >= 2, 'found() heard the count');
   assert.match(asked.at(-1).query, /media\(id_in:\$ids,type:ANIME\)/);
-  const withAdult = await getLine(1, { adult: true });
+  const withAdult = await getLine(1, { adult: () => true });
   assert.ok(withAdult.stops.some(s => s.id === 4), 'the 18+ side story shows only with 18+ on');
 });

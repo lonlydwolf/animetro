@@ -26,7 +26,7 @@ async function boot(): Promise<void> {
       <a class="btn" href="pass.html">Connect AniList</a></section>`;
     return;
   }
-  const list = await ticketStubs(user.id, { adult: prefs.adult() });
+  const list = await ticketStubs(user.id, { adult: prefs.adult });
   list.forEach(s => byId.set(s.id, s));
   render(user, list);
 }

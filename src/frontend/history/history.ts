@@ -26,7 +26,7 @@ async function loadPage(): Promise<void> {
   if (!more || loading) return;
   loading = true;
   try {
-    const d = await activityPage(rider, pageNo + 1, { adult: prefs.adult() });
+    const d = await activityPage(rider, pageNo + 1, { adult: prefs.adult });
     // only count the page once it has arrived, so a failed request is retried rather than skipped
     pageNo++;
     more = d.more;
@@ -152,7 +152,7 @@ const FIRST_YEAR = 2013; // the year picker looks for activity back to here
 interface Extras { lines: Line[]; entries: MapEntry[]; error?: unknown }
 let pick = THIS_YEAR, years = [THIS_YEAR, THIS_YEAR - 1], started = false, extras: Promise<Extras> | null = null, pause: number | null = null;
 const loader = yearLoader(async (y, p) => {
-  const d = await yearPage(rider, y, p, { adult: prefs.adult() });
+  const d = await yearPage(rider, y, p, { adult: prefs.adult });
   pause = null;
   return d;
 }, y => { if (y === pick) yearBody(); });
@@ -195,7 +195,7 @@ function loadYear(): void {
 
 async function listData(): Promise<Extras> {
   try {
-    const { lines, entries } = await yearList(rider, { adult: prefs.adult() });
+    const { lines, entries } = await yearList(rider, { adult: prefs.adult });
     lines.forEach((l, i) => (l.color = PALETTE[i % PALETTE.length])); // the colors My map gives them
     return { lines, entries };
   } catch (e) {

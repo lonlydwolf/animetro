@@ -24,7 +24,7 @@ globalThis.fetch = async (_, opts) => {
 
 test('asks once about you, then once for shows on your taste tags and the sequels you skipped', async () => {
   localStorage.setItem('animetro.user', 'Rin'); // signed in by username: myList() reads Rin's list
-  const p = await forYou(7, { adult: false });
+  const p = await forYou(7, { adult: () => false });
   const second = asked.at(-1);
   assert.match(second.query, /line0: Page[\s\S]*line1: Page[\s\S]*gem1: Page[\s\S]*next: Page/);
   assert.deepEqual(second.variables, { not: [30], ids: [31], adult: false, t0: 'Tragedy', t1: 'War' });
@@ -35,7 +35,7 @@ test('asks once about you, then once for shows on your taste tags and the sequel
 
 test('with 18+ on, isAdult is left unset; with no taste tags, no tag variables are declared', async () => {
   tags = [];
-  await forYou(8, { adult: true }); // another rider, so the first answer isn't served from gql()'s cache
+  await forYou(8, { adult: () => true }); // another rider, so the first answer isn't served from gql()'s cache
   const second = asked.at(-1);
   assert.equal(second.variables.adult, undefined);
   assert.doesNotMatch(second.query, /\$t0|\$not|\$adult/);

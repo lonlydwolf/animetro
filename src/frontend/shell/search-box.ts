@@ -37,7 +37,7 @@ export function searchBox(input: HTMLInputElement, onPick: (m: Suggestion) => vo
     const s = input.value.trim();
     if (s.length < 2) return;
     timer = setTimeout(async () => {
-      const found = await suggestSeries(s, { adult: prefs.adult() }).catch(() => null);
+      const found = await suggestSeries(s, { adult: prefs.adult }).catch(() => null);
       if (my !== seq || !found || input.value.trim() !== s) return;
       items = found.slice(0, 7); itemsFor = s; active = items.length ? 0 : -1; render();
     }, 350);
