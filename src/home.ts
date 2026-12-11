@@ -6,7 +6,7 @@ import { chime, soundOn, setSound } from './chime.js';
 import { recapOn, setRecap, ago } from './recap.js';
 import { holdFocus, refocus } from './focus.js';
 import { refreshes } from './refresh.js';
-import { saveChecked, finishes, logged } from './backend/library/index.js';
+import { saveChecked, nextEpisode, markCompleted } from './backend/library/index.js';
 import { describeEntry, notSaved } from './plan.js';
 
 header();
@@ -195,15 +195,15 @@ async function clicked(ev: Event): Promise<void> {
   if (card && button) {
     const e = riding.find(x => x.media.id === Number(card.dataset['id'])), m = e?.media;
     if (!e || !m || pending.has(m.id)) return;
-    const progress = logged(e.progress ?? 0, m, !!done);
-    if (progress == null) return; // +1 past the final episode
+    const change = done ? markCompleted(e, m) : nextEpisode(e, m);
+    if (!change) return; // +1 past the final episode
     pending.add(m.id);
     saves++;
-    const finished = !!done || finishes(progress, m), hold = holdFocus(document, page, button);
+    const { progress } = change, finished = change.status === 'COMPLETED', hold = holdFocus(document, page, button);
     let saved = false;
     button.disabled = true;
     // the card shows your entry as it was when the page loaded: saved only if AniList still has it like that
-    const r = await saveChecked([{ id: m.id, seen: e, change: { progress, ...(finished ? { status: 'COMPLETED' as const } : {}) } }]);
+    const r = await saveChecked([{ id: m.id, seen: e, change }]);
     if (r.saved.has(m.id)) {
       e.progress = progress;
       if (finished) {
