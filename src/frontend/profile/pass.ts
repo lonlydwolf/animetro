@@ -1,7 +1,7 @@
-import type { Media, MediaList, Rider, UserAnimeStatistics, With } from '../../anilist.js';
-import { gql, me, UnknownUser, title, CARD, clientId, setClientId, loginUrl, useUsername, logout, builtInLogin, loginRejected, prefs } from '../../api.js';
+import type { MediaList, Rider } from '../../anilist.js';
+import { me, title, clientId, setClientId, loginUrl, useUsername, logout, builtInLogin, loginRejected, prefs } from '../../api.js';
 import { header, $, $maybe, closest, message, esc, toast, cover, tint, safeUrl, nsfw, safeColor } from '../../ui.js';
-import { ride, TIERS, type Ride } from '../../backend/profile/index.js';
+import { getProfile, pickPlanned, TIERS, type Current, type Ride } from '../../backend/profile/index.js';
 import { syncOn, simklConnected } from '../../simkl.js';
 import { chime } from '../../chime.js';
 import { passCard, showCard } from '../../share.js';
@@ -37,39 +37,18 @@ const PERSONA: Readonly<Partial<Record<string, readonly [name: string, blurb: st
   'Mahou Shoujo': ['The Magical Pass Holder', 'Transformation sequences are non-negotiable. And yes, you know how dark the genre gets.'],
 };
 
-// What Pass asks AniList for: these statistics always come back, as numbers or (possibly empty) lists.
-type PassStats = With<UserAnimeStatistics, 'count' | 'episodesWatched' | 'minutesWatched' | 'statuses' | 'genres'>;
-type CurrentMedia = Pick<Media, 'id' | 'episodes' | 'isAdult' | 'title' | 'coverImage' | 'nextAiringEpisode'>; // its episode and timeUntilAiring
-type Current = { progress: number; media: CurrentMedia };
-interface PassData {
-  User: { createdAt: number; statistics: { anime: PassStats } };
-  current: { mediaList: Current[] };
-}
-
 async function boot(): Promise<void> {
-  let user: Rider | null;
-  try { user = await me(); } catch (err) {
-    if (!(err instanceof UnknownUser)) throw err; // offline / AniList down: stuck() below
+  const r = await getProfile(); // rejects when offline or AniList is down: stuck() below
+  if (r.kind === 'signed-out') { connect(); return; }
+  if (r.kind === 'unknown-user') {
     // the saved username is gone (renamed or deleted): forget it and offer a fresh start
     logout();
-    toast(`${err.message} Connect again below.`);
+    toast(`${r.message} Connect again below.`);
     connect();
     return;
   }
-  if (!user) { connect(); return; }
-  const u = user;
-  const d = await gql<PassData>(`query($u:Int){
-    User(id:$u){ createdAt statistics{anime{ count episodesWatched minutesWatched meanScore statuses{ status count }
-      genres(limit:30,sort:COUNT_DESC){ genre count } formats{ format count } releaseYears(limit:200){ releaseYear count } lengths{ length count }
-      countries{ country count } studios(limit:1,sort:COUNT_DESC){ count } voiceActors(limit:1,sort:COUNT_DESC){ count }
-      staff(limit:1,sort:COUNT_DESC){ count } scores{ count } startYears{ startYear count } }} }
-    current: Page(perPage:12){ mediaList(userId:$u,type:ANIME,status:CURRENT,sort:UPDATED_TIME_DESC){ progress media{ id episodes isAdult title{english romaji} coverImage{medium color} nextAiringEpisode{episode timeUntilAiring} } } }
-  }`, { u: user.id });
-
-  const s = d.User.statistics.anime;
-  const planned = s.statuses.find(x => x.status === 'PLANNING')?.count || 0;
+  const { rider: user, since, stats: s, planned, rank, current } = r.profile;
   const genres = s.genres.slice(0, 6);
-  const rank = ride(s);
   const top = genres[0]?.genre;
   const [persona, blurb] = (top && PERSONA[top]) || ['The Commuter', 'Keep riding and your anime personality will show up here.'];
   const profileColor = user.options?.profileColor;
@@ -81,7 +60,7 @@ async function boot(): Promise<void> {
       <div class="ic${safeUrl(user.bannerImage) ? ' has-banner' : ''}" style="--pc:${pc}${safeUrl(user.bannerImage) ? `;--banner:url(${safeUrl(user.bannerImage)})` : ''}">
         <div class="ic-top"><span>Animetro pass</span><span class="ic-tier" style="--tc:${rank.tier.c}">${rank.tier.name}</span><i class="ic-chip"></i></div>
         <div class="ic-who"><img src="${safeUrl(user.avatar?.large)}" alt=""><div><b>${esc(user.name)}</b>
-          <small>Rider since ${new Date(d.User.createdAt * 1000).getFullYear()}${user.canWrite ? '' : ', read only'}</small></div></div>
+          <small>Rider since ${since}${user.canWrite ? '' : ', read only'}</small></div></div>
         <div class="ic-stats">
           <div><b>${s.count}</b>titles</div>
           <div><b>${s.episodesWatched.toLocaleString()}</b>episodes</div>
@@ -113,7 +92,7 @@ async function boot(): Promise<void> {
       </div>
     </section>
 
-    ${d.current.mediaList.length ? `<section><div class="section-head"><h2>Currently riding</h2></div><div class="journeys" id="current"></div></section>` : ''}
+    ${current.length ? `<section><div class="section-head"><h2>Currently riding</h2></div><div class="journeys" id="current"></div></section>` : ''}
 
     <section>
       <a class="tonight fy-link" href="foryou.html">
@@ -134,14 +113,14 @@ async function boot(): Promise<void> {
   $('#logout').onclick = () => { logout(); location.reload(); };
   const INK = ['#f39700', '#e60012', '#00a7db', '#00a650', '#9b7cb6', '#00ada9', '#bb641d', '#d7c447'];
   $('#card').onclick = () => void showCard(() => passCard({
-    name: u.name, avatar: u.avatar?.large, banner: safeUrl(u.bannerImage) ? u.bannerImage : null, color: pc, since: new Date(d.User.createdAt * 1000).getFullYear(),
+    name: user.name, avatar: user.avatar?.large, banner: safeUrl(user.bannerImage) ? user.bannerImage : null, color: pc, since,
     tier: rank.tier, points: rank.points, next: rank.next, pct: rank.pct, persona,
     stats: [[String(s.count), 'titles'], [s.episodesWatched.toLocaleString(), 'episodes'], [(s.minutesWatched / 1440).toFixed(1), 'days riding'], [s.meanScore ? String(Math.round(s.meanScore)) : '–', 'mean score']],
     stamps: [rank.stamps.filter(x => x.got).length, rank.stamps.length],
     stampList: rank.stamps.map((x, i) => ({ ...x, c: INK[i % INK.length]! })), // i % length is always an index of INK
-  }), `${u.name}-animetro-pass.png`);
-  $('#pick').onclick = () => void pick(u, planned);
-  renderCurrent(user, d.current.mediaList.filter(x => !x.media.isAdult || prefs.adult())); // 18+ hidden unless switched on
+  }), `${user.name}-animetro-pass.png`);
+  $('#pick').onclick = () => void pick(user, planned);
+  renderCurrent(user, current.filter(x => !x.media.isAdult || prefs.adult())); // 18+ hidden unless switched on
 }
 
 function rankHTML({ points, parts, stamps, i, tier, next, pct }: Ride): string {
@@ -232,17 +211,7 @@ function renderCurrent(user: Rider, list: Current[]): void {
 async function pick(user: Rider, total: number): Promise<void> {
   $<HTMLButtonElement>('#pick').disabled = true;
   try {
-    // Pages of 50 in random order, then a random show from the first page that has one we can show.
-    // (A page can hold only 18+ titles while 18+ is off.) At most 8 pages, to stay inside AniList's rate limit.
-    const pages = Array.from({ length: Math.max(1, Math.ceil(total / 50)) }, (_, i) => i + 1).sort(() => Math.random() - .5).slice(0, 8);
-    let m: Media | undefined, seen = 0;
-    for (const p of pages) {
-      const d = await gql<{ Page: { mediaList: { media: Media }[] } }>(`query($u:Int,$p:Int){ Page(page:$p,perPage:50){ mediaList(userId:$u,type:ANIME,status:PLANNING){ media{ ${CARD} } } } }`, { u: user.id, p });
-      seen += d.Page.mediaList.length;
-      const ok = d.Page.mediaList.filter(x => !x.media.isAdult || prefs.adult());
-      if (ok.length) { m = ok[Math.floor(Math.random() * ok.length)]?.media; break; }
-    }
-    if (!m) throw new Error(seen ? 'Everything left on your Planning list is 18+, which is hidden. Turn 18+ on to include it.' : 'Your Planning list is empty. Add a few shows first.');
+    const m = await pickPlanned(user.id, total);
     $('#tonight').className = `tonight${nsfw(m)}`;
     $('#tonight').innerHTML = `
       <img src="${cover(m)}" alt="">
