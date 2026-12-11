@@ -1,6 +1,7 @@
 import type { MediaTag, PageInfo } from './anilist.js';
-import { gql, CARD, TICKETS, tickets, ticketAdult, prefs, me, seenIds, isTicket, type TicketKey } from './api.js';
+import { gql, CARD, prefs, me, seenIds } from './api.js';
 import { header, $, esc, message, qs, cards, fail, toast, adultGate, type CardMedia } from './ui.js';
+import { isTicket, ticket as ticketClass, tickets, chosenTicket, ticketAdult } from './backend/discovery/index.js';
 
 header();
 const form = $<HTMLFormElement>('#filters');
@@ -28,8 +29,8 @@ async function setup(): Promise<void> {
     if (valid.has(v) && !tags.includes(v)) { tags.push(v); renderTags(); void search(); }
     input.value = '';
   });
-  const asked = state['ticket'], ticket: TicketKey = isTicket(asked) && (!TICKETS[asked].gated || prefs.adult()) ? asked : 'mature';
-  $('#tickets').innerHTML = tickets().map(([k, t]) => `<label><input type="radio" name="ticket" value="${k}"${ticket === k ? ' checked' : ''}><span>${t.label}</span></label>`).join('');
+  const ticket = chosenTicket(state['ticket'], prefs.adult());
+  $('#tickets').innerHTML = tickets(prefs.adult()).map(([k, t]) => `<label><input type="radio" name="ticket" value="${k}"${ticket === k ? ' checked' : ''}><span>${t.label}</span></label>`).join('');
   $('#unlock').hidden = prefs.adult();
   $('#unlock').onclick = adultGate;
   me().then(u => { $('#fresh-wrap').hidden = !u; const fresh = field('fresh'); if (u && state['fresh'] && fresh && !fresh.checked) { fresh.checked = true; void search(); } }, () => {}); // unreadable: no "new to me" (it needs your list)
@@ -46,7 +47,7 @@ $('#tags').addEventListener('change', e => { const tag = (e.target as HTMLElemen
 function read() {
   const f = new FormData(form);
   const get = (k: string) => f.get(k) as string | null; // the form has no file inputs
-  const tk = get('ticket') || 'mature', ticket = isTicket(tk) ? TICKETS[tk] : TICKETS.mature;
+  const tk = get('ticket') || 'mature', ticket = ticketClass(isTicket(tk) ? tk : 'mature', prefs.adult());
   const fresh = !!get('fresh');
   const genres = f.getAll('genre') as string[];
   const score = Number(get('score'));
@@ -67,7 +68,7 @@ function read() {
   const or = <T>(v: T) => v || undefined;
   return {
     fresh,
-    adult: genres.includes('Hentai') ? true : ticketAdult(ticket),
+    adult: genres.includes('Hentai') ? true : ticketAdult(ticket, prefs.adult()),
     search: or(get('q')),
     genre_in: or(genres.length && genres), tag_in: or(tags.length && tags),
     genre_not_in: or(ticket.genre_not_in.length && ticket.genre_not_in), tag_not_in: or(ticket.tag_not_in.length && ticket.tag_not_in),

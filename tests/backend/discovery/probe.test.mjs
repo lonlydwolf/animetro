@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { countPages } from '../web/js/probe.js';
+import { countPages } from '../../../web/js/backend/discovery/probe.js';
 
 // A fake API with exactly n matches; counts how many requests the search makes.
 const fake = n => {

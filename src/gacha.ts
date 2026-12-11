@@ -1,6 +1,6 @@
 import type { Rider } from './anilist.js';
-import { gql, me, title, CARD, TICKETS, tickets, ticketAdult, prefs, seenIds, isTicket } from './api.js';
-import { countPages } from './probe.js';
+import { gql, me, title, CARD, prefs, seenIds } from './api.js';
+import { isTicket, ticket, tickets, ticketAdult, countPages } from './backend/discovery/index.js';
 import { header, $, esc, FORMAT, toast, nsfw, cover, closest, type CardMedia } from './ui.js';
 import { planBoard, ACCOUNT_CHANGED } from './frontend/library/plan.js';
 
@@ -10,7 +10,7 @@ header();
 const GENRES = ['Action', 'Adventure', 'Comedy', 'Drama', 'Ecchi', 'Fantasy', 'Horror', 'Mahou Shoujo', 'Mecha', 'Music', 'Mystery', 'Psychological', 'Romance', 'Sci-Fi', 'Slice of Life', 'Sports', 'Supernatural', 'Thriller'];
 const COLORS = ['ginza', 'marunouchi', 'tozai', 'chiyoda', 'yurakucho', 'hanzomon', 'namboku', 'fukutoshin', 'hibiya'];
 $('#genre').innerHTML += [...GENRES, ...(prefs.adult() ? ['Hentai'] : [])].map(g => `<option>${g}</option>`).join('');
-$('#ticket').innerHTML = tickets().map(([k, t]) => `<option value="${k}"${k === 'teen' ? ' selected' : ''}>${t.label}: ${t.note.toLowerCase()}</option>`).join('');
+$('#ticket').innerHTML = tickets(prefs.adult()).map(([k, t]) => `<option value="${k}"${k === 'teen' ? ' selected' : ''}>${t.label}: ${t.note.toLowerCase()}</option>`).join('');
 $('#dome').innerHTML = Array.from({ length: 16 }, (_, i) =>
   `<span class="capsule" style="--c:var(--${COLORS[i % COLORS.length]});left:${12 + ((i * 53) % 200)}px;top:${110 + ((i * 37) % 120)}px;transform:rotate(${i * 47}deg)"></span>`).join('');
 
@@ -28,9 +28,9 @@ me().then(u => { user = u; $('#fresh-wrap').hidden = !u; }, () => {}); // unknow
 
 type Filters = Awaited<ReturnType<typeof filters>>;
 async function filters() {
-  const tk = select('#ticket').value, t = isTicket(tk) ? TICKETS[tk] : TICKETS.mature;
+  const tk = select('#ticket').value, t = ticket(isTicket(tk) ? tk : 'mature', prefs.adult());
   const [a, b] = (select('#era').value || '').split('-').map(Number);
-  const adult = select('#genre').value === 'Hentai' ? true : ticketAdult(t);
+  const adult = select('#genre').value === 'Hentai' ? true : ticketAdult(t, prefs.adult());
   return {
     adult,
     pop: adult ? 300 : 2500, // 18+ titles have far fewer viewers
@@ -45,7 +45,7 @@ async function filters() {
 const ARGS = 'type:ANIME,isAdult:$adult,id_not_in:$not,popularity_greater:$pop,genre:$genre,genre_not_in:$gnot,tag_not_in:$tnot,startDate_greater:$from,startDate_lesser:$to';
 const VARS = '$adult:Boolean,$not:[Int],$pop:Int,$genre:String,$gnot:[String],$tnot:[String],$from:FuzzyDateInt,$to:FuzzyDateInt';
 
-// How many shows match, exactly (see probe.js): every match can then be pulled.
+// How many shows match, exactly (see backend/discovery/probe.ts): every match can then be pulled.
 function count(f: Filters): Promise<number> {
   return countPages(async positions => {
     const parts = positions.map((p, i) => `p${i}: Page(page:${p},perPage:1){ media(${ARGS},sort:ID){id} }`);
