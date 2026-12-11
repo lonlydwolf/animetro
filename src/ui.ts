@@ -1,6 +1,6 @@
 import { me, UnknownUser, title, listStatus, CARD, prefs } from './api.js';
 import type { CardMedia, Media, MediaListStatus } from './anilist.js';
-import { mode, setMode, tellApp } from './themes.js';
+import { mode, setMode, tellApp } from './frontend/shell/themes.js';
 import { esc } from './frontend/shell/escape.js';
 import { suggestSeries, type Suggestion } from './backend/watch-order/index.js';
 

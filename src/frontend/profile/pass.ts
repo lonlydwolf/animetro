@@ -3,9 +3,9 @@ import { me, title, clientId, setClientId, loginUrl, useUsername, logout, builtI
 import { header, $, $maybe, closest, message, esc, toast, cover, tint, safeUrl, nsfw, safeColor } from '../../ui.js';
 import { getProfile, pickPlanned, TIERS, type Current, type Ride } from '../../backend/profile/index.js';
 import { syncOn, simklConnected } from '../../backend/sync/index.js';
-import { chime } from '../../chime.js';
+import { chime } from '../shell/chime.js';
 import { passCard, showCard } from '../sharing/share.js';
-import { picker } from '../../themes.js';
+import { picker } from '../shell/themes.js';
 import { lock } from './lock.js';
 import { saveChecked, nextEpisode } from '../../backend/library/index.js';
 import { describeEntry, notSaved } from '../library/plan.js';

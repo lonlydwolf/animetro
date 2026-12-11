@@ -2,7 +2,7 @@ import type { Rider } from '../../anilist.js';
 import { me, title, prefs } from '../../api.js';
 import { header, $, $maybe, esc, countdown, minutes, toast, fail, cover, tint, nsfw, closest } from '../../ui.js';
 import { remaining, fit, ago, type Remaining } from '../../backend/episodes/index.js';
-import { chime, soundOn, setSound } from '../../chime.js';
+import { chime, soundOn, setSound } from '../shell/chime.js';
 import { recapOn, setRecap } from '../episodes/recap.js';
 import { holdFocus, refocus } from './focus.js';
 import { refreshes } from './refresh.js';

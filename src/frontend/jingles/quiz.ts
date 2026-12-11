@@ -4,7 +4,7 @@
 import type { Rider } from '../../anilist.js';
 import { me, prefs } from '../../api.js';
 import { header, $, $maybe, closest, esc, message, toast, fail, nsfw, safeUrl, safeColor } from '../../ui.js';
-import { chime } from '../../chime.js';
+import { chime } from '../shell/chime.js';
 import {
   jinglesOn, setJingles, onJinglesChange, findThemes, JinglesOff, pickSource, withoutOgg, unplayable, songLine,
   quizShows, quizOrder, quizChoices, pickOpening, clipStart, clipEnd, lengthTrusted, SURE_END, verdict, CLIP,

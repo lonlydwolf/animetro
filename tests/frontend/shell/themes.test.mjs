@@ -1,10 +1,10 @@
-import './setup.mjs';
+import '../../setup.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { LIVERIES } from '../web/js/themes.js';
+import { LIVERIES } from '../../../web/js/frontend/shell/themes.js';
 
-const web = new URL('../web/', import.meta.url);
+const web = new URL('../../../web/', import.meta.url);
 const css = readFileSync(new URL('css/style.css', web), 'utf8');
 const ids = LIVERIES.flatMap(([, list]) => list.map(l => l[0]));
 
@@ -31,6 +31,6 @@ test('every livery has a dark and a light mode that stay readable', () => {
 
 test('every page applies the saved livery before it paints', () => {
   for (const page of readdirSync(web).filter(f => f.endsWith('.html'))) {
-    assert.match(readFileSync(new URL(page, web), 'utf8'), /<head>[\s\S]*<script src="js\/boot.js"><\/script>[\s\S]*<\/head>/, page);
+    assert.match(readFileSync(new URL(page, web), 'utf8'), /<head>[\s\S]*<script src="js\/frontend\/shell\/boot.js"><\/script>[\s\S]*<\/head>/, page);
   }
 });
