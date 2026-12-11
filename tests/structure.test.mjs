@@ -5,10 +5,11 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { jsFiles, brokenImports } from './js-files.mjs';
 
 const web = resolve(dirname(fileURLToPath(import.meta.url)), '../web');
 const pages = readdirSync(web).filter(f => f.endsWith('.html'));
-const scripts = readdirSync(join(web, 'js')).filter(f => f.endsWith('.js'));
+const scripts = jsFiles(join(web, 'js')); // nested too: 'frontend/profile/pass.js'
 const read = f => readFileSync(join(web, f), 'utf8');
 
 test('every page loads styles and scripts that exist', () => {
@@ -21,11 +22,9 @@ test('every page loads styles and scripts that exist', () => {
 });
 
 test('every module import resolves', () => {
-  for (const file of scripts) {
-    for (const [, spec] of read('js/' + file).matchAll(/from\s+'(\.[^']+)'/g)) {
-      assert.ok(existsSync(join(web, 'js', spec)), `js/${file} imports ${spec}`);
-    }
-  }
+  assert.ok(scripts.length > 30, 'found the compiled modules');
+  // each import is resolved from the importing file's own folder (js-files.test.mjs shows a broken nested one fails)
+  assert.deepEqual(brokenImports(join(web, 'js')).map(([file, spec]) => `js/${file} imports ${spec}`), []);
 });
 
 test('every link between pages points at a page that exists', () => {

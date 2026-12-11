@@ -1,0 +1,57 @@
+// What the cross-feature checks (structure, list writes) read: every compiled module under a web/js/ folder, at
+// any depth, named by its path from that folder with forward slashes (e.g. 'plan.js', 'frontend/profile/pass.js').
+// Each check takes the folder, so the tests can also point it at a small fixture and prove it still catches a
+// broken or misplaced module once features live in nested folders.
+import { readFileSync, readdirSync, existsSync } from 'node:fs';
+import { join, dirname, resolve, relative, sep } from 'node:path';
+import ts from 'typescript';
+
+// every .js file below dir, as sorted relative paths
+export function jsFiles(dir) {
+  return readdirSync(dir, { recursive: true, withFileTypes: true })
+    .filter(e => e.isFile() && e.name.endsWith('.js'))
+    .map(e => relative(dir, join(e.parentPath ?? e.path, e.name)).split(sep).join('/')) // e.path before Node 20.12
+    .sort();
+}
+
+// the relative module specifiers a compiled file loads: import/export … from './x.js', import './x.js' and import('./x.js').
+// The file is parsed by TypeScript, so comments, strings and regex literals that look like imports are what they are,
+// and a comment inside an import doesn't hide it.
+export function relativeImports(source) {
+  const specs = [];
+  const visit = node => {
+    const spec = ts.isImportDeclaration(node) || ts.isExportDeclaration(node) ? node.moduleSpecifier
+      : ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword ? node.arguments[0] : undefined;
+    if (spec && ts.isStringLiteralLike(spec) && /^\.{1,2}\//.test(spec.text)) specs.push(spec.text);
+    ts.forEachChild(node, visit);
+  };
+  visit(ts.createSourceFile('module.js', source, ts.ScriptTarget.Latest, false, ts.ScriptKind.JS));
+  return specs;
+}
+
+// [file, specifier] for every relative import that names no file, resolved from the importing file's own folder
+export function brokenImports(dir) {
+  const broken = [];
+  for (const file of jsFiles(dir)) {
+    for (const spec of relativeImports(readFileSync(join(dir, file), 'utf8'))) {
+      const target = resolve(dir, dirname(file), spec.replace(/[?#].*$/, ''));
+      if (!existsSync(target)) broken.push([file, spec]);
+    }
+  }
+  return broken;
+}
+
+// List writes (see list-writes.test.mjs). api.js defines saveEntries() and its mutation, so it is left out.
+const LIST_API = 'api.js';
+// the files that call saveEntries() (only plan.js should, behind saveChecked)
+export const saveEntriesUsers = dir => jsFiles(dir).filter(f => f !== LIST_API && /\bsaveEntries\b/.test(readFileSync(join(dir, f), 'utf8')));
+// [file, call] for every SaveMediaListEntry(…) outside api.js that sets a status or progress itself
+export function rawListWrites(dir) {
+  const found = [];
+  for (const f of jsFiles(dir).filter(f => f !== LIST_API)) {
+    for (const [m] of readFileSync(join(dir, f), 'utf8').matchAll(/SaveMediaListEntry\([^)]*\)/g)) {
+      if (/\b(status|progress)\s*:/.test(m)) found.push([f, m]);
+    }
+  }
+  return found;
+}
