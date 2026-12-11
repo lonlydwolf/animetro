@@ -2,7 +2,7 @@ import type { Media, MediaListCollection, Rider, ScoreFormat, User } from './ani
 import { gql, me, title, prefs, CARD } from './api.js';
 import { header, $, $maybe, closest, esc, message, fail, qs, safeUrl, STATUS, card, type CardMedia } from './ui.js';
 import { franchises, districts, lineSvg, marker, ride, rewind, firstYear, STATE, PALETTE, type District, type Line, type LineLook, type Station } from './map.js';
-import type { Level } from './order.js';
+import type { Level } from './backend/watch-order/index.js';
 import { clean, overlay, riderMarker, apart, compatibility, rideTogether, STEP, MIN_SHARED, MIN_SCORED, type Compatibility, type RiderEntry, type SharedLine } from './carriage.js';
 
 header();

@@ -3,7 +3,7 @@
 import { relations, type FuzzyDate, type Media, type MediaList, type MediaListStatus, type MediaRelation } from './anilist.js';
 import { title } from './api.js';
 import { esc } from './ui.js';
-import { service, type Level, type Stop } from './order.js';
+import { service, type Level, type Stop } from './backend/watch-order/index.js';
 
 export type StationState = 'done' | 'here' | 'paused' | 'dropped' | 'soon' | 'planned' | 'unridden';
 /** A stop on My map: the show, where it is on your list, and how the line draws it. */
@@ -97,7 +97,7 @@ function tally(stations: Station[]): Pick<Line, 'done' | 'total' | 'complete' | 
   return { done, total: stations.length, complete: done === out && out > 0, riding: stations.some(s => s.state === 'here') };
 }
 
-// Express/Rapid/Local for each station, the same rule as the line page (order.js service()): main story is the
+// Express/Rapid/Local for each station, the same rule as the line page (backend/watch-order service()): main story is the
 // prequel/sequel chain through the line's most popular series, everything else is judged by how many of its fans watched it.
 const SERIES = new Set<string | null | undefined>(['TV', 'TV_SHORT', 'ONA']), MAIN = new Set([...SERIES, 'MOVIE']);
 function grade(stations: Station[], now: Date): void {

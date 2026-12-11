@@ -1,7 +1,7 @@
-import './setup.mjs';
+// Watch-order rules (backend/watch-order/order.ts), in plain Node: no tests/setup.mjs, as they need no browser.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { crawl, classify, storyOrder, byDate, service, MAX_STOPS } from '../web/js/order.js';
+import { crawl, classify, storyOrder, byDate, service, MAX_STOPS } from '../../../web/js/backend/watch-order/index.js';
 
 const m = (id, format, year, rel = {}, popularity = 100) => ({
   id, format, popularity, isAdult: false, startDate: { year, month: 1, day: 1 },
@@ -65,7 +65,7 @@ test('Express, Rapid and Local services judge extras by how many fans watched th
 });
 
 test('junctions hang spin-offs and other versions off the stop they branch from', async () => {
-  const { junctions } = await import('../web/js/order.js');
+  const { junctions } = await import('../../../web/js/backend/watch-order/index.js');
   const st = (id, year, edges = []) => ({ id, startDate: { year }, relations: { edges: edges.map(([relationType, node]) => ({ relationType, node: { id: node } })) } });
   const s1 = st(1, 2003, [['ALTERNATIVE', 9]]), s2 = st(2, 2005, [['SIDE_STORY', 3]]), s3 = st(3, 2006, [['SPIN_OFF', 8]]), s4 = st(4, 2010);
   const remake = { ...st(9, 2009), role: 'Alternate version' }, spin = { ...st(8, 2007), role: 'Spin-off' }, loose = { ...st(7, 2008), role: 'Spin-off' };
@@ -78,7 +78,7 @@ test('junctions hang spin-offs and other versions off the stop they branch from'
 });
 
 test('in story order, a hidden stop hands its junction to the stop before it on screen, not by release date', async () => {
-  const { junctions } = await import('../web/js/order.js');
+  const { junctions } = await import('../../../web/js/backend/watch-order/index.js');
   const st = (id, year, edges = []) => ({ id, startDate: { year }, relations: { edges: edges.map(([relationType, node]) => ({ relationType, node: { id: node } })) } });
   const A = st(1, 2001), B = st(2, 2005), C = st(3, 2008, [['SPIN_OFF', 9]]);
   const story = [B, C, A]; // a prequel released last comes first in story order
@@ -137,4 +137,8 @@ test('relations AniList sends without a node or a relation type are skipped, not
   const { stops } = classify(1, graph);
   assert.deepEqual(stops.map(s => s.id).sort(), [1, 2]);
   assert.deepEqual(storyOrder(stops).map(s => s.id), [1, 2]);
+});
+
+test('runs without the browser stand-ins', () => {
+  for (const name of ['location', 'document', 'window']) assert.equal(name in globalThis, false, name);
 });
