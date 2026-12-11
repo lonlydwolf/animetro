@@ -16,7 +16,8 @@ export const rankSearch = () => [];
 export const CARD = 'id';
 export const prefs = { adult: () => false, blur: () => false };
 export const adultArg = () => false;
-export const seenIds = async () => [];`;
+export const seenIds = async () => [];
+export const myList = async () => new Map();`;
 const THEMES = 'export const mode = () => "dark", setMode = () => {}, tellApp = () => {};';
 const asUrl = src => `data:text/javascript,${encodeURIComponent(src)}`;
 
