@@ -1,13 +1,11 @@
-import type { Media, Rider } from './anilist.js';
-import { gql, title, rankSearch, prefs, adultArg, inApp } from './api.js';
-import { header, $, $maybe, esc, qs, FORMAT, statusLabel, minutes, toast, countdown, fail, listNote, nsfw, cover, tint, safeUrl, closest } from './ui.js';
-import { crawl, classify, storyOrder, byDate, ROLE, service, junctions, type Junction, type Level, type Service, type Stop } from './backend/watch-order/index.js';
-import { lineCard, showCard } from './frontend/sharing/share.js';
-import { addToPlanning, riderList, type Entry, type SavedEntry } from './backend/library/index.js';
-import { planReport } from './frontend/library/plan.js';
+import type { Media, Rider } from '../../anilist.js';
+import { title, prefs, inApp } from '../../api.js';
+import { header, $, $maybe, esc, qs, FORMAT, statusLabel, minutes, toast, countdown, fail, listNote, nsfw, cover, tint, safeUrl, closest } from '../../ui.js';
+import { findSeries, getLine, storyOrder, byDate, ROLE, junctions, type Junction, type Level, type LineStop, type Stop } from '../../backend/watch-order/index.js';
+import { lineCard, showCard } from '../sharing/share.js';
+import { addToPlanning, riderList, type Entry, type SavedEntry } from '../../backend/library/index.js';
+import { planReport } from '../library/plan.js';
 
-// A stop on the line, with its train service worked out (boot() adds svc to every one).
-type LineStop = Stop & { svc: Service };
 interface LineData {
   stops: LineStop[];
   transfers: Stop[];
@@ -19,10 +17,6 @@ interface LineData {
 }
 
 header();
-
-const FIELDS = `id title{english romaji} format status episodes duration season seasonYear startDate{year month day}
-  averageScore popularity isAdult tags{name} coverImage{large color} bannerImage nextAiringEpisode{episode timeUntilAiring}
-  relations{edges{relationType(version:2) node{id type}}}`;
 
 // stops: express | rapid | local (old links said "all", which is local)
 const SERVICES: readonly Level[] = ['express', 'rapid', 'local'];
@@ -189,19 +183,15 @@ async function boot(): Promise<void> {
   let id: number | undefined = Number(qs().get('id'));
   const q = qs().get('q');
   if (!id && q) {
-    const d = await gql<{ Page: { media: Pick<Media, 'id' | 'popularity' | 'title'>[] } }>(`query($s:String,$a:Boolean){Page(perPage:10){media(search:$s,type:ANIME,sort:SEARCH_MATCH,isAdult:$a){id popularity title{english romaji}}}}`, { s: qs().get('q'), a: adultArg() });
-    id = rankSearch(d.Page.media, q)[0]?.id;
+    id = await findSeries(q, { adult: prefs.adult() });
     if (!id) throw new Error(`No series called "${qs().get('q')}" found. Try the English or Japanese title.`);
     history.replaceState(null, '', `line.html?id=${id}`);
   }
   if (!id) { location.href = 'search.html'; return; }
-  const fetchMany = (ids: number[]) => gql<{ Page: { media: Stop[] } }>(`query($ids:[Int]){Page(perPage:50){media(id_in:$ids,type:ANIME){${FIELDS}}}}`, { ids }).then(d => d.Page.media);
-  const graph = await crawl(id, fetchMany, n => ($('#found').textContent = `${n} stop${n === 1 ? '' : 's'} found`));
-  const classified = classify(id, graph, { adult: prefs.adult() }), { transfers, anchor } = classified;
-  const stops = classified.stops.map((m): LineStop => Object.assign(m, { svc: service(m, anchor) }));
+  const { stops, transfers, anchor, capped } = await getLine(id, { adult: prefs.adult(), found: n => ($('#found').textContent = `${n} stop${n === 1 ? '' : 's'} found`) });
   // who you are or your list couldn't be read (error): the line still shows, without your progress or save buttons
   const { user, list, error: listError } = await riderList([...stops, ...transfers].map(m => m.id));
-  data = { stops, transfers, anchor, list, user, listError, capped: graph.capped };
+  data = { stops, transfers, anchor, list, user, listError, capped };
 
   if (tint(anchor, '')) document.documentElement.style.setProperty('--cover', tint(anchor, ''));
   document.title = `${title(anchor)} watch order · Animetro`;
