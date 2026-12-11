@@ -63,10 +63,17 @@ test('a list write misplaced in a nested folder is still found', () => {
 
 test('a score write misplaced in a nested folder is found too', () => {
   const dir = fixture({
-    'api.js': 'const q = `SaveMediaListEntry(mediaId:$m, status:$s)`;',
+    'api.js': 'const body = entries.map((e, i) => `m${i}: SaveMediaListEntry(mediaId:${+e.mediaId})`);',
     'backend/library/rating.js': 'const q = `SaveMediaListEntry(mediaId:$id,score:$s)`;',
     'frontend/rating/rate.js': 'const q = `SaveMediaListEntry(mediaId:$id,score:$s)`;',
   });
   assert.deepEqual(listWriters(dir), ['backend/library/rating.js', 'frontend/rating/rate.js']);
   assert.deepEqual(rawListWrites(dir), [], 'a score alone is not a status or progress write');
+});
+
+test('api.js may hold saveEntries()\'s transport mutation, and nothing more', () => {
+  const transport = 'const body = entries.map((e, i) => `m${i}: SaveMediaListEntry(mediaId:${+e.mediaId}){ mediaId }`);';
+  assert.deepEqual(listWriters(fixture({ 'api.js': transport })), []);
+  const more = `${transport}\nconst SCORE = 'mutation($id:Int,$s:Float){ SaveMediaListEntry(mediaId:$id,score:$s){ id } }';`;
+  assert.deepEqual(listWriters(fixture({ 'api.js': more })), ['api.js']);
 });
