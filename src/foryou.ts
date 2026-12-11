@@ -67,7 +67,7 @@ async function boot(): Promise<void> {
   }`, { not: [...list.keys()], ids: ids.length ? ids : [0], adult: adultArg(), ...Object.fromEntries(T.map((k, i) => [`t${i}`, k])) });
   // ids:[0] because id_in:[] would mean "no filter"
   // Discovery only suggests where a story starts: no season 3s, and no specials hanging off another show.
-  const merged = (alias: string) => Object.entries(e).filter(([k]) => k.startsWith(alias)).flatMap(([, v]) => v.media)
+  const merged = (alias: string) => Object.entries(e).filter(([k]) => k.startsWith(alias)).flatMap(([, v]): (Related | Media)[] => v.media)
     .filter(m => SHOWS.has(m.format) && !(m.relations?.edges ?? []).some(x => x?.relationType === 'PREQUEL' || x?.relationType === 'PARENT'));
 
   const shown = new Set(); // each show appears in one section only
