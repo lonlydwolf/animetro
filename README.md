@@ -61,18 +61,20 @@ npm run lint
 
 ```
 src/            the app's scripts, in TypeScript: one module per page, plus anilist.ts (AniList's data as types),
-                api.ts, ui.ts and the pure logic (fit, odds, map, carriage, journal, stubs, year,
+                api.ts, ui.ts, title.ts and the pure logic (fit, odds, journal, stubs, year,
                 streams, simkl, jingles), kept apart from the page scripts so it can be tested without a browser.
                 Features are moving, one at a time, into:
   frontend/     screens by feature: what a page shows and does (frontend/home/home.ts is Home,
                 frontend/anime/anime.ts the anime page, frontend/profile/pass.ts My pass,
-                frontend/rating/rate.ts Rapid rating, frontend/watch-order/line.ts the watch-order line;
+                frontend/rating/rate.ts Rapid rating, frontend/watch-order/line.ts the watch-order line,
+                frontend/map/mymap.ts My map and frontend/map/draw.ts its SVG; frontend/shell/escape.ts is esc(),
                 frontend/library/plan.ts says what a list save did,
                 frontend/sharing/share.ts draws the share cards and their dialog)
   backend/      data and rules by feature, each with an index.ts holding the operations screens may use
                 (backend/profile: getProfile(), the rider rank; backend/discovery: the taste match;
                 backend/anime: a show's details and streaming links; backend/watch-order: finding a series,
-                crawling its franchise into a line, its orders and train services;
+                crawling its franchise into a line, its orders and train services; backend/map: your list as
+                franchise lines, Map Rewind, Shared carriage and the lists My map reads;
                 backend/library: the lists Home and the anime page read, every status and progress write to
                 your AniList list, checked first, what each list action saves, and Rapid rating's scores)
   platform/     what differs between a browser and the Mac app, as actions a page asks for (save-image.ts,
