@@ -7,7 +7,7 @@ import { chime } from '../../chime.js';
 import { passCard, showCard } from '../sharing/share.js';
 import { picker } from '../../themes.js';
 import { lock } from '../../lock.js';
-import { saveChecked, type Item } from '../../backend/library/index.js';
+import { saveChecked, nextEpisode } from '../../backend/library/index.js';
 import { describeEntry, notSaved } from '../../plan.js';
 
 header();
@@ -186,13 +186,14 @@ function renderCurrent(user: Rider, list: Current[]): void {
     const id = Number(b.dataset['plus']);
     void once(id, async () => {
       b.disabled = true;
-      const total = Number(b.dataset['total']), final = Number(b.dataset['final']), seen = shown.get(id);
-      const progress = (seen?.progress ?? 0) + 1, done = final > 0 && progress >= final;
-      const item: Item = { id, seen, change: { progress, ...(done ? { status: 'COMPLETED' as const } : {}) } };
-      const r = await saveChecked([item]);
+      const total = Number(b.dataset['total']), seen = shown.get(id);
+      // only a known final count completes the show (data-final is 0 while it airs with no end announced)
+      const change = nextEpisode(seen, { episodes: Number(b.dataset['final']) || null });
+      if (!change) { b.remove(); return; } // already at the final episode: nothing to log
+      const r = await saveChecked([{ id, seen, change }]);
       const now = r.saved.get(id);
       if (now) {
-        const p = now.progress ?? progress, finished = now.status === 'COMPLETED';
+        const p = now.progress ?? change.progress, finished = now.status === 'COMPLETED';
         shown.set(id, { status: now.status, progress: p });
         draw(b, p, total);
         chime(finished ? 'done' : 'tick');
