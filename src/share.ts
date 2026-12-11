@@ -3,6 +3,7 @@
 // the Mac app proxies pictures instead, see img below).
 import { toast, safeFilename } from './ui.js';
 import { inApp } from './api.js';
+import { saveImage, saveImageLabel } from './platform/save-image.js';
 import type { ScoreText } from './stubs.js';
 
 // What each card draws. The pages build these from what they show.
@@ -469,7 +470,6 @@ export async function showCard(make: () => Promise<HTMLCanvasElement>, name: str
   const blob = await new Promise<Blob | null>(r => c.toBlob(r, 'image/png'));
   if (!blob) { toast("Couldn't save the card in this browser."); return; }
   const url = URL.createObjectURL(blob), file = new File([blob], filename, { type: 'image/png' });
-  const native = window.webkit?.messageHandlers?.animetro; // the Mac app saves through a native Save dialog
   const d = document.createElement('dialog');
   d.className = 'gate share-dialog';
   d.innerHTML = `<form method="dialog">
@@ -478,18 +478,14 @@ export async function showCard(make: () => Promise<HTMLCanvasElement>, name: str
       <button class="btn ghost" value="close">Close</button>
       ${navigator.clipboard && 'ClipboardItem' in window ? '<button class="btn ghost" type="button" data-copy>Copy image</button>' : ''}
       ${navigator.canShare?.({ files: [file] }) ? '<button class="btn ghost" type="button" data-share>Share…</button>' : ''}
-      ${native ? '<button class="btn" type="button" data-save>Save image…</button>' : `<a class="btn" href="${url}" download="${filename}">Save image</a>`}
+      <button class="btn" type="button" data-save>${saveImageLabel()}</button>
     </div></form>`;
   document.body.append(d);
   d.addEventListener('close', () => { URL.revokeObjectURL(url); d.remove(); });
   d.querySelector('[data-copy]')?.addEventListener('click', () =>
     void navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]).then(() => toast('Image copied.'), () => toast("Couldn't copy. Save it instead.")));
   d.querySelector('[data-share]')?.addEventListener('click', () => void navigator.share({ files: [file] }).catch(() => {}));
-  d.querySelector('[data-save]')?.addEventListener('click', () => {
-    // the picture as base64 (a data: URL is "data:image/png;base64,<data>")
-    const fr = new FileReader();
-    fr.onload = () => native?.postMessage({ type: 'save', name: filename, data: typeof fr.result === 'string' ? fr.result.split(',')[1] : undefined });
-    fr.readAsDataURL(blob);
-  });
+  // a download in a browser, the Save dialog in the Mac app (src/platform/save-image.ts)
+  d.querySelector('[data-save]')?.addEventListener('click', () => void saveImage(blob, filename).catch(() => toast("Couldn't save the image.")));
   d.showModal();
 }
