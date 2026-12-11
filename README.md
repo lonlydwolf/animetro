@@ -67,7 +67,8 @@ src/            the app's scripts, in TypeScript: one module per page, plus anil
   frontend/     screens by feature: what a page shows and does (frontend/profile/pass.ts is My pass,
                 frontend/sharing/share.ts draws the share cards and their dialog)
   backend/      data and rules by feature, each with an index.ts holding the operations screens may use
-                (backend/profile: getProfile(), the rider rank; backend/discovery: the taste match)
+                (backend/profile: getProfile(), the rider rank; backend/discovery: the taste match;
+                backend/library: every write to your AniList list, checked first, and what each list action saves)
   platform/     what differs between a browser and the Mac app, as actions a page asks for (save-image.ts,
                 window.ts), with each host's way in browser/ and macos/ (macos/bridge.ts alone messages the app)
 web/            the app: one HTML page per screen, css/, img/, and js/ (src/ compiled by `npm run build`; not in git)
