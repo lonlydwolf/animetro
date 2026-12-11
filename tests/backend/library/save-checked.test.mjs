@@ -109,6 +109,18 @@ test('a batch AniList only partly saves: report what went in and what did not', 
   assert.equal(planReport(out, 3), "Added 2 to Planning; 1 didn't go through (Saved 2 of 3. The rest didn't go through; try again); try again.");
 });
 
+test('a save AniList confirms without saying what it saved keeps the status it was saved under', async () => {
+  // a +1 is progress only; an answer missing the entry's fields must not leave the page with no status to show
+  const r = rig(new Map([[1, entry(1, 'CURRENT', 3)]]), { save: async () => ({ m0: { mediaId: 1, status: null, progress: null } }) });
+  const out = await saveChecked([{ id: 1, seen: entry(1, 'CURRENT', 3), change: { progress: 4 } }], r.deps);
+  assert.deepEqual(out.saved.get(1), { mediaId: 1, status: 'CURRENT', progress: 4 });
+  // the same when AniList saved it but the batch failed elsewhere
+  const err = Object.assign(new Error('Saved 1 of 2.'), { saved: [1] });
+  const r2 = rig(new Map([[1, entry(1, 'PAUSED', 3)], [2, entry(2, 'CURRENT', 0)]]), { save: async () => { throw err; } });
+  const out2 = await saveChecked([{ id: 1, seen: entry(1, 'PAUSED', 3), change: { progress: 4 } }, { id: 2, seen: entry(2, 'CURRENT', 0), change: { progress: 1 } }], r2.deps);
+  assert.deepEqual([out2.saved.get(1), out2.unknown], [{ mediaId: 1, status: 'PAUSED', progress: 4 }, [2]]);
+});
+
 test('current() false after the lookup: dropped without saving', async () => {
   const r = rig(new Map());
   const out = await addToPlanning([1], { ...r.deps, current: () => false });

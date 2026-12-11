@@ -136,17 +136,20 @@ async function checkAndSave(items: Item[], { identity: who = identity, lookup = 
   try {
     // one attempt, now: a resend after a rate-limit wait would act on a check that may no longer hold
     const d = await save(go.map(x => ({ mediaId: x.id, ...x.change })), { retry: false, reserved: true });
-    // AniList's answer for each entry, or (no status in it) what was asked for
-    go.forEach((x, i) => { const e = d?.[`m${i}`]; out.saved.set(x.id, e?.status ? { ...e, mediaId: e.mediaId ?? x.id } : { mediaId: x.id, ...x.change }); });
+    // AniList's answer for each entry, or (no status in it) the entry just checked with the change applied
+    go.forEach((x, i) => { const e = d?.[`m${i}`]; out.saved.set(x.id, e?.status ? { ...e, mediaId: e.mediaId ?? x.id } : asked(x)); });
   } catch (err) {
     if (err instanceof RateLimited) { out.rateLimited = true; return out; }
     out.error = err instanceof Error ? err : new Error(String(err));
     // a batch AniList only partly saved (a test's stand-in save may throw a plain error with saved on it)
     const ok = new Set<number>(err instanceof PartialSave ? err.saved : (err as { saved?: number[] } | null)?.saved || []);
-    for (const x of go) if (ok.has(x.id)) out.saved.set(x.id, { mediaId: x.id, ...x.change }); else out.unknown.push(x.id);
+    for (const x of go) if (ok.has(x.id)) out.saved.set(x.id, asked(x)); else out.unknown.push(x.id);
   }
   return out;
 }
+// What a save AniList confirmed without saying what it saved leaves: the entry the check found (the one the page
+// showed), with the change on top. So a progress-only save keeps the status it was saved under.
+const asked = (x: Item): SavedEntry => ({ mediaId: x.id, ...(x.seen ? { status: x.seen.status, progress: x.seen.progress } : {}), ...x.change });
 
 // "Add to Planning" for shows the page showed as not on your list.
 export const addToPlanning = (ids: number[], deps?: Deps): Promise<Checked> => saveChecked(ids.map(id => ({ id, seen: undefined, change: { status: 'PLANNING' } })), deps);
