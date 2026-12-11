@@ -158,20 +158,21 @@ function renderCurrent(user: Rider, list: Current[]): void {
   if (!el) return;
   el.innerHTML = list.map(({ progress, media: m }) => {
     // total = episodes out so far (for the bar); only a known final count can complete the show
-    const total = m.episodes || (m.nextAiringEpisode ? m.nextAiringEpisode.episode - 1 : 0), final = m.episodes || 0;
+    const total = m.episodes || (m.nextAiringEpisode ? m.nextAiringEpisode.episode - 1 : 0);
     return `
       <div class="journey${nsfw(m)}" style="--c:${tint(m, 'var(--platform)')}">
         <a href="line.html?id=${m.id}"><img src="${cover(m, 'medium')}" alt=""></a>
         <div><a href="anime.html?id=${m.id}" style="text-decoration:none"><b>${esc(title(m))}</b></a>
           <div class="bar"><i style="width:${total ? Math.min(100, (progress / total) * 100) : 0}%"></i></div>
           <small>Episode <span data-progress>${progress}</span>${total ? ` of ${total}` : ''}</small></div>
-        ${user.canWrite && (!total || progress < total) ? `<button class="tag add" data-plus="${m.id}" data-total="${total}" data-final="${final}">+1</button>` : ''}
+        ${user.canWrite && (!total || progress < total) ? `<button class="tag add" data-plus="${m.id}" data-total="${total}">+1</button>` : ''}
       </div>`;
   }).join('');
   // What each card shows (these are your Watching entries). A +1 is saved only if AniList still has the entry like
   // that (saveChecked), and AniList's answer, saved or changed elsewhere, is what the card shows next.
   type Shown = Pick<MediaList, 'status' | 'progress'>;
   const shown = new Map(list.map(({ progress, media: m }): [number, Shown] => [m.id, { status: 'CURRENT', progress }]));
+  const shows = new Map(list.map(({ media: m }) => [m.id, m]));
   const once = lock<number>(); // one save per show at a time
   const draw = (b: HTMLElement, p: number, total: number) => {
     const journey = b.closest('.journey');
@@ -187,8 +188,8 @@ function renderCurrent(user: Rider, list: Current[]): void {
     void once(id, async () => {
       b.disabled = true;
       const total = Number(b.dataset['total']), seen = shown.get(id);
-      // only a known final count completes the show (data-final is 0 while it airs with no end announced)
-      const change = nextEpisode(seen, { episodes: Number(b.dataset['final']) || null });
+      // the show itself, not the bar's total: only a known final count completes it, never the episodes aired so far
+      const change = nextEpisode(seen, shows.get(id));
       if (!change) { b.remove(); return; } // already at the final episode: nothing to log
       const r = await saveChecked([{ id, seen, change }]);
       const now = r.saved.get(id);
@@ -196,6 +197,8 @@ function renderCurrent(user: Rider, list: Current[]): void {
         const p = now.progress ?? change.progress, finished = now.status === 'COMPLETED';
         shown.set(id, { status: now.status, progress: p });
         draw(b, p, total);
+        // moved off Watching elsewhere just before the save (it saved only the episode): no +1 here, as below
+        if (now.status && now.status !== 'CURRENT') b.remove();
         chime(finished ? 'done' : 'tick');
         toast(finished ? 'Completed. End of the line!' : `Episode ${p} logged`);
       } else if (r.changed.has(id)) {
