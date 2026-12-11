@@ -1,10 +1,10 @@
-// Home's +1 keeps keyboard focus through a slow save that ends in a full redraw (web/js/focus.js).
+// Home's +1 keeps keyboard focus through a slow save that ends in a full redraw (web/js/frontend/home/focus.js).
 // A stand-in DOM: a document with an <body>, a header outside the redrawn region, and a region whose controls are
 // replaced by new ones on every redraw, the way Home's render() replaces #page.
-import './setup.mjs';
+import '../../setup.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { holdFocus, refocus } from '../web/js/focus.js';
+import { holdFocus, refocus } from '../../../web/js/frontend/home/focus.js';
 
 function dom() {
   const doc = new EventTarget();

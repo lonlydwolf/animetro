@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { youtubeId } from '../web/js/trailer.js';
+import { youtubeId } from '../../../web/js/backend/anime/trailer.js';
 
 test('a normal YouTube trailer id passes through', () => {
   assert.equal(youtubeId({ id: 'dQw4w9WgXcQ', site: 'youtube' }), 'dQw4w9WgXcQ');

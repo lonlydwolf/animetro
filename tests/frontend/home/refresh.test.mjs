@@ -1,7 +1,6 @@
-import './setup.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { refresher, refreshes } from '../web/js/refresh.js';
+import { refresher, refreshes } from '../../../web/js/frontend/home/refresh.js';
 
 const s = 1000; // ms
 

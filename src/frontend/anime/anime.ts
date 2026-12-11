@@ -1,15 +1,12 @@
 import type { ExternalLink, FuzzyDate, Media, MediaListStatus, MediaTag, Rider, StreamingEpisode } from '../../anilist.js';
 import { title, plainText, prefs, inApp, store } from '../../api.js';
 import { header, $, $maybe, closest, esc, message, qs, FORMAT, STATUS, statusLabel, minutes, countdown, cards, toast, fail, listNote, adultGate, nsfw, safeUrl, safeColor, cover, tint, type CardMedia } from '../../ui.js';
-import { siteLinks, type SiteLink } from '../../streams.js';
 import { chime } from '../../chime.js';
-import { finishOdds } from '../../odds.js';
 import { kitsuId, kitsuRange, rows, epState, episodeTotal, airedCount, recapMode, PAGE, type EpisodeRow, type EpState, type KitsuEpisode } from '../../backend/episodes/index.js';
 import { recapOn, recapPanel } from '../episodes/recap.js';
-import { youtubeId } from '../../trailer.js';
-import { memo } from '../../memo.js';
-import { saveChecked, riderList, nextEpisode, watchedUpTo, chooseStatus, listHistory, type Change, type Entry, type SavedEntry } from '../../backend/library/index.js';
-import { getAnime, streamingEpisodes, type AnimeMedia } from '../../backend/anime/index.js';
+import { memo } from './memo.js';
+import { saveChecked, riderList, nextEpisode, watchedUpTo, chooseStatus, listHistory, finishOdds, type Change, type Entry, type SavedEntry } from '../../backend/library/index.js';
+import { getAnime, streamingEpisodes, siteLinks, youtubeId, type AnimeMedia, type SiteLink } from '../../backend/anime/index.js';
 import { notSaved, describeEntry } from '../library/plan.js';
 import { jinglesOn, setJingles, onJinglesChange, findThemes, pickSource, withoutOgg, unplayable, lengthTrusted, type CanPlay, type Source, type Theme, type Themes } from '../../backend/jingles/index.js';
 

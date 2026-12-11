@@ -1,6 +1,6 @@
 // When Home should ask AniList again: after you come back from being away a while, and when a countdown on the page
 // reaches zero (the episode is out, so the show moves from waiting to ready). Pure: callers pass the clock in ms and
-// countdown times in AniList's seconds, so tests/refresh.test.mjs runs it.
+// countdown times in AniList's seconds, so tests/frontend/home/refresh.test.mjs runs it.
 export const AWAY = 60e3, GAP = 60e3, RETRIES = 5;
 
 export interface Refresher {
@@ -30,7 +30,7 @@ export function refresher({ away = AWAY, gap = GAP, retries = RETRIES }: { away?
   };
 }
 
-// The refresh itself, with the page's parts passed in so tests/refresh.test.mjs can drive it:
+// The refresh itself, with the page's parts passed in so tests/frontend/home/refresh.test.mjs can drive it:
 //   load(): fresh data; show(d): put it on the page; saves(): +1 saves started so far; busy(): not now (a save in
 //   flight, a card leaving, nobody signed in); editing(): you're typing in a field on the page; ats(): countdown
 //   times on the page; now(): the clock.

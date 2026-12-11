@@ -1,11 +1,11 @@
 // "Will I finish it?": your chance of finishing a show, from what you finished and dropped before.
-// Pure logic so test/check.mjs can run it. Inputs are AniList list entries:
+// Pure logic (no DOM, no network), so it runs in plain Node. Inputs are AniList list entries:
 // { status, updatedAt, media: { episodes, format, genres, status } }.
 //
 // How: start from your overall finish rate, then nudge it by how you do with shows of the same length,
 // format and genres. Each group's rate is pulled toward your overall rate until it has enough titles
 // (so 3 dropped OVAs don't swing everything), and genres share one vote between them.
-import type { Media, MediaList } from './anilist.js';
+import type { Media, MediaList } from '../../anilist.js';
 
 type Show = Pick<Media, 'episodes' | 'format' | 'genres' | 'status' | 'nextAiringEpisode'>;
 /** A list entry as finishOdds reads it. */

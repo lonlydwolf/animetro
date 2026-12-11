@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { memo } from '../web/js/memo.js';
+import { memo } from '../../../web/js/frontend/anime/memo.js';
 
 test('one call per key, however often it is asked', async () => {
   let calls = 0;

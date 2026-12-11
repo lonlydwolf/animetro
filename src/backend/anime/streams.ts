@@ -6,7 +6,7 @@
 //   a search page with {q} for the title (checked against each site),
 //   or just the homepage, in which case Animetro copies the title for you to paste.
 // Logos are bundled in img/sites/<host>.png (from everythingmoe's icons; their server is blocked on some networks).
-import type { Media } from './anilist.js';
+import type { Media } from '../../anilist.js';
 
 type Site = readonly [name: string, url: string, tags?: string];
 export const ANIME_SITES: readonly Site[] = [

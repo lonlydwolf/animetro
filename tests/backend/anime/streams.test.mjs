@@ -1,8 +1,7 @@
-import './setup.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { searchTerm, siteLinks, ANIME_SITES, HENTAI_SITES } from '../web/js/streams.js';
+import { searchTerm, siteLinks, ANIME_SITES, HENTAI_SITES } from '../../../web/js/backend/anime/streams.js';
 
 test('the search term drops the season subtitle but keeps titles like Re:Zero whole', () => {
   assert.equal(searchTerm({ title: { romaji: 'Kimetsu no Yaiba: Yuukaku-hen' } }), 'Kimetsu no Yaiba');
@@ -23,6 +22,6 @@ test('18+ titles get the hentai list', () => {
 
 test('every site has its bundled logo', () => {
   for (const x of [...siteLinks({ title: { romaji: 'X' } }), ...siteLinks({ title: { romaji: 'X' }, isAdult: true })]) {
-    assert.ok(existsSync(new URL('../web/' + x.icon, import.meta.url)), x.icon);
+    assert.ok(existsSync(new URL('../../../web/' + x.icon, import.meta.url)), x.icon);
   }
 });

@@ -1,7 +1,6 @@
-import './setup.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { scale } from '../web/js/scale.js';
+import { scale } from '../../../web/js/backend/library/scale.js';
 
 test('ten-point formats get 1-10 with 0 as the tenth key', () => {
   for (const f of ['POINT_10', 'POINT_10_DECIMAL', undefined]) {

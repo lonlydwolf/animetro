@@ -3,9 +3,8 @@
 // out of order. A show only leaves the queue for good once AniList has its score.
 import { me, title, prefs } from '../../api.js';
 import { header, $, esc, toast, fail, cover, tint, nsfw, FORMAT, closest } from '../../ui.js';
-import { scale, type ScoreButton } from '../../scale.js';
 import { reportSavesInFlight } from '../../platform/window.js';
-import { unscored, saveScore, finishedOn, type Unscored } from '../../backend/library/index.js';
+import { unscored, saveScore, finishedOn, scale, type ScoreButton, type Unscored } from '../../backend/library/index.js';
 
 // A show waiting for its score. seq numbers its saves; saved is the score AniList last confirmed.
 type Entry = Unscored & { seq?: number; saved?: number };

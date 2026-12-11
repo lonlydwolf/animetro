@@ -1,5 +1,5 @@
 // Keeping keyboard focus through a save that ends in a full redraw (Home's +1 and Mark completed).
-// The document and the redrawn region come in as arguments, so tests/focus.test.mjs drives it with a stand-in DOM.
+// The document and the redrawn region come in as arguments, so tests/frontend/home/focus.test.mjs drives it with a stand-in DOM.
 
 // Call before disabling `button` for the save. Disabling a focused button drops focus to <body> (Chrome), so that
 // alone doesn't count as leaving; focusing or clicking anything during the save does.

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { lock } from '../web/js/lock.js';
+import { lock } from '../../../web/js/frontend/profile/lock.js';
 
 const later = (v, ms = 10) => new Promise(r => setTimeout(() => r(v), ms));
 

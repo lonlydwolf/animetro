@@ -1,6 +1,6 @@
 // The library feature as screens see it: your list entries for the shows a page shows, the checked save that every
-// status and progress change goes through, the rules for what each list action saves, and Rapid rating's unscored
-// shows and score saves. Screens import this file only.
+// status and progress change goes through, the rules for what each list action saves, Rapid rating's unscored shows,
+// buttons and score saves, and how likely you are to finish a show. Screens import this file only.
 export {
   listedStatus, riderList, slotState, isListStatus, unchanged, saveChecked, addToPlanning,
   type Entry, type Who, type Lookup, type LookupOptions, type Save, type RiderList, type SlotState,
@@ -9,4 +9,6 @@ export {
 export { watchedUpTo, nextEpisode, markCompleted, chooseStatus, type Change, type Progressed } from './progress.js';
 export { unscored, saveScore, finishedOn, type Unscored, type Unrated } from './rating.js';
 export { watchingLists, type WatchEntry, type WatchLists } from './watching.js';
+export { scale, type ScoreButton } from './scale.js';
 export { listHistory, type Started } from './history.js';
+export { finishOdds } from './odds.js';

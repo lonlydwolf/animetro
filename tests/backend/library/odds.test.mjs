@@ -1,7 +1,6 @@
-import './setup.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { finishOdds, outcome } from '../web/js/odds.js';
+import { finishOdds, outcome } from '../../../web/js/backend/library/odds.js';
 
 const h = (status, episodes, genres, format = 'TV') => ({ status, media: { episodes, genres, format } });
 const history = [

@@ -2,7 +2,7 @@
 // it last changed. The anime page's "Will you finish it?" (odds.ts) works from this.
 import type { Media, MediaListCollection } from '../../anilist.js';
 import { gql } from '../../api.js';
-import type { Past } from '../../odds.js';
+import type { Past } from './odds.js';
 
 /** One show you started, as listHistory() asks for it. */
 export type Started = Past & { media: Pick<Media, 'id'> };

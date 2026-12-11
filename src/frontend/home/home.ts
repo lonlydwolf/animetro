@@ -4,8 +4,8 @@ import { header, $, $maybe, esc, countdown, minutes, toast, fail, cover, tint, n
 import { remaining, fit, ago, type Remaining } from '../../backend/episodes/index.js';
 import { chime, soundOn, setSound } from '../../chime.js';
 import { recapOn, setRecap } from '../episodes/recap.js';
-import { holdFocus, refocus } from '../../focus.js';
-import { refreshes } from '../../refresh.js';
+import { holdFocus, refocus } from './focus.js';
+import { refreshes } from './refresh.js';
 import { saveChecked, nextEpisode, markCompleted, watchingLists, type WatchEntry, type WatchLists } from '../../backend/library/index.js';
 import { describeEntry, notSaved } from '../library/plan.js';
 
