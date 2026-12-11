@@ -21,7 +21,7 @@ test('no page sends its own SaveMediaListEntry with a status or progress', () =>
 });
 
 test('the pages that change your list use saveChecked', () => {
-  for (const f of ['line.js', 'anime.js', 'home.js', 'pass.js']) {
+  for (const f of ['line.js', 'anime.js', 'home.js', 'frontend/profile/pass.js']) {
     assert.ok(files.includes(f), `${f} is where this check expects it`);
     assert.match(src(f), /\bsaveChecked\b|\baddToPlanning\b/, f);
   }
