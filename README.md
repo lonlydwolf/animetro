@@ -61,8 +61,7 @@ npm run lint
 
 ```
 src/            the app's scripts, in TypeScript: screens, the data and rules behind them, and what differs between
-                hosts, in the three folders below. Three files are still to move: api.ts (AniList requests and
-                login), anilist.ts (AniList's data as types) and title.ts (a show's name).
+                hosts, in three folders:
   frontend/     screens by feature: what a page shows and does (frontend/home/home.ts is Home,
                 frontend/anime/anime.ts the anime page, frontend/profile/pass.ts My pass,
                 frontend/rating/rate.ts Rapid rating, frontend/watch-order/line.ts the watch-order line,
@@ -78,21 +77,23 @@ src/            the app's scripts, in TypeScript: screens, the data and rules be
                 (backend/profile: getProfile(), the rider rank; backend/discovery: For you's picks and taste
                 match, what's on, Explore's filters and results, the gacha's pulls, and the ticket classes;
                 backend/anime: a show's details, streaming links and sites, and trailer; backend/watch-order:
-                suggesting and finding a series, crawling its franchise into a line, its orders and train services; backend/map: your list as
-                franchise lines, Map Rewind, Shared carriage and the lists My map reads; backend/history: the
+                suggesting and finding a series, crawling its franchise into a line, its orders and train
+                services; backend/map: your list as franchise lines, Map Rewind, Shared carriage and the lists My map reads; backend/history: the
                 timeline, streaks, Year on the rails, ticket stubs and the activity they're read from;
                 backend/episodes: episode lists with Kitsu's titles, what fits your time, recaps and what airs
                 when; backend/jingles: themes from AnimeThemes, the Opening jingles setting and the quiz;
                 backend/sync: the Simkl login, what a backup would change, and sending it one write a second;
                 backend/library: the lists Home and the anime page read, every status and progress write to
                 your AniList list, checked first, what each list action saves, Rapid rating's buttons and
-                scores, and your chance of finishing a show)
+                scores, and your chance of finishing a show; backend/account: who is riding, logging in and out;
+                backend/integrations/anilist: every request to AniList (gql.ts), its rate limit, the short
+                cache, AniList's data as types, and what describes a show)
   platform/     what differs between a browser and the Mac app, as actions a page asks for (save-image.ts,
-                window.ts), with each host's way in browser/ and macos/ (macos/bridge.ts alone messages the app)
+                window.ts), what the device keeps (storage.ts) and which host this is (host.ts), with each host's way in browser/ and macos/ (macos/bridge.ts alone messages the app)
 web/            the app: one HTML page per screen, css/, img/, and js/ (src/ compiled by `npm run build`; not in git)
 macos/          the Mac app: Animetro.swift, Info.plist, icon, build.sh, dev.sh, selftest.sh,
                 test.sh and its Swift unit tests in tests/
-tests/          node:test unit tests per module (tests/backend/<feature>/, tests/frontend/<feature>/ and tests/platform/), plus structure checks
+tests/          node:test unit tests in the same folders as src/, plus checks across the whole app (imports, pages, list writes)
 .github/        CI, release workflow, Dependabot, issue and pull request templates
 ```
 
