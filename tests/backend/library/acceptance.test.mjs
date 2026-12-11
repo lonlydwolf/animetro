@@ -7,7 +7,7 @@
 import '../../setup.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { saveChecked, nextEpisode, watchedUpTo, markCompleted, chooseStatus } from '../../../web/js/backend/library/index.js';
+import { saveChecked, listedStatus, nextEpisode, watchedUpTo, markCompleted, chooseStatus } from '../../../web/js/backend/library/index.js';
 
 const deferred = () => { let resolve; const promise = new Promise(r => (resolve = r)); return { promise, resolve }; };
 // AniList as the library sees it: `list` is each account's list (Map id -> entry); `tok` is who is signed in now
@@ -37,6 +37,20 @@ test('a stale screen cannot overwrite newer progress: no rule writes over what A
     assert.deepEqual(s.written, [], JSON.stringify(change));
     assert.deepEqual(r.changed.get(7), { mediaId: 7, status: 'CURRENT', progress: 8 }, 'the screen is told what AniList has');
     assert.equal(list.A.get(7).progress, 8);
+  }
+});
+
+test('…nor when AniList answers the check with an entry an error left half empty', async () => {
+  // the screen shows episode 0; AniList has 8, but answers with progress (or status) nulled by an error. gql()
+  // hands back the data of a partial answer, so this goes through the real lookup with AniList's reply stubbed.
+  for (const nulled of [{ progress: null }, { status: null }, { progress: undefined }]) {
+    const s = anilist({ A: new Map() });
+    const answer = { Viewer: { id: 42 }, p0: { mediaList: [{ mediaId: 7, status: 'CURRENT', progress: 8, updatedAt: 1, ...nulled }] } };
+    const lookup = (user, ids, _query, options) => listedStatus(user, ids, async () => answer, options);
+    const shown = { status: 'CURRENT', progress: 0 };
+    const r = await saveChecked([{ id: 7, seen: shown, change: nextEpisode(shown, twelve) }], { ...s.deps, lookup });
+    assert.deepEqual(s.written, [], JSON.stringify(nulled));
+    assert.deepEqual(r.unknown, [7], 'reported as not checked, not as saved or changed');
   }
 });
 

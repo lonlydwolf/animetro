@@ -123,7 +123,15 @@ async function checkAndSave(items: Item[], { identity: who = identity, lookup = 
   if (moved()) return drop();
   if (!mine) { out.unknown = ids; return out; }
   const go: Item[] = [];
-  for (const x of items) if (unchanged(x.seen, mine.get(x.id))) go.push(x); else out.changed.set(x.id, mine.get(x.id) ?? null);
+  for (const x of items) {
+    const now = mine.get(x.id);
+    // AniList can answer with an entry whose status or progress an error nulled; comparing that with the entry the
+    // page showed would read as "progress 0" and let an old screen write over newer progress. Not knowing is unknown:
+    // nothing is saved. (A page that showed no entry needs only to know there is one: that is changed, as below.)
+    if (x.seen && now && !(isListStatus(now.status) && Number.isInteger(now.progress))) out.unknown.push(x.id);
+    else if (unchanged(x.seen, now)) go.push(x);
+    else out.changed.set(x.id, now ?? null);
+  }
   if (!go.length) return out;
   try {
     // one attempt, now: a resend after a rate-limit wait would act on a check that may no longer hold
