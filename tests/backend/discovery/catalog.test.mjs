@@ -3,7 +3,7 @@
 import '../../setup.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { whatsOn } from '../../../web/js/backend/discovery/index.js';
+import { whatsOn, filterOptions, browse } from '../../../web/js/backend/discovery/index.js';
 
 const asked = [];
 let answer = () => ({});
@@ -24,4 +24,26 @@ test("what's on: trending as sent, and the next four popular episodes, 18+ only 
   const on = await whatsOn({ adult: true, now: 501 });
   assert.equal(asked.at(-1).variables.a, undefined);
   assert.deepEqual(on.soon.map(a => a.media.id), [10, 12, 13, 14]);
+});
+
+test('filter options: Hentai and 18+ tags only with 18+ on; every tag name is known either way', async () => {
+  answer = () => ({ GenreCollection: ['Action', 'Hentai'], MediaTagCollection: [{ name: 'Magic', isAdult: false }, { name: 'Nudity', isAdult: true }] });
+  const off = await filterOptions({ adult: false });
+  assert.deepEqual([off.genres, off.tags, [...off.known]], [['Action'], ['Magic'], ['Magic', 'Nudity']]);
+  const on = await filterOptions({ adult: true });
+  assert.deepEqual([on.genres, on.tags], [['Action', 'Hentai'], ['Magic', 'Nudity']]);
+});
+
+test("browse: one page of results; new to me leaves out what you've seen", async () => {
+  localStorage.setItem('animetro.user', 'Rin');
+  answer = body => (/User\(name/.test(body.query) ? { User: { id: 7, name: 'Rin', avatar: { large: '' }, options: {} } }
+    : body.query.includes('entries{ mediaId status }') ? { MediaListCollection: { lists: [{ entries: [{ mediaId: 3, status: 'COMPLETED' }, { mediaId: 4, status: 'PLANNING' }] }] } }
+    : { Page: { pageInfo: { hasNextPage: true }, media: [{ id: 1 }] } });
+  const choice = { q: '', genres: [], tags: [], ticket: 'teen', format: '', status: '', season: '', year: 0, score: 0, sort: 'SCORE_DESC' };
+  const got = await browse(choice, { adult: false, page: 2, fresh: false });
+  assert.deepEqual(got, { pageInfo: { hasNextPage: true }, media: [{ id: 1 }] });
+  const v = asked.at(-1).variables;
+  assert.deepEqual([v.page, v.adult, v.genre_not_in, v.not, v.sort], [2, false, ['Ecchi', 'Hentai'], undefined, ['SCORE_DESC']]);
+  await browse(choice, { adult: false, page: 1, fresh: true });
+  assert.deepEqual(asked.at(-1).variables.not, [3], 'Planning still counts as new');
 });

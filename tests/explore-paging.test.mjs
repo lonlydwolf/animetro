@@ -18,7 +18,7 @@ const newSearch = () => $('#reset').onclick();
 const skip = !supported && 'needs module.registerHooks';
 
 test('explore loads its first page', { skip }, async () => {
-  await import('../web/js/explore.js');
+  await import('../web/js/frontend/discovery/explore.js');
   await settle();
   assert.deepEqual(asked, [1]);
   assert.match(results().innerHTML, /q-p1/);

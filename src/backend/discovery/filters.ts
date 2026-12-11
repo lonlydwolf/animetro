@@ -1,4 +1,5 @@
-// Ticket classes: AniList has no official age rating, so Explore and the gacha estimate one from genres and tags.
+// What the browsing filters let through. Ticket classes: AniList has no official age rating, so Explore and the gacha
+// estimate one from genres and tags. And Explore's choices as AniList's variables.
 // Pure functions, with no DOM, storage or network, so they run in plain Node (tests/backend/discovery/filters.test.mjs).
 // The rider's 18+ setting comes in as `adult`.
 
@@ -33,3 +34,23 @@ export const tickets = (adult: boolean): [TicketKey, Ticket][] =>
 export const chosenTicket = (asked: unknown, adult: boolean): TicketKey => (isTicket(asked) && (!CLASSES[asked].gated || adult) ? asked : 'mature');
 /** AniList's isAdult argument for a class: its own rule, else false unless 18+ is on (undefined allows everything). */
 export const ticketAdult = (t: Ticket, adult: boolean): boolean | undefined => t.isAdult ?? (adult ? undefined : false);
+
+/** What a rider picked on Explore's filters, as the form holds it (an empty field is '' or null). */
+export interface BrowseChoice {
+  q: string | null; genres: string[]; tags: string[]; ticket: TicketKey;
+  format: string | null; status: string | null; season: string | null; year: number; score: number; sort: string | null;
+}
+/** AniList's variables for Explore's query. An empty field is left out (undefined), so it doesn't filter. Picking
+ * the Hentai genre asks for 18+ titles whatever the ticket says. */
+export function browseVars(c: BrowseChoice, adult: boolean) {
+  const t = ticket(c.ticket, adult);
+  const or = <T>(v: T) => v || undefined;
+  return {
+    adult: c.genres.includes('Hentai') ? true : ticketAdult(t, adult),
+    search: or(c.q),
+    genre_in: or(c.genres.length && c.genres), tag_in: or(c.tags.length && c.tags),
+    genre_not_in: or(t.genre_not_in.length && t.genre_not_in), tag_not_in: or(t.tag_not_in.length && t.tag_not_in),
+    format: or(c.format), status: or(c.status), season: or(c.season), seasonYear: or(c.year),
+    score: or(c.score), sort: c.q ? ['SEARCH_MATCH', c.sort] : [c.sort],
+  };
+}

@@ -1,7 +1,6 @@
-import type { MediaTag, PageInfo } from './anilist.js';
-import { gql, CARD, prefs, me, seenIds } from './api.js';
-import { header, $, esc, message, qs, cards, fail, toast, adultGate, type CardMedia } from './ui.js';
-import { isTicket, ticket as ticketClass, tickets, chosenTicket, ticketAdult } from './backend/discovery/index.js';
+import { prefs, me } from '../../api.js';
+import { header, $, esc, message, qs, cards, fail, toast, adultGate } from '../../ui.js';
+import { isTicket, ticket as ticketClass, tickets, chosenTicket, filterOptions, browse, type BrowseChoice } from '../../backend/discovery/index.js';
 
 header();
 const form = $<HTMLFormElement>('#filters');
@@ -11,22 +10,14 @@ const state: Partial<Record<string, string>> = Object.fromEntries(qs());
 let tags = (state['tags'] || '').split(',').filter(Boolean);
 let page = 1, seq = 0;
 
-const Q = `query($page:Int,$adult:Boolean,$not:[Int],$search:String,$genre_in:[String],$tag_in:[String],$genre_not_in:[String],$tag_not_in:[String],
-  $format:MediaFormat,$season:MediaSeason,$seasonYear:Int,$status:MediaStatus,$score:Int,$sort:[MediaSort]){
-  Page(page:$page,perPage:30){ pageInfo{hasNextPage}
-    media(type:ANIME,isAdult:$adult,id_not_in:$not,search:$search,genre_in:$genre_in,tag_in:$tag_in,genre_not_in:$genre_not_in,tag_not_in:$tag_not_in,
-      format:$format,season:$season,seasonYear:$seasonYear,status:$status,averageScore_greater:$score,sort:$sort){ ${CARD} } } }`;
-
 async function setup(): Promise<void> {
-  const d = await gql<{ GenreCollection: string[]; MediaTagCollection: MediaTag[] }>(`{ GenreCollection MediaTagCollection{ name category isAdult } }`);
-  const genres = d.GenreCollection.filter(g => g !== 'Hentai' || prefs.adult());
+  const { genres, tags: tagNames, known } = await filterOptions({ adult: prefs.adult() });
   const chosen = (state['genres'] || '').split(',');
   $('#genres').innerHTML = genres.map(g => `<label><input type="checkbox" name="genre" value="${esc(g)}"${chosen.includes(g) ? ' checked' : ''}><span>${esc(g)}</span></label>`).join('');
-  $('#tag-list').innerHTML = d.MediaTagCollection.filter(t => !t.isAdult || prefs.adult()).map(t => `<option value="${esc(t.name)}">`).join('');
-  const valid = new Set(d.MediaTagCollection.map(t => t.name));
+  $('#tag-list').innerHTML = tagNames.map(t => `<option value="${esc(t)}">`).join('');
   $('#tag-input').addEventListener('change', e => {
     const input = e.target as HTMLInputElement, v = input.value.trim();
-    if (valid.has(v) && !tags.includes(v)) { tags.push(v); renderTags(); void search(); }
+    if (known.has(v) && !tags.includes(v)) { tags.push(v); renderTags(); void search(); }
     input.value = '';
   });
   const ticket = chosenTicket(state['ticket'], prefs.adult());
@@ -44,10 +35,10 @@ function renderTags() {
 }
 $('#tags').addEventListener('change', e => { const tag = (e.target as HTMLElement).dataset['tag']; tags = tags.filter(t => t !== tag); renderTags(); void search(); });
 
-function read() {
+function read(): { fresh: boolean; choice: BrowseChoice } {
   const f = new FormData(form);
   const get = (k: string) => f.get(k) as string | null; // the form has no file inputs
-  const tk = get('ticket') || 'mature', ticket = ticketClass(isTicket(tk) ? tk : 'mature', prefs.adult());
+  const tk = get('ticket') || 'mature', key = isTicket(tk) ? tk : 'mature', ticket = ticketClass(key, prefs.adult());
   const fresh = !!get('fresh');
   const genres = f.getAll('genre') as string[];
   const score = Number(get('score'));
@@ -65,15 +56,9 @@ function read() {
   history.replaceState(null, '', url.size ? `?${url}` : location.pathname);
   const active = [...url.keys()].filter(k => k !== 'sort').length;
   $('#toggle').textContent = active ? `Filters (${active})` : 'Filters';
-  const or = <T>(v: T) => v || undefined;
   return {
     fresh,
-    adult: genres.includes('Hentai') ? true : ticketAdult(ticket, prefs.adult()),
-    search: or(get('q')),
-    genre_in: or(genres.length && genres), tag_in: or(tags.length && tags),
-    genre_not_in: or(ticket.genre_not_in.length && ticket.genre_not_in), tag_not_in: or(ticket.tag_not_in.length && ticket.tag_not_in),
-    format: or(get('format')), status: or(get('status')), season: or(get('season')), seasonYear: or(Number(get('year'))),
-    score: or(score), sort: get('q') ? ['SEARCH_MATCH', get('sort')] : [get('sort')],
+    choice: { q: get('q'), genres, tags, ticket: key, format: get('format'), status: get('status'), season: get('season'), year: Number(get('year')), score, sort: get('sort') },
   };
 }
 
@@ -81,16 +66,13 @@ async function search(more = false) {
   const my = ++seq, current = () => my === seq;
   // the page number is only committed once that page is on screen, so a failed load-more is retried, not skipped
   const next = more ? page + 1 : 1;
-  const { fresh, ...read_ } = read();
-  const vars: typeof read_ & { not?: number[] } = read_;
+  const { fresh, choice } = read();
   const results = $('#results'), btn = $<HTMLButtonElement>('#more');
   if (!more) results.style.opacity = '.4';
   btn.disabled = true;
   try {
-    if (fresh) vars.not = await seenIds();
-    const d = await gql<{ Page: { media: CardMedia[]; pageInfo: PageInfo } }>(Q, { ...vars, page: next });
+    const { media, pageInfo } = await browse(choice, { adult: prefs.adult(), page: next, fresh });
     if (!current()) return;
-    const { media, pageInfo } = d.Page;
     // cards() guards its own write, but a newer search can start before this line resumes
     if (!await cards(results, media, { append: more, current }) || !current()) return;
     page = next;
