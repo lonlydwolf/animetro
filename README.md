@@ -61,7 +61,7 @@ npm run lint
 
 ```
 src/            the app's scripts, in TypeScript: one module per page, plus anilist.ts (AniList's data as types),
-                api.ts, ui.ts, title.ts and the pure logic (odds, streams, simkl), kept apart from the page
+                api.ts, ui.ts, title.ts and the pure logic (odds, streams), kept apart from the page
                 scripts so it can be tested without a browser.
                 Features are moving, one at a time, into:
   frontend/     screens by feature: what a page shows and does (frontend/home/home.ts is Home,
@@ -70,7 +70,7 @@ src/            the app's scripts, in TypeScript: one module per page, plus anil
                 frontend/map/mymap.ts My map and frontend/map/draw.ts its SVG, frontend/discovery/ For you,
                 Search, Explore and the gacha, frontend/history/ History and Ticket stubs,
                 frontend/episodes/ the departures board and the recap panel, frontend/jingles/quiz.ts the
-                quiz; frontend/shell/escape.ts is esc(),
+                quiz, frontend/sync/sync.ts Backup sync; frontend/shell/escape.ts is esc(),
                 frontend/library/plan.ts says what a list save did,
                 frontend/sharing/share.ts draws the share cards and their dialog)
   backend/      data and rules by feature, each with an index.ts holding the operations screens may use
@@ -82,6 +82,7 @@ src/            the app's scripts, in TypeScript: one module per page, plus anil
                 timeline, streaks, Year on the rails, ticket stubs and the activity they're read from;
                 backend/episodes: episode lists with Kitsu's titles, what fits your time, recaps and what airs
                 when; backend/jingles: themes from AnimeThemes, the Opening jingles setting and the quiz;
+                backend/sync: the Simkl login, what a backup would change, and sending it one write a second;
                 backend/library: the lists Home and the anime page read, every status and progress write to
                 your AniList list, checked first, what each list action saves, and Rapid rating's scores)
   platform/     what differs between a browser and the Mac app, as actions a page asks for (save-image.ts,
