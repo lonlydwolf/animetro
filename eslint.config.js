@@ -13,6 +13,13 @@ const THROUGH_INDEX = {
   message: 'Import a backend feature through its index.js (e.g. backend/profile/index.js), not the modules beside it.',
 };
 
+// Outside src/platform/, use a platform action (platform/save-image.js, platform/window.js), not a host's own
+// implementation: the action picks the host, so a screen works the same in a browser and in the Mac app.
+const PLATFORM_ACTION = {
+  regex: '(^|/)platform/(macos|browser)/',
+  message: 'Use a platform action (e.g. platform/save-image.js), not one host\'s implementation of it.',
+};
+
 export default defineConfig([
   { ignores: ['build/', 'node_modules/', 'web/js/'] },
   js.configs.recommended,
@@ -38,12 +45,12 @@ export default defineConfig([
   {
     files: ['src/**/*.ts'],
     ignores: ['src/backend/**', 'src/frontend/**'],
-    rules: { 'no-restricted-imports': ['error', { patterns: [THROUGH_INDEX] }] },
+    rules: { 'no-restricted-imports': ['error', { patterns: [THROUGH_INDEX, PLATFORM_ACTION] }] },
   },
   {
     files: ['src/frontend/**/*.ts'],
     rules: {
-      'no-restricted-imports': ['error', { patterns: [THROUGH_INDEX, {
+      'no-restricted-imports': ['error', { patterns: [THROUGH_INDEX, PLATFORM_ACTION, {
         regex: '(^|/)api\\.js$', importNames: ['gql', 'saveEntries'],
         message: 'A screen asks a backend feature (backend/<feature>/index.js), not AniList itself.',
       }] }],
@@ -52,10 +59,29 @@ export default defineConfig([
   {
     files: ['src/backend/**/*.ts'],
     rules: {
-      'no-restricted-imports': ['error', { patterns: [{
+      'no-restricted-imports': ['error', { patterns: [PLATFORM_ACTION, {
         regex: '(^|/)(frontend/|ui\\.js$)',
         message: 'Backend features run without the UI: no screen code and no DOM helpers (ui.ts), so they can be tested in plain Node.',
       }] }],
+    },
+  },
+  {
+    // One TypeScript owner for the Mac app's messages: src/platform/macos/bridge.ts. The Swift side checks them.
+    // no-restricted-imports doesn't see import(), so a dynamic import of a host folder is caught here too.
+    files: ['src/**/*.ts'],
+    ignores: ['src/platform/macos/bridge.ts'],
+    rules: {
+      'no-restricted-syntax': ['error', {
+        // window.webkit, window['webkit'], window[`webkit`], and the same for messageHandlers
+        selector: 'MemberExpression[property.name=/^(webkit|messageHandlers)$/], MemberExpression[property.value=/^(webkit|messageHandlers)$/],'
+          + ' MemberExpression[property.quasis.length=1][property.quasis.0.value.cooked=/^(webkit|messageHandlers)$/]',
+        message: 'Only src/platform/macos/bridge.ts talks to the Mac app; use a platform action (platform/window.js, platform/save-image.js).',
+      }, {
+        // import('…') and import(`…`) without ${}: a fixed path to a host folder
+        selector: 'ImportExpression[source.value=/(^|\\/)platform\\/(macos|browser)\\//],'
+          + ' ImportExpression[source.quasis.length=1][source.quasis.0.value.cooked=/(^|\\/)platform\\/(macos|browser)\\//]',
+        message: PLATFORM_ACTION.message,
+      }],
     },
   },
   {

@@ -5,6 +5,7 @@ import type { Media, MediaList, MediaListCollection, ScoreFormat } from './anili
 import { gql, me, title, prefs } from './api.js';
 import { header, $, esc, toast, fail, cover, tint, nsfw, FORMAT, closest } from './ui.js';
 import { scale, type ScoreButton } from './scale.js';
+import { reportSavesInFlight } from './platform/window.js';
 
 // A show waiting for its score. seq numbers its saves; saved is the score AniList last confirmed.
 type Entry = Pick<MediaList, 'score' | 'updatedAt' | 'completedAt'> & { media: Media; seq?: number; saved?: number };
@@ -24,7 +25,7 @@ const keysHint = () => (steps.length < 10 ? `Keys 1–${steps.length}`
 // screen readers hear what happened and which show is up now (the toast is for errors)
 const say = (msg: string): void => { $('#rate-live').textContent = `${msg} ${queue[0] ? `Now: ${title(queue[0].media)}. ${queue.length} to rate.` : 'All rated.'}`; };
 // The Mac app can't run beforeunload when its window closes or quits, so it asks before leaving while this is above 0.
-const busy = (): void => window.webkit?.messageHandlers?.animetro?.postMessage({ type: 'busy', n: pending });
+const busy = (): void => reportSavesInFlight(pending);
 
 async function boot(): Promise<void> {
   const user = await me();

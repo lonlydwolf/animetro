@@ -1,12 +1,9 @@
 // Liveries (themes). The colors live in css/style.css as [data-theme] blocks, each with a light mode; js/boot.js
 // puts the saved choice on <html> before the page paints. This module changes them and draws the picker.
 import { store } from './api.js';
+import { matchWindowLook } from './platform/window.js';
 
-// The Mac app's window listens for messages here (macos/Animetro.swift).
-declare global {
-  interface Window { webkit?: { messageHandlers?: { animetro?: { postMessage(message: unknown): void } } } }
-  interface WindowEventMap { livery: Event }
-}
+declare global { interface WindowEventMap { livery: Event } }
 
 export type Mode = 'light' | 'dark';
 // [id, name, name of its light mode when it has its own]
@@ -46,7 +43,7 @@ function changed(): void {
 }
 export function tellApp(): void {
   const bg = getComputedStyle(root()).getPropertyValue('--night').trim();
-  window.webkit?.messageHandlers?.animetro?.postMessage({ type: 'look', mode: mode(), bg });
+  matchWindowLook(mode(), bg);
 }
 
 // The picker on My pass (names are fixed strings above, so no escaping needed). Each swatch shows the livery's dark half and light half, drawn by the livery's own CSS.
