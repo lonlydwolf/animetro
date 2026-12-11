@@ -1,4 +1,4 @@
-import { prefs } from '../../api.js';
+import { prefs } from './prefs.js';
 import { $, $maybe } from './dom.js';
 
 // The 18+ switch. A native <dialog>; saving reloads so every query picks up the new setting.

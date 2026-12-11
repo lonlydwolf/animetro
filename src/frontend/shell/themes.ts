@@ -1,6 +1,6 @@
 // Liveries (themes). The colors live in css/style.css as [data-theme] blocks, each with a light mode; boot.ts
 // puts the saved choice on <html> before the page paints. This module changes them and draws the picker.
-import { store } from '../../api.js';
+import { store } from '../../platform/storage.js';
 import { matchWindowLook } from '../../platform/window.js';
 
 declare global { interface WindowEventMap { livery: Event } }

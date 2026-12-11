@@ -1,5 +1,6 @@
 import type { Rider } from '../../anilist.js';
-import { me, title, prefs } from '../../api.js';
+import { me, title } from '../../api.js';
+import { prefs } from '../shell/prefs.js';
 import { header } from '../shell/header.js';
 import { $, $maybe } from '../shell/dom.js';
 import { esc, safeColor, safeUrl } from '../shell/escape.js';

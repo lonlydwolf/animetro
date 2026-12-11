@@ -1,6 +1,7 @@
 // A show's cover, and the poster card grids are made of.
 import type { CardMedia, Media, MediaListStatus } from '../../anilist.js';
-import { listStatus, prefs } from '../../api.js';
+import { listStatus } from '../../api.js';
+import { prefs } from './prefs.js';
 import { title } from '../../title.js';
 import { esc, safeColor, safeUrl } from './escape.js';
 import { FORMAT, statusLabel } from './labels.js';

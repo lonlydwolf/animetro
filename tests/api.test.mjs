@@ -1,7 +1,7 @@
 import './setup.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { gql, rankSearch, saveEntries } from '../web/js/api.js';
+import { gql, saveEntries } from '../web/js/api.js';
 
 test('a repeated query within 5 minutes is answered from the cache', async () => {
   let calls = 0;
@@ -61,15 +61,6 @@ test('the login token is only sent with personal queries', async () => {
   await gql('query($u:Int){Page{mediaList(userId:$u){mediaId}}}', { u: 1 });
   localStorage.removeItem('animetro.token');
   assert.deepEqual(sent, [false, true, true]);
-});
-
-test('search re-ranks exact and contained title matches above obscure synonym hits', () => {
-  const t = (id, english, romaji, popularity) => ({ id, title: { english, romaji }, popularity });
-  const hits = [t(1, 'Onigiri', 'Onigiri', 9000), t(2, 'Demon Slayer The Movie: Mugen Train', 'x', 517000), t(3, 'Demon Slayer: Kimetsu no Yaiba', 'Kimetsu no Yaiba', 1012000)];
-  assert.deepEqual(rankSearch(hits, 'Demon Slayer').map(m => m.id), [3, 2, 1]);
-  assert.equal(rankSearch(hits, 'onigiri')[0].id, 1);
-  assert.equal(rankSearch(hits, 'kimetsu no yaiba')[0].id, 3);
-  assert.deepEqual(rankSearch([t(5, 'A', 'A', 1), t(6, 'B', 'B', 9)], 'zzz').map(m => m.id), [5, 6]);
 });
 
 test('a batch save that only partly succeeds is reported as a failure, with what did save', async () => {

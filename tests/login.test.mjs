@@ -1,6 +1,7 @@
 import './setup.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { inApp } from '../web/js/platform/host.js';
 
 // api.js reads the login result from the address when it loads, so each case imports a fresh copy.
 const load = async (hash, n) => {
@@ -35,7 +36,7 @@ test('a login link the app did not start is ignored', async () => {
 
 test("on the web there is no built-in client: the Mac app's client is never offered there", async () => {
   const api = await load('', 6);
-  assert.equal(api.inApp, false);
+  assert.equal(inApp, false);
   assert.equal(api.builtInLogin(), false, 'riders bring their own client');
   localStorage.removeItem('animetro.client');
   assert.equal(api.clientId(), '');

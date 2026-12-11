@@ -1,7 +1,7 @@
 // Welcome Back Carriage: when you come back to a show, where you stopped and what happened in your last two
 // stops (Kitsu's episode summaries, opened one at a time). Paused shows always get it; shows you're watching
 // get it on request, or always if you opt in (home page: Recaps on). Which and what is backend/episodes/recap.ts.
-import { store } from '../../api.js';
+import { store } from '../../platform/storage.js';
 import { esc, safeUrl } from '../shell/escape.js';
 import { ago, epTitle, kitsuId, lastStops, stopsFromKitsu, type FindKitsu, type KitsuEpisode, type RecapEntry, type RecapMedia } from '../../backend/episodes/index.js';
 

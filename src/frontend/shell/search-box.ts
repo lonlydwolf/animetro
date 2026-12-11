@@ -1,4 +1,4 @@
-import { prefs } from '../../api.js';
+import { prefs } from './prefs.js';
 import { title } from '../../title.js';
 import { suggestSeries, type Suggestion } from '../../backend/watch-order/index.js';
 import { cover, nsfw } from './cards.js';

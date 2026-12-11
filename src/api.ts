@@ -1,18 +1,15 @@
 // Everything comes live from AniList. The only things kept in the browser are
 // your login token / username (localStorage) and a per-tab copy of your profile
 // (sessionStorage) so each page doesn't spend a request asking "who am I?".
-import type { GqlError, Media, MediaList, MediaListCollection, MediaListStatus, Rider, User } from './anilist.js';
+import type { GqlError, MediaList, MediaListCollection, MediaListStatus, Rider, User } from './anilist.js';
+import { inApp } from './platform/host.js';
+import { store } from './platform/storage.js';
 
 // gql() announces rate-limit waits as a 'ratelimit' event on window, with the seconds left as its detail.
 declare global { interface WindowEventMap { ratelimit: CustomEvent<number> } }
 
 const API = 'https://graphql.anilist.co';
-const KEY = { token: 'animetro.token', client: 'animetro.client', user: 'animetro.user', me: 'animetro.me', adult: 'animetro.adult', blur: 'animetro.blur', state: 'animetro.loginState' } as const;
-
-export const store = {
-  get: (k: string, s: Storage = localStorage): string | null => { try { return s.getItem(k); } catch { return null; } },
-  set: (k: string, v: string | null | undefined, s: Storage = localStorage): void => { try { if (v == null) s.removeItem(k); else s.setItem(k, v); } catch {} },
-};
+const KEY = { token: 'animetro.token', client: 'animetro.client', user: 'animetro.user', me: 'animetro.me', state: 'animetro.loginState' } as const;
 
 // AniList implicit-grant login lands back here with #access_token=...&state=...
 // Only a login this app started is accepted: the state must match the one-time value loginUrl() made,
@@ -30,15 +27,7 @@ if (hash.get('access_token')) {
   history.replaceState(null, '', location.pathname + location.search); // never leave a token in the address bar
 }
 export const token = () => store.get(KEY.token);
-// Running inside the macOS app (pages load from animetro://) rather than a browser.
-export const inApp = location.protocol === 'animetro:';
 
-// 18+ titles stay hidden until the rider opts in (header "18+" button).
-export const prefs = {
-  adult: () => store.get(KEY.adult) === '1',
-  blur: () => store.get(KEY.blur) !== '0',
-  set(adult: boolean, blur: boolean) { store.set(KEY.adult, adult ? '1' : null); store.set(KEY.blur, blur ? null : '0'); },
-};
 // Who AniList is asked to log you in for. AniList sends the token only to the redirect URL a client registered,
 // so a client works on exactly one address.
 // - The Mac app: Animetro's own client, registered with the redirect animetro://auth, which the app's window
@@ -381,19 +370,3 @@ export const CARD = 'id title{english romaji} format status episodes duration se
 
 // title() lives in title.ts, which loads without this module's start-up; it's re-exported for the pages that import it here.
 export { title } from './title.js';
-
-// AniList's SEARCH_MATCH loves obscure synonym hits ("Demon Slayer" -> a 1996 OVA called Onigiri).
-// Re-rank: exact title match, then titles containing the query by popularity, then the rest as-is.
-export function rankSearch<M extends Pick<Media, 'title' | 'popularity'>>(list: M[], q: string): M[] {
-  const n = (s: string | null | undefined) => (s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-  const want = n(q);
-  const names = (m: M) => [n(m.title?.english), n(m.title?.romaji)];
-  const tier = (m: M) => (names(m).includes(want) ? 0 : names(m).some(t => t.includes(want)) ? 1 : 2);
-  return list.map((m, i) => ({ m, i })).sort((a, b) => tier(a.m) - tier(b.m) || (tier(a.m) === 1 ? (b.m.popularity ?? 0) - (a.m.popularity ?? 0) : a.i - b.i)).map(x => x.m);
-}
-
-export function plainText(html: string | null | undefined = ''): string {
-  html ??= '';
-  const doc = new DOMParser().parseFromString(html.replace(/<br\s*\/?>/gi, '\n'), 'text/html');
-  return (doc.body.textContent || '').replace(/\n{3,}/g, '\n\n').trim();
-}

@@ -1,5 +1,9 @@
 import type { CardMedia, ExternalLink, FuzzyDate, Media, MediaListStatus, MediaTag, Rider, StreamingEpisode } from '../../anilist.js';
-import { title, plainText, prefs, inApp, store } from '../../api.js';
+import { title } from '../../api.js';
+import { plainText } from './plain-text.js';
+import { prefs } from '../shell/prefs.js';
+import { inApp } from '../../platform/host.js';
+import { store } from '../../platform/storage.js';
 import { header } from '../shell/header.js';
 import { $, $maybe, closest, qs } from '../shell/dom.js';
 import { esc, safeUrl, safeColor } from '../shell/escape.js';

@@ -3,7 +3,7 @@
 // the Mac app proxies pictures instead, see img below).
 import { safeFilename } from '../shell/escape.js';
 import { toast } from '../shell/messages.js';
-import { inApp } from '../../api.js';
+import { inApp } from '../../platform/host.js';
 import { saveImage, saveImageLabel } from '../../platform/save-image.js';
 import type { ScoreText } from '../../backend/history/index.js';
 

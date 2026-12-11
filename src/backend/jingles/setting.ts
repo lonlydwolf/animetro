@@ -1,5 +1,5 @@
 // Opening jingles, on or off. Off by default; while it's off, nothing is asked of AnimeThemes or loaded from it.
-import { store } from '../../api.js';
+import { store } from '../../platform/storage.js';
 
 const KEY = 'animetro.jingles'; // '1' while on, absent while off
 export const jinglesOn = () => store.get(KEY) === '1';

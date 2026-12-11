@@ -1,5 +1,6 @@
 import type { CardMedia, Media, Rider, ScoreFormat, User } from '../../anilist.js';
-import { me, title, prefs } from '../../api.js';
+import { me, title } from '../../api.js';
+import { prefs } from '../shell/prefs.js';
 import { header } from '../shell/header.js';
 import { $, $maybe, closest, qs } from '../shell/dom.js';
 import { esc, safeUrl } from '../shell/escape.js';

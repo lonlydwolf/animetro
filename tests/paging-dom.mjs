@@ -12,9 +12,7 @@ export const listStatus = ids => globalThis.__listStatus(ids);
 export const me = async () => globalThis.__me;
 export class UnknownUser extends Error {}
 export const title = m => m.title.english;
-export const rankSearch = () => [];
 export const CARD = 'id';
-export const prefs = { adult: () => false, blur: () => false };
 export const seenIds = async () => [];
 export const myList = async () => new Map();`;
 const THEMES = 'export const mode = () => "dark", setMode = () => {}, tellApp = () => {};';

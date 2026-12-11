@@ -1,5 +1,6 @@
 import type { MediaList, Rider } from '../../anilist.js';
-import { me, title, clientId, setClientId, loginUrl, useUsername, logout, builtInLogin, loginRejected, prefs } from '../../api.js';
+import { me, title, clientId, setClientId, loginUrl, useUsername, logout, builtInLogin, loginRejected } from '../../api.js';
+import { prefs } from '../shell/prefs.js';
 import { header } from '../shell/header.js';
 import { $, $maybe, closest } from '../shell/dom.js';
 import { esc, safeUrl, safeColor } from '../shell/escape.js';
@@ -220,7 +221,7 @@ function renderCurrent(user: Rider, list: Current[]): void {
 async function pick(user: Rider, total: number): Promise<void> {
   $<HTMLButtonElement>('#pick').disabled = true;
   try {
-    const m = await pickPlanned(user.id, total);
+    const m = await pickPlanned(user.id, total, { adult: prefs.adult() });
     $('#tonight').className = `tonight${nsfw(m)}`;
     $('#tonight').innerHTML = `
       <img src="${cover(m)}" alt="">

@@ -1,5 +1,7 @@
 import type { Media, Rider } from '../../anilist.js';
-import { title, prefs, inApp } from '../../api.js';
+import { title } from '../../api.js';
+import { prefs } from '../shell/prefs.js';
+import { inApp } from '../../platform/host.js';
 import { header } from '../shell/header.js';
 import { $, $maybe, qs, closest } from '../shell/dom.js';
 import { esc, safeUrl } from '../shell/escape.js';

@@ -1,5 +1,6 @@
 import type { Rider } from '../../anilist.js';
-import { me, title, prefs } from '../../api.js';
+import { me, title } from '../../api.js';
+import { prefs } from '../shell/prefs.js';
 import { isTicket, tickets, pull as pullShows, rarity, type Pulled } from '../../backend/discovery/index.js';
 import { header } from '../shell/header.js';
 import { $, closest } from '../shell/dom.js';

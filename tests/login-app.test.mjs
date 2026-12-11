@@ -14,7 +14,7 @@ const load = async (hash, n) => {
 
 test("the Mac app logs in with Animetro's own client, in one click", async () => {
   const api = await load('', 1);
-  assert.equal(api.inApp, true);
+  assert.equal((await import('../web/js/platform/host.js')).inApp, true);
   assert.equal(api.builtInLogin(), true, 'no client ID step');
   localStorage.setItem('animetro.client', '999'); // a custom ID pasted in an older version doesn't take over
   assert.equal(api.clientId(), '56211');

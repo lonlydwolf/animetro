@@ -1,4 +1,5 @@
-import { me, prefs } from '../../api.js';
+import { me } from '../../api.js';
+import { prefs } from '../shell/prefs.js';
 import { header } from '../shell/header.js';
 import { $ } from '../shell/dom.js';
 import { esc } from '../shell/escape.js';
