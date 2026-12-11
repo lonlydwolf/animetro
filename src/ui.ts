@@ -1,6 +1,7 @@
 import { gql, me, UnknownUser, title, listStatus, rankSearch, CARD, prefs, adultArg } from './api.js';
 import type { Media, MediaListStatus } from './anilist.js';
 import { mode, setMode, tellApp } from './themes.js';
+import { esc } from './frontend/shell/escape.js';
 
 // An element the page's HTML (or the markup a script just wrote) is known to have. Missing means the page and its
 // script are out of step, so it throws a clear error instead of handing back null to fail later.
@@ -14,8 +15,8 @@ export const $maybe = <E extends Element = HTMLElement>(s: string, el: ParentNod
 // The element an event happened on, for delegated handlers: closest(e, sel) finds the control it belongs to.
 export const closest = <E extends Element = HTMLElement>(e: Event, s: string): E | null => (e.target as Element | null)?.closest<E>(s) ?? null;
 
-const ENTITIES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
-export const esc = (s: string | number | boolean | null | undefined): string => String(s ?? '').replace(/[&<>"']/g, c => ENTITIES[c] ?? c);
+// esc() lives in frontend/shell/escape.ts, which loads without this module's start-up; re-exported for the pages.
+export { esc };
 export const qs = (): URLSearchParams => new URLSearchParams(location.search);
 
 // Values from AniList that end up in attributes or CSS. Only plain https addresses and hex colors get through,

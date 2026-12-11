@@ -381,7 +381,8 @@ export async function saveEntries(entries: EntryChange[], { retry = true, reserv
 // ---- shared bits ----------------------------------------------------------
 export const CARD = 'id title{english romaji} format status episodes duration seasonYear averageScore popularity genres coverImage{large color} isAdult';
 
-export const title = (m: Pick<Media, 'title'> | null | undefined): string => m?.title?.english || m?.title?.romaji || 'Untitled';
+// title() lives in title.ts, which loads without this module's start-up; it's re-exported for the pages that import it here.
+export { title } from './title.js';
 
 // AniList's SEARCH_MATCH loves obscure synonym hits ("Demon Slayer" -> a 1996 OVA called Onigiri).
 // Re-rank: exact title match, then titles containing the query by popularity, then the rest as-is.
