@@ -1,8 +1,6 @@
-import type { Airing, Media } from './anilist.js';
-import { gql, me, title, listStatus, prefs, type ListBadge } from './api.js';
-import { header, $, esc, countdown, cover, closest } from './ui.js';
-
-type Departure = Pick<Airing, 'episode' | 'airingAt'> & { media: Media };
+import { me, title, listStatus, prefs, type ListBadge } from '../../api.js';
+import { header, $, esc, countdown, cover, closest } from '../../ui.js';
+import { departures, type Departure } from '../../backend/episodes/index.js';
 
 header();
 const startOfDay = (off: number): Date => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + off); return d; };
@@ -19,14 +17,9 @@ async function load() {
   $('#rows').innerHTML = '<tr><td colspan="5">Loading board…</td></tr>';
   rows = null;
   const from = startOfDay(day).getTime() / 1000, to = startOfDay(day + 1).getTime() / 1000;
-  // A day has ~30-60 airings; fetch both pages in one request.
-  const page = (n: number) => `p${n}: Page(page:${n},perPage:50){ pageInfo{hasNextPage} airingSchedules(airingAt_greater:$from,airingAt_lesser:$to,sort:TIME){
-    episode airingAt media{ id isAdult popularity episodes format title{english romaji} coverImage{medium} } } }`;
   try {
-    type Day = Record<'p1' | 'p2', { airingSchedules: Departure[] }>;
-    const d = await gql<Day>(`query($from:Int,$to:Int){ ${page(1)} ${page(2)} }`, { from, to });
+    const found = await departures({ from, to }, { adult: prefs.adult() });
     if (my !== seq) return;
-    const found = [...d.p1.airingSchedules, ...d.p2.airingSchedules].filter(a => !a.media.isAdult || prefs.adult());
     const status = await listStatus(found.map(a => a.media.id));
     // a slower answer for a day the rider has since left must not land under the new day
     if (my !== seq) return;

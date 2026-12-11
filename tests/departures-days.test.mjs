@@ -17,7 +17,7 @@ const board = () => $('#rows').innerHTML;
 const skip = !supported && 'needs module.registerHooks';
 
 test("a late answer for an earlier day doesn't overwrite the selected day", { skip }, async () => {
-  await import('../web/js/departures.js');
+  await import('../web/js/frontend/episodes/departures.js');
   const [today] = answers;
   clickDay(1);
   const [, tomorrow] = answers;
