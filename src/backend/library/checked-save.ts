@@ -68,6 +68,8 @@ export function slotState(entry: Pick<MediaList, 'status'> | null | undefined, k
 // what you did elsewhere, e.g. move a Completed show back to Planning. So every change is checked at the click:
 // one fresh lookup for all of them, asked as the account that's signed in (Viewer must still be the rider this page
 // shows), then one save, sent once, of only the changes whose entry is still exactly what the page showed.
+// What the check can't see: AniList's save takes no condition, so an update from elsewhere that lands after the
+// lookup and before AniList runs the save is still overwritten. The window is one round trip, not the page's age.
 
 // The entry the page showed is still the entry on AniList: both absent, or same status and progress.
 export const unchanged = (seen: Pick<MediaList, 'status' | 'progress'> | null | undefined, now: Pick<MediaList, 'status' | 'progress'> | null | undefined): boolean => (seen ? !!now && now.status === seen.status && (now.progress ?? 0) === (seen.progress ?? 0) : !now);

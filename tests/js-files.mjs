@@ -43,7 +43,7 @@ export function brokenImports(dir) {
 
 // List writes (see list-writes.test.mjs). api.js defines saveEntries() and its mutation, so it is left out.
 const LIST_API = 'api.js';
-// the files that call saveEntries() (only plan.js should, behind saveChecked)
+// the files that call saveEntries() (only backend/library/checked-save.js should, behind saveChecked)
 export const saveEntriesUsers = dir => jsFiles(dir).filter(f => f !== LIST_API && /\bsaveEntries\b/.test(readFileSync(join(dir, f), 'utf8')));
 // [file, call] for every SaveMediaListEntry(…) outside api.js that sets a status or progress itself
 export function rawListWrites(dir) {
