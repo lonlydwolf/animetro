@@ -7,7 +7,7 @@ import { recapOn, setRecap, ago } from './recap.js';
 import { holdFocus, refocus } from './focus.js';
 import { refreshes } from './refresh.js';
 import { saveChecked, nextEpisode, markCompleted } from './backend/library/index.js';
-import { describeEntry, notSaved } from './plan.js';
+import { describeEntry, notSaved } from './frontend/library/plan.js';
 
 header();
 const page = $('#page');

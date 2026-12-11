@@ -9,7 +9,7 @@ import { recapMode, recapPanel } from './recap.js';
 import { youtubeId } from './trailer.js';
 import { memo } from './memo.js';
 import { saveChecked, riderList, nextEpisode, watchedUpTo, chooseStatus, type Change, type Entry, type SavedEntry } from './backend/library/index.js';
-import { notSaved, describeEntry } from './plan.js';
+import { notSaved, describeEntry } from './frontend/library/plan.js';
 import { jinglesOn, setJingles, onJinglesChange, findThemes, pickSource, withoutOgg, unplayable, lengthTrusted, type CanPlay, type Source, type Theme, type Themes } from './jingles.js';
 
 header();

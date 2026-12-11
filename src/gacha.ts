@@ -2,7 +2,7 @@ import type { Rider } from './anilist.js';
 import { gql, me, title, CARD, TICKETS, tickets, ticketAdult, prefs, seenIds, isTicket } from './api.js';
 import { countPages } from './probe.js';
 import { header, $, esc, FORMAT, toast, nsfw, cover, closest, type CardMedia } from './ui.js';
-import { planBoard, ACCOUNT_CHANGED } from './plan.js';
+import { planBoard, ACCOUNT_CHANGED } from './frontend/library/plan.js';
 
 const select = (s: string) => $<HTMLSelectElement>(s);
 

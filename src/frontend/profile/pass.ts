@@ -8,7 +8,7 @@ import { passCard, showCard } from '../sharing/share.js';
 import { picker } from '../../themes.js';
 import { lock } from '../../lock.js';
 import { saveChecked, nextEpisode } from '../../backend/library/index.js';
-import { describeEntry, notSaved } from '../../plan.js';
+import { describeEntry, notSaved } from '../library/plan.js';
 
 header();
 const page = $('#page');

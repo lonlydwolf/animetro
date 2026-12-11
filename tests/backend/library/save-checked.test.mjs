@@ -4,7 +4,7 @@ import '../../setup.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { saveChecked, addToPlanning, unchanged } from '../../../web/js/backend/library/index.js';
-import { planReport } from '../../../web/js/plan.js';
+import { planReport } from '../../../web/js/frontend/library/plan.js';
 import { RateLimited } from '../../../web/js/api.js';
 
 const USER = { id: 42, canWrite: true };

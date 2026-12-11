@@ -1,7 +1,7 @@
 import './setup.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { planSlot, planBoard } from '../web/js/plan.js';
+import { planSlot, planBoard } from '../web/js/frontend/library/plan.js';
 import { listedStatus, slotState, saveChecked } from '../web/js/backend/library/index.js';
 import { listStatus, logout, me, identity } from '../web/js/api.js';
 

@@ -1,9 +1,9 @@
 // What a page shows about your list and its saves: the status tag or "+ Planning" on a card, the sentences that
 // say what a save did, and the gacha's per-show board. The checked save itself is backend/library.
-import type { MediaList } from './anilist.js';
-import { me, token, identity, type Identity } from './api.js';
-import { esc, STATUS } from './ui.js';
-import { listedStatus, slotState, isListStatus, saveChecked, type Checked, type Entry, type Lookup, type LookupOptions, type Save, type SlotState, type Who } from './backend/library/index.js';
+import type { MediaList } from '../../anilist.js';
+import { me, token, identity, type Identity } from '../../api.js';
+import { esc, STATUS } from '../../ui.js';
+import { listedStatus, slotState, isListStatus, saveChecked, type Checked, type Entry, type Lookup, type LookupOptions, type Save, type SlotState, type Who } from '../../backend/library/index.js';
 
 // The list slot on a gacha result: the status a show already has on your list, or "+ Planning" only when the show is
 // confirmed absent. Unknown gets no add, only a button to check again. `busy` greys the buttons while a check runs.
