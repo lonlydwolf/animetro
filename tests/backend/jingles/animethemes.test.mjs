@@ -29,7 +29,7 @@ test('switching it in another tab reaches open pages, so they can stop', () => {
   fromTab('animetro.jingles');
   fromTab('animetro.mode'); // other settings don't count
   fromTab('animetro.jingles', sessionStorage); // nor this tab's own session storage
-  location.reload = () => {}; // api.js reloads a page whose storage was cleared; there's no page to reload here
+  location.reload = () => {}; // backend/account reloads a page whose storage was cleared; there's no page to reload here
   fromTab(null); // all of the site's storage cleared: off
   delete location.reload;
   assert.deepEqual(heard, [true, false, false]);

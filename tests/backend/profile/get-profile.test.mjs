@@ -4,7 +4,7 @@ import '../../setup.mjs';
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { getProfile, pickPlanned, TIERS } from '../../../web/js/backend/profile/index.js';
-import { logout } from '../../../web/js/api.js';
+import { logout } from '../../../web/js/backend/account/index.js';
 
 const rider = { id: 7, name: 'Rider', avatar: { large: '' }, bannerImage: null, siteUrl: '', options: { profileColor: 'blue' } };
 const stats = {

@@ -47,20 +47,17 @@ export default defineConfig([
       '@typescript-eslint/no-unnecessary-type-assertion': 'error',
     },
   },
-  // Feature boundaries. Features move into src/frontend/<feature>/ (screens) and src/backend/<feature>/ (data and
-  // rules) one at a time; these hold for what has moved, so the rest of src/ keeps working while it waits its turn.
+  // Feature boundaries: src/frontend/<feature>/ has the screens, src/backend/<feature>/ their data and rules, and
+  // src/platform/ what differs between hosts.
   {
-    files: ['src/**/*.ts'],
-    ignores: ['src/backend/**', 'src/frontend/**'],
-    rules: { 'no-restricted-imports': ['error', { patterns: [THROUGH_INDEX, PLATFORM_ACTION] }] },
+    // platform code serves screens and backend features; it uses neither
+    files: ['src/platform/**/*.ts'],
+    rules: { 'no-restricted-imports': ['error', { patterns: [{ regex: '(^|/)(frontend|backend)/', message: 'Platform actions know nothing about screens or features.' }] }] },
   },
   {
     files: ['src/frontend/**/*.ts'],
     rules: {
-      'no-restricted-imports': ['error', { patterns: [THROUGH_INDEX, NOT_ANILIST, PLATFORM_ACTION, {
-        regex: '(^|/)api\\.js$', importNames: ['gql', 'saveEntries'],
-        message: 'A screen asks a backend feature (backend/<feature>/index.js), not AniList itself.',
-      }] }],
+      'no-restricted-imports': ['error', { patterns: [THROUGH_INDEX, NOT_ANILIST, PLATFORM_ACTION] }],
     },
   },
   {

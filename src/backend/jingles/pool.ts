@@ -1,6 +1,6 @@
 // The quiz's shows, from the rider's AniList list.
 import type { MediaList, MediaListCollection } from '../integrations/anilist/types.js';
-import { gql } from '../../api.js';
+import { gql } from '../integrations/anilist/gql.js';
 import { quizPool, type QuizShow } from './quiz.js';
 
 /** Every show the rider has started or finished, for the quiz; 18+ shows only when `adult` is on. */

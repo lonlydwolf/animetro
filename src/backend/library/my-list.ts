@@ -1,6 +1,7 @@
 // Your list as a page shows it beside other shows: the badge on a card, and which shows are new to you.
 import type { MediaList, MediaListCollection, MediaListStatus } from '../integrations/anilist/types.js';
-import { gql, me } from '../../api.js';
+import { gql } from '../integrations/anilist/gql.js';
+import { me } from '../account/index.js';
 
 // Map of mediaId -> {status, progress, score} for the current rider, in one request.
 // Best effort, like the lookup itself: if who you are can't be read, cards just show no list badges.

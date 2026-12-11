@@ -3,7 +3,7 @@
 // studios. The rider's 18+ setting comes in as `adult`.
 import { relations } from '../integrations/anilist/media.js';
 import type { MediaListCollection } from '../integrations/anilist/types.js';
-import { gql } from '../../api.js';
+import { gql } from '../integrations/anilist/gql.js';
 import { franchises, type Line, type MapEntry } from '../map/index.js';
 import { yearBounds, type Act } from './year.js';
 

@@ -3,7 +3,7 @@
 // DOM, network or start-up, so tests/backend/map/ runs them in plain Node. Drawing a line is frontend/map/draw.ts.
 import { relations } from '../integrations/anilist/media.js';
 import type { FuzzyDate, Media, MediaList, MediaListStatus, MediaRelation } from '../integrations/anilist/types.js';
-// order.js itself, not the watch-order index: the index also loads its AniList requests (api.ts), and these rules
+// order.js itself, not the watch-order index: the index also loads its AniList requests (gql.ts), and these rules
 // must load without them.
 import { service, type Level, type Stop } from '../watch-order/order.js';
 

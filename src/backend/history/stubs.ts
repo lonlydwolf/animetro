@@ -2,7 +2,7 @@
 // grouped by the year you arrived. Everything comes from your AniList list entries (COMPLETED and REPEATING);
 // nothing is stored. Pure logic (no DOM, no network), so it runs in plain Node (tests/backend/history/stubs.test.mjs).
 import type { FuzzyDate, Media, MediaList, ScoreFormat } from '../integrations/anilist/types.js';
-import { scale } from '../library/scale.js'; // the file, not the feature's index.js, which loads api.ts's start-up
+import { scale } from '../library/scale.js'; // the file, not the feature's index.js, which loads the login's start-up
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const FACE_WORDS = ["Didn't like it", 'It was okay', 'Liked it'];

@@ -1,5 +1,5 @@
 // What a page tells you: the toast, why something failed, and why your list is missing.
-import { UnknownUser } from '../../api.js';
+import { UnknownUser } from '../../backend/account/index.js';
 import { $maybe } from './dom.js';
 import { esc } from './escape.js';
 

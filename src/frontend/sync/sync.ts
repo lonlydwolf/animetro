@@ -1,4 +1,4 @@
-import { me } from '../../api.js';
+import { me } from '../../backend/account/index.js';
 import { title } from '../../backend/integrations/anilist/media.js';
 import { header } from '../shell/header.js';
 import { $ } from '../shell/dom.js';

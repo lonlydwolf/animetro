@@ -1,7 +1,7 @@
 // The save behind saveChecked() (checked-save.ts), and the only request that writes a status or progress to your list.
 // Nothing else may call it: tests/list-writes.test.mjs checks.
 import type { MediaList, MediaListStatus } from '../integrations/anilist/types.js';
-import { gql, type GqlOptions } from '../../api.js';
+import { gql, type GqlOptions } from '../integrations/anilist/gql.js';
 
 // A batch save that AniList only partly made: saved lists the media ids that went through.
 export class PartialSave extends Error {

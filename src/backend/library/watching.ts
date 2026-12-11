@@ -1,7 +1,7 @@
 // Home's side of your list: what you're riding (Watching and Rewatching), what's planned, and what's paused, each
 // with the show's episodes, length and next airing, so Home can draw its cards and plan your evening.
 import type { Airing, Media, MediaList, MediaListCollection } from '../integrations/anilist/types.js';
-import { gql } from '../../api.js';
+import { gql } from '../integrations/anilist/gql.js';
 
 const M = 'id title{english romaji} episodes duration format status averageScore isAdult coverImage{large color} nextAiringEpisode{episode airingAt}';
 /** A list entry as watchingLists() asks for it. */

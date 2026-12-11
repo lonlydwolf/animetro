@@ -177,7 +177,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
   func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
     guard let url = action.request.url else { return decisionHandler(.cancel) }
     if url.scheme == "animetro" && url.host == "auth" {
-      // AniList sends the token here as #access_token=...; api.js picks it up from pass.html's hash.
+      // AniList sends the token here as #access_token=...; src/backend/account/login.ts picks it up from pass.html's hash.
       var page = URLComponents(string: "animetro://app/pass.html")!
       page.fragment = url.fragment ?? URLComponents(url: url, resolvingAgainstBaseURL: false)?.query
       webView.load(URLRequest(url: page.url!))

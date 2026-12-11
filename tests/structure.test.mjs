@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { jsFiles, brokenImports } from './js-files.mjs';
+import { jsFiles, brokenImports, importCycles, loadedBy } from './js-files.mjs';
 
 const web = resolve(dirname(fileURLToPath(import.meta.url)), '../web');
 const pages = readdirSync(web).filter(f => f.endsWith('.html'));
@@ -25,6 +25,19 @@ test('every module import resolves', () => {
   assert.ok(scripts.length > 30, 'found the compiled modules');
   // each import is resolved from the importing file's own folder (js-files.test.mjs shows a broken nested one fails)
   assert.deepEqual(brokenImports(join(web, 'js')).map(([file, spec]) => `js/${file} imports ${spec}`), []);
+});
+
+test('no module imports itself in a circle', () => {
+  // login.js, session.js, gql.js and identity.js build on each other in that order; a circle would let one run before
+  // what it needs
+  assert.deepEqual(importCycles(join(web, 'js')), []);
+});
+
+test('every page takes in a login, whichever page AniList sends the rider back to', () => {
+  for (const page of pages) {
+    const entry = read(page).match(/<script type="module" src="js\/([^"]+)"/)?.[1];
+    assert.ok(entry && loadedBy(join(web, 'js'), entry).has('backend/account/login.js'), page);
+  }
 });
 
 test('every link between pages points at a page that exists', () => {

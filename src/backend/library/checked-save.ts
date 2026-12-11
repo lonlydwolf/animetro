@@ -3,7 +3,9 @@
 // below for the one window it can't close). Rapid rating's scores (rating.ts) don't go through it. No DOM: what a page shows about it
 // (status tags, "+ Planning", the sentences after a save) lives in src/frontend/library/plan.ts.
 import type { MediaList, MediaListStatus, Rider } from '../integrations/anilist/types.js';
-import { gql, me, identity, reserve, RateLimited, type GqlOptions, type Identity, type Variables } from '../../api.js';
+import { gql, RateLimited, type GqlOptions, type Variables } from '../integrations/anilist/gql.js';
+import { me, identity, type Identity } from '../account/index.js';
+import { reserve } from '../integrations/anilist/rate-limit.js';
 import { saveEntries, PartialSave, type EntryChange, type Saved } from './save-entries.js';
 
 /** What a lookup knows about one of your entries. */

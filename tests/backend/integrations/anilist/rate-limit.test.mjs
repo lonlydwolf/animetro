@@ -1,8 +1,8 @@
-import './setup.mjs';
+import '../../../setup.mjs';
 import { test, mock, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { gql, RateLimited } from '../web/js/api.js';
-import { saveEntries } from '../web/js/backend/library/save-entries.js';
+import { gql, RateLimited } from '../../../../web/js/backend/integrations/anilist/gql.js';
+import { saveEntries } from '../../../../web/js/backend/library/save-entries.js';
 
 // AniList stand-in: answers from a script of responses; records when (fake clock) each request went out.
 let script, sent, start, pauses, clock = 1_800_000_000_000;

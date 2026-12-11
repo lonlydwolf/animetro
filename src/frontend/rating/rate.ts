@@ -1,7 +1,7 @@
 // Rapid rating: one finished, unscored show at a time. Press a number and the next one pulls in.
 // Scores save in the background, one after another, so fast rating can't trip AniList's rate limit or land
 // out of order. A show only leaves the queue for good once AniList has its score.
-import { me } from '../../api.js';
+import { me } from '../../backend/account/index.js';
 import { title } from '../../backend/integrations/anilist/media.js';
 import { prefs } from '../shell/prefs.js';
 import { header } from '../shell/header.js';

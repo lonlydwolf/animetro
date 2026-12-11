@@ -1,13 +1,13 @@
-import './setup.mjs';
+import '../../setup.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { inApp } from '../web/js/platform/host.js';
+import { inApp } from '../../../web/js/platform/host.js';
 
-// api.js reads the login result from the address when it loads, so each case imports a fresh copy.
+// login.js reads the login result from the address when it loads, so each case imports a fresh copy.
 const load = async (hash, n) => {
   location.hash = hash;
   globalThis.history = { replaceState: () => { location.hash = ''; } };
-  return import(`../web/js/api.js?case=${n}`);
+  return import(`../../../web/js/backend/account/login.js?case=${n}`);
 };
 
 test('a login the app started is accepted, once', async () => {

@@ -2,7 +2,7 @@
 // status or progress change, so it doesn't go through saveChecked(): the rating page sends scores one after
 // another in the background and puts a show back in line if its save fails (src/frontend/rating/rate.ts).
 import type { Media, MediaList, MediaListCollection, ScoreFormat } from '../integrations/anilist/types.js';
-import { gql } from '../../api.js';
+import { gql } from '../integrations/anilist/gql.js';
 
 /** A finished show with no score yet. */
 export type Unscored = Pick<MediaList, 'score' | 'updatedAt' | 'completedAt'> & { media: Media };

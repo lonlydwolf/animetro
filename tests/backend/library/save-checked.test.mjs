@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { saveChecked, addToPlanning, unchanged } from '../../../web/js/backend/library/index.js';
 import { planReport } from '../../../web/js/frontend/library/plan.js';
-import { RateLimited } from '../../../web/js/api.js';
+import { RateLimited } from '../../../web/js/backend/integrations/anilist/gql.js';
 
 const USER = { id: 42, canWrite: true };
 const entry = (mediaId, status, progress = 0) => ({ mediaId, status, progress });

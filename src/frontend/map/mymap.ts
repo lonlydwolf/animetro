@@ -1,5 +1,5 @@
 import type { CardMedia, Media, Rider, ScoreFormat, User } from '../../backend/integrations/anilist/types.js';
-import { me } from '../../api.js';
+import { me } from '../../backend/account/index.js';
 import { title } from '../../backend/integrations/anilist/media.js';
 import { prefs } from '../shell/prefs.js';
 import { header } from '../shell/header.js';

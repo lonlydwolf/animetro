@@ -1,12 +1,12 @@
 // Gacha's + Planning against AniList's rate limit (Audit N1 blocker): the save goes out once, right after the check
-// that allows it, or not at all. Its own file: a 429 pauses the whole api.js module, and the fake clock here
+// that allows it, or not at all. Its own file: a 429 pauses the whole rate-limit.js module, and the fake clock here
 // (Date + setTimeout) moves past that pause without real waiting.
-import './setup.mjs';
+import '../../setup.mjs';
 import { test, mock, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { logout, me } from '../web/js/api.js';
-import { planBoard, planReport } from '../web/js/frontend/library/plan.js';
-import { addToPlanning, saveChecked } from '../web/js/backend/library/index.js';
+import { logout, me } from '../../../web/js/backend/account/index.js';
+import { planBoard, planReport } from '../../../web/js/frontend/library/plan.js';
+import { addToPlanning, saveChecked } from '../../../web/js/backend/library/index.js';
 
 const PROFILE = { id: 42, name: 'Audit', avatar: null, bannerImage: null, siteUrl: null, options: null };
 const json = (body, init) => new Response(JSON.stringify(body), init);

@@ -1,18 +1,18 @@
 // A tiny stand-in browser for the page scripts' paging tests (history.js, explore.js). Import it before any
-// app module: it swaps api.js for a stub whose network calls go to globalThis.__gql / __listStatus, and gives
+// app module: it swaps gql.js, the account and my-list.js for stubs that ask globalThis.__gql / __listStatus, and gives
 // the scripts just enough DOM to run. Uses module.registerHooks (Node 22.15+); `supported` says if it is there.
 import './setup.mjs';
 import * as mod from 'node:module';
 
 export const supported = typeof mod.registerHooks === 'function';
 
-const API = `
+const GQL = `
 export const gql = (...a) => globalThis.__gql(...a);
+export class RateLimited extends Error {}`;
+const ACCOUNT = `
 export const me = async () => globalThis.__me;
 export const identity = () => undefined;
-export const reserve = async () => {};
-export class UnknownUser extends Error {}
-export class RateLimited extends Error {}`;
+export class UnknownUser extends Error {}`;
 const MY_LIST = `
 export const listStatus = ids => globalThis.__listStatus(ids);
 export const seenIds = async () => [];
@@ -23,7 +23,8 @@ const asUrl = src => `data:text/javascript,${encodeURIComponent(src)}`;
 if (supported) {
   mod.registerHooks({
     resolve(spec, ctx, next) {
-      if (/(^|\/)api\.js$/.test(spec)) return { url: asUrl(API), shortCircuit: true };
+      if (/(^|\/)gql\.js$/.test(spec)) return { url: asUrl(GQL), shortCircuit: true };
+      if (/(^|\/)account\/index\.js$/.test(spec)) return { url: asUrl(ACCOUNT), shortCircuit: true };
       if (/(^|\/)my-list\.js$/.test(spec)) return { url: asUrl(MY_LIST), shortCircuit: true };
       if (/(^|\/)themes\.js$/.test(spec)) return { url: asUrl(THEMES), shortCircuit: true };
       return next(spec, ctx);

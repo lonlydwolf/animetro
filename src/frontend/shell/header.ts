@@ -1,5 +1,5 @@
 // The header on every page: logo roundel, nav, quick search, the light/dark and 18+ switches, and your pass.
-import { me } from '../../api.js';
+import { me } from '../../backend/account/index.js';
 import { prefs } from './prefs.js';
 import { adultGate } from './adult-gate.js';
 import { $, $maybe } from './dom.js';

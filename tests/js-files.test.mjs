@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
-import { jsFiles, relativeImports, brokenImports, saveEntriesUsers, rawListWrites, listWriters } from './js-files.mjs';
+import { jsFiles, relativeImports, brokenImports, saveEntriesUsers, rawListWrites, listWriters, importCycles, loadedBy } from './js-files.mjs';
 
 const root = mkdtempSync(join(tmpdir(), 'animetro-js-'));
 after(() => rmSync(root, { recursive: true, force: true }));
@@ -49,6 +49,13 @@ test('a nested import resolves from its own folder, not from js/', () => {
 test('a deliberately broken nested import fails the check', () => {
   const dir = fixture({ 'ui.js': '', 'frontend/profile/pass.js': "import { getProfile } from '../../backend/profile/index.js';\nimport('../../share.js');" });
   assert.deepEqual(brokenImports(dir), [['frontend/profile/pass.js', '../../backend/profile/index.js'], ['frontend/profile/pass.js', '../../share.js']]);
+});
+
+test('import circles are found, and what a page loads is followed through every import', () => {
+  const dir = fixture({ 'page.js': "import './a/one.js';", 'a/one.js': "import '../b/two.js';", 'b/two.js': "import '../a/one.js';", 'other.js': '' });
+  assert.deepEqual(importCycles(dir), [['a/one.js', 'b/two.js', 'a/one.js']]);
+  assert.deepEqual([...loadedBy(dir, 'page.js')], ['page.js', 'a/one.js', 'b/two.js']);
+  assert.deepEqual(importCycles(fixture({ 'a.js': "import './b.js'; import './c.js';", 'b.js': "import './c.js';", 'c.js': '' })), []);
 });
 
 test('a list write misplaced in a nested folder is still found', () => {

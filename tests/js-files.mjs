@@ -3,7 +3,7 @@
 // Each check takes the folder, so the tests can also point it at a small fixture and prove it still catches a
 // broken or misplaced module once features live in nested folders.
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
-import { join, dirname, resolve, relative, sep } from 'node:path';
+import { join, dirname, resolve, relative, sep, posix } from 'node:path';
 import ts from 'typescript';
 
 // every .js file below dir, as sorted relative paths
@@ -39,6 +39,28 @@ export function brokenImports(dir) {
     }
   }
   return broken;
+}
+
+// file -> the files it imports, all as paths from dir
+const importGraph = dir => new Map(jsFiles(dir).map(f => [f, relativeImports(readFileSync(join(dir, f), 'utf8')).map(spec => posix.join(posix.dirname(f), spec))]));
+// every file a page gets by loading `entry`, itself included
+export function loadedBy(dir, entry) {
+  const graph = importGraph(dir), seen = new Set();
+  const load = f => { if (!seen.has(f)) { seen.add(f); (graph.get(f) ?? []).forEach(load); } };
+  load(entry);
+  return seen;
+}
+// import cycles, each as the list of files that leads back to its first one
+export function importCycles(dir) {
+  const graph = importGraph(dir), done = new Set(), cycles = [];
+  const visit = (f, path) => {
+    if (path.includes(f)) { cycles.push([...path.slice(path.indexOf(f)), f]); return; }
+    if (done.has(f)) return;
+    for (const next of graph.get(f) ?? []) visit(next, [...path, f]);
+    done.add(f);
+  };
+  for (const f of graph.keys()) visit(f, []);
+  return cycles;
 }
 
 // List writes (see list-writes.test.mjs). save-entries.js defines saveEntries() and its mutation, so it is left out.

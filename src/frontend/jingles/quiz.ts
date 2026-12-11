@@ -2,7 +2,7 @@
 // four shows to pick from, then the reveal. Ten stops a round. Openings come from AnimeThemes (backend/jingles), so the
 // quiz needs Opening jingles on, and only the shows the round needs are looked up there; decoys never are.
 import type { Rider } from '../../backend/integrations/anilist/types.js';
-import { me } from '../../api.js';
+import { me } from '../../backend/account/index.js';
 import { prefs } from '../shell/prefs.js';
 import { header } from '../shell/header.js';
 import { $, $maybe, closest } from '../shell/dom.js';

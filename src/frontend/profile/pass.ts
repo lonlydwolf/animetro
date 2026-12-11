@@ -1,5 +1,5 @@
 import type { MediaList, Rider } from '../../backend/integrations/anilist/types.js';
-import { me, clientId, setClientId, loginUrl, useUsername, logout, builtInLogin, loginRejected } from '../../api.js';
+import { me, clientId, setClientId, loginUrl, useUsername, logout, builtInLogin, loginRejected } from '../../backend/account/index.js';
 import { title } from '../../backend/integrations/anilist/media.js';
 import { prefs } from '../shell/prefs.js';
 import { header } from '../shell/header.js';

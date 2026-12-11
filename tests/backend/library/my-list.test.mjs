@@ -2,7 +2,7 @@ import '../../setup.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { myList, seenIds } from '../../../web/js/backend/library/my-list.js';
-import { logout } from '../../../web/js/api.js';
+import { logout } from '../../../web/js/backend/account/index.js';
 
 const profile = { id: 5, name: 'rider', avatar: { large: '' }, bannerImage: null, siteUrl: '', options: { profileColor: 'blue' } };
 const lists = { MediaListCollection: { lists: [{ entries: [{ mediaId: 1, status: 'COMPLETED' }, { mediaId: 2, status: 'PLANNING' }] }] } };

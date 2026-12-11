@@ -1,4 +1,4 @@
-import { me } from '../../api.js';
+import { me } from '../../backend/account/index.js';
 import { prefs } from '../shell/prefs.js';
 import { header } from '../shell/header.js';
 import { $ } from '../shell/dom.js';

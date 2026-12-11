@@ -1,7 +1,7 @@
 // What you've done with the shows you started: finished, rewatching, dropped, paused or still watching, with when
 // it last changed. The anime page's "Will you finish it?" (odds.ts) works from this.
 import type { Media, MediaListCollection } from '../integrations/anilist/types.js';
-import { gql } from '../../api.js';
+import { gql } from '../integrations/anilist/gql.js';
 import type { Past } from './odds.js';
 
 /** One show you started, as listHistory() asks for it. */

@@ -1,20 +1,20 @@
-import './setup.mjs';
+import '../../setup.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 // Inside the Mac app pages load from animetro://app/, and AniList's redirect animetro://auth is turned into
-// animetro://app/pass.html#access_token=…&state=… by the app. api.js reads both when it loads, so each case
+// animetro://app/pass.html#access_token=…&state=… by the app. login.js reads both when it loads, so each case
 // imports a fresh copy with the address set first.
 Object.assign(location, { protocol: 'animetro:', href: 'animetro://app/pass.html', pathname: '/pass.html', origin: 'null' });
 const load = async (hash, n) => {
   location.hash = hash;
   globalThis.history = { replaceState: () => { location.hash = ''; } };
-  return import(`../web/js/api.js?app=${n}`);
+  return import(`../../../web/js/backend/account/login.js?app=${n}`);
 };
 
 test("the Mac app logs in with Animetro's own client, in one click", async () => {
   const api = await load('', 1);
-  assert.equal((await import('../web/js/platform/host.js')).inApp, true);
+  assert.equal((await import('../../../web/js/platform/host.js')).inApp, true);
   assert.equal(api.builtInLogin(), true, 'no client ID step');
   localStorage.setItem('animetro.client', '999'); // a custom ID pasted in an older version doesn't take over
   assert.equal(api.clientId(), '56211');

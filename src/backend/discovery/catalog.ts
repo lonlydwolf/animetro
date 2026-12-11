@@ -1,7 +1,7 @@
 // What the browsing screens ask AniList for: Search's trending shows and popular episodes about to air, Explore's
 // filter choices and result pages, and the gacha's random pulls. The filters' rules are filters.ts.
 import type { Airing, CardMedia, Media, MediaTag, PageInfo } from '../integrations/anilist/types.js';
-import { gql } from '../../api.js';
+import { gql } from '../integrations/anilist/gql.js';
 import { seenIds } from '../library/index.js';
 import { CARD } from '../integrations/anilist/media.js';
 import { browseVars, type BrowseChoice } from './filters.js';

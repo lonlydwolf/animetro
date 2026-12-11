@@ -2,7 +2,7 @@ import '../../setup.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fail, listNote } from '../../../web/js/frontend/shell/messages.js';
-import { UnknownUser } from '../../../web/js/api.js';
+import { UnknownUser } from '../../../web/js/backend/account/index.js';
 
 test('a page error from an unknown username points to My pass; other errors stay plain and escaped', () => {
   const el = {};

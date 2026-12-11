@@ -1,5 +1,5 @@
 import { prefs } from '../shell/prefs.js';
-import { me } from '../../api.js';
+import { me } from '../../backend/account/index.js';
 import { header } from '../shell/header.js';
 import { $, qs } from '../shell/dom.js';
 import { esc } from '../shell/escape.js';

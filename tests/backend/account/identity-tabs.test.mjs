@@ -1,7 +1,8 @@
-import './setup.mjs';
+import '../../setup.mjs';
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { me, logout, gql } from '../web/js/api.js';
+import { me, logout } from '../../../web/js/backend/account/index.js';
+import { gql } from '../../../web/js/backend/integrations/anilist/gql.js';
 
 const profile = id => ({ id, name: 'Rider ' + id, avatar: { large: '' }, bannerImage: null, siteUrl: '', options: { profileColor: 'blue' } });
 let reloads, sent;

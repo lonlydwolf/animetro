@@ -1,6 +1,6 @@
 // Your AniList list, as a backup reads it: every entry's status, progress and score.
 import type { MediaListCollection } from '../integrations/anilist/types.js';
-import { gql } from '../../api.js';
+import { gql } from '../integrations/anilist/gql.js';
 import type { SyncEntry } from './plan.js';
 
 export async function backupList(riderId: number): Promise<SyncEntry[]> {

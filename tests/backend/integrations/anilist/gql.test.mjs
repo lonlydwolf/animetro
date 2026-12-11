@@ -1,7 +1,7 @@
-import './setup.mjs';
+import '../../../setup.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { gql } from '../web/js/api.js';
+import { gql } from '../../../../web/js/backend/integrations/anilist/gql.js';
 
 test('a repeated query within 5 minutes is answered from the cache', async () => {
   let calls = 0;

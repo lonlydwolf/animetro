@@ -1,6 +1,6 @@
 // What the departures board asks AniList for: every episode airing between two moments.
 import type { Airing, Media } from '../integrations/anilist/types.js';
-import { gql } from '../../api.js';
+import { gql } from '../integrations/anilist/gql.js';
 
 /** An episode airing, with the show fields the board reads. */
 export type Departure = Pick<Airing, 'episode' | 'airingAt'> & { media: Media };
