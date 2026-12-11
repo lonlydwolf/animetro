@@ -61,12 +61,16 @@ npm run lint
 
 ```
 src/            the app's scripts, in TypeScript: one module per page, plus anilist.ts (AniList's data as types),
-                api.ts, ui.ts and the pure logic (order, score, fit, odds, map, carriage, journal, stubs, year,
-                streams, simkl, jingles), kept apart from the page scripts so it can be tested without a browser
+                api.ts, ui.ts and the pure logic (order, fit, odds, map, carriage, journal, stubs, year,
+                streams, simkl, jingles), kept apart from the page scripts so it can be tested without a browser.
+                Features are moving, one at a time, into:
+  frontend/     screens by feature: what a page shows and does (frontend/profile/pass.ts is My pass)
+  backend/      data and rules by feature, each with an index.ts holding the operations screens may use
+                (backend/profile: getProfile(), the rider rank; backend/discovery: the taste match)
 web/            the app: one HTML page per screen, css/, img/, and js/ (src/ compiled by `npm run build`; not in git)
 macos/          the Mac app: Animetro.swift, Info.plist, icon, build.sh, dev.sh, selftest.sh,
                 test.sh and its Swift unit tests in tests/
-tests/          node:test unit tests per module, plus structure checks
+tests/          node:test unit tests per module (tests/backend/<feature>/ for moved ones), plus structure checks
 .github/        CI, release workflow, Dependabot, issue and pull request templates
 ```
 
