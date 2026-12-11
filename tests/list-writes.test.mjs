@@ -1,6 +1,6 @@
-// Every change to your AniList list that a page builds from what it shows goes through plan.js's saveChecked(),
-// which checks it against AniList at the click (Audit N1 and its Line/anime/+1 cousins). This keeps a page from
-// quietly going back to writing from a stale view. Modules in nested folders (frontend/…, backend/…) count too;
+// Every change to your AniList list that a page builds from what it shows goes through saveChecked() in
+// backend/library/checked-save.js, which checks it against AniList at the click (Audit N1 and its Line/anime/+1
+// cousins). This keeps a page from quietly going back to writing from a stale view. Modules in nested folders (frontend/…, backend/…) count too;
 // js-files.test.mjs shows these checks still catch a misplaced write there.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -12,8 +12,8 @@ const dir = fileURLToPath(new URL('../web/js/', import.meta.url));
 const files = jsFiles(dir);
 const src = f => readFileSync(dir + f, 'utf8');
 
-test('only plan.js uses saveEntries() (as the default save behind saveChecked)', () => {
-  assert.deepEqual(saveEntriesUsers(dir), ['plan.js']);
+test('only backend/library uses saveEntries() (as the default save behind saveChecked)', () => {
+  assert.deepEqual(saveEntriesUsers(dir), ['backend/library/checked-save.js']);
 });
 
 test('no page sends its own SaveMediaListEntry with a status or progress', () => {

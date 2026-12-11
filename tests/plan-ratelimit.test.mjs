@@ -5,7 +5,8 @@ import './setup.mjs';
 import { test, mock, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { logout, me } from '../web/js/api.js';
-import { planBoard, addToPlanning, planReport, saveChecked } from '../web/js/plan.js';
+import { planBoard, planReport } from '../web/js/plan.js';
+import { addToPlanning, saveChecked } from '../web/js/backend/library/index.js';
 
 const PROFILE = { id: 42, name: 'Audit', avatar: null, bannerImage: null, siteUrl: null, options: null };
 const json = (body, init) => new Response(JSON.stringify(body), init);

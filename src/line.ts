@@ -3,7 +3,8 @@ import { gql, title, rankSearch, prefs, adultArg, inApp } from './api.js';
 import { header, $, $maybe, esc, qs, FORMAT, statusLabel, minutes, toast, countdown, fail, listNote, nsfw, cover, tint, safeUrl, closest } from './ui.js';
 import { crawl, classify, storyOrder, byDate, ROLE, service, junctions, type Junction, type Level, type Service, type Stop } from './order.js';
 import { lineCard, showCard } from './frontend/sharing/share.js';
-import { addToPlanning, planReport, riderList, type Entry, type SavedEntry } from './plan.js';
+import { addToPlanning, riderList, type Entry, type SavedEntry } from './backend/library/index.js';
+import { planReport } from './plan.js';
 
 // A stop on the line, with its train service worked out (boot() adds svc to every one).
 type LineStop = Stop & { svc: Service };

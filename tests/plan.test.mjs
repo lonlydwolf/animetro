@@ -1,7 +1,8 @@
 import './setup.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { planSlot, listedStatus, slotState, planBoard, saveChecked } from '../web/js/plan.js';
+import { planSlot, planBoard } from '../web/js/plan.js';
+import { listedStatus, slotState, saveChecked } from '../web/js/backend/library/index.js';
 import { listStatus, logout, me, identity } from '../web/js/api.js';
 
 const USER = { id: 42, canWrite: true };

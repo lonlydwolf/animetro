@@ -6,7 +6,8 @@ import { chime, soundOn, setSound } from './chime.js';
 import { recapOn, setRecap, ago } from './recap.js';
 import { holdFocus, refocus } from './focus.js';
 import { refreshes } from './refresh.js';
-import { saveChecked, describeEntry, notSaved } from './plan.js';
+import { saveChecked } from './backend/library/index.js';
+import { describeEntry, notSaved } from './plan.js';
 
 header();
 const page = $('#page');

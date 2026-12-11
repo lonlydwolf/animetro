@@ -7,7 +7,8 @@ import { chime } from '../../chime.js';
 import { passCard, showCard } from '../sharing/share.js';
 import { picker } from '../../themes.js';
 import { lock } from '../../lock.js';
-import { saveChecked, describeEntry, notSaved, type Item } from '../../plan.js';
+import { saveChecked, type Item } from '../../backend/library/index.js';
+import { describeEntry, notSaved } from '../../plan.js';
 
 header();
 const page = $('#page');

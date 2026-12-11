@@ -1,7 +1,7 @@
-import './setup.mjs';
+import '../../setup.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { riderList, listedStatus } from '../web/js/plan.js';
+import { riderList, listedStatus } from '../../../web/js/backend/library/index.js';
 
 const rider = { id: 5, name: 'rider', canWrite: true };
 const offline = async () => { throw new Error("Couldn't reach AniList."); };

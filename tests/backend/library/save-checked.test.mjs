@@ -1,10 +1,11 @@
 // saveChecked(): list changes are checked against AniList at the click and saved only where the entry is still
 // what the page showed (Audit N1 class: Line's Add to Planning, the anime page's controls, +1 buttons).
-import './setup.mjs';
+import '../../setup.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { saveChecked, addToPlanning, planReport, unchanged } from '../web/js/plan.js';
-import { RateLimited } from '../web/js/api.js';
+import { saveChecked, addToPlanning, unchanged } from '../../../web/js/backend/library/index.js';
+import { planReport } from '../../../web/js/plan.js';
+import { RateLimited } from '../../../web/js/api.js';
 
 const USER = { id: 42, canWrite: true };
 const entry = (mediaId, status, progress = 0) => ({ mediaId, status, progress });
