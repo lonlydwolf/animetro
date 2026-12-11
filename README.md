@@ -67,11 +67,13 @@ src/            the app's scripts, in TypeScript: one module per page, plus anil
   frontend/     screens by feature: what a page shows and does (frontend/home/home.ts is Home,
                 frontend/anime/anime.ts the anime page, frontend/profile/pass.ts My pass,
                 frontend/rating/rate.ts Rapid rating, frontend/watch-order/line.ts the watch-order line,
-                frontend/map/mymap.ts My map and frontend/map/draw.ts its SVG; frontend/shell/escape.ts is esc(),
+                frontend/map/mymap.ts My map and frontend/map/draw.ts its SVG, frontend/discovery/ For you,
+                Search, Explore and the gacha; frontend/shell/escape.ts is esc(),
                 frontend/library/plan.ts says what a list save did,
                 frontend/sharing/share.ts draws the share cards and their dialog)
   backend/      data and rules by feature, each with an index.ts holding the operations screens may use
-                (backend/profile: getProfile(), the rider rank; backend/discovery: the taste match;
+                (backend/profile: getProfile(), the rider rank; backend/discovery: For you's picks and taste
+                match, what's on, Explore's filters and results, the gacha's pulls, and the ticket classes;
                 backend/anime: a show's details and streaming links; backend/watch-order: finding a series,
                 crawling its franchise into a line, its orders and train services; backend/map: your list as
                 franchise lines, Map Rewind, Shared carriage and the lists My map reads;
