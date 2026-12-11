@@ -1,20 +1,15 @@
 // Ticket stubs: every show you've completed as a ticket stub, grouped by the year you arrived. The stubs come from
-// your AniList list (see backend/history/stubs.ts); nothing is stored.
-import type { MediaList, MediaListCollection, Rider, ScoreFormat } from './anilist.js';
-import { gql, me, title, prefs } from './api.js';
-import { header, $, esc, fail, cover, tint, nsfw, minutes, FORMAT, safeUrl, closest } from './ui.js';
-import { stubs, album, serial, ordinal, type NumberedStub } from './backend/history/index.js';
-import { stubCard, showCard } from './frontend/sharing/share.js';
+// your AniList list (backend/history ticketStubs()); nothing is stored.
+import type { Rider } from '../../anilist.js';
+import { me, title, prefs } from '../../api.js';
+import { header, $, esc, fail, cover, tint, nsfw, minutes, FORMAT, safeUrl, closest } from '../../ui.js';
+import { ticketStubs, album, serial, ordinal, type NumberedStub } from '../../backend/history/index.js';
+import { stubCard, showCard } from '../sharing/share.js';
 
 header();
 const page = $('#page');
 const FIRST = 24; // stubs shown per group before "Show more"
 const byId = new Map<number, NumberedStub>();
-
-const Q = `query($u:Int){ User(id:$u){ mediaListOptions{ scoreFormat } }
-  list: MediaListCollection(userId:$u,type:ANIME,status_in:[COMPLETED,REPEATING]){ lists{ entries{
-    status score repeat progress updatedAt startedAt{year month day} completedAt{year month day}
-    media{ id title{english romaji} format episodes duration isAdult coverImage{large color} } } } } }`;
 
 async function boot(): Promise<void> {
   const user = await me();
@@ -24,8 +19,7 @@ async function boot(): Promise<void> {
       <a class="btn" href="pass.html">Connect AniList</a></section>`;
     return;
   }
-  const d = await gql<{ User: { mediaListOptions?: { scoreFormat?: ScoreFormat | null } | null }; list: MediaListCollection<MediaList> }>(Q, { u: user.id });
-  const list = stubs(d.list.lists.flatMap(l => l.entries), { format: d.User.mediaListOptions?.scoreFormat, adult: prefs.adult() });
+  const list = await ticketStubs(user.id, { adult: prefs.adult() });
   list.forEach(s => byId.set(s.id, s));
   render(user, list);
 }
