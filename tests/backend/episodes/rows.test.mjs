@@ -1,7 +1,13 @@
-import './setup.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { rows, epState, episodeTotal, airedCount } from '../web/js/episodes.js';
+import { rows, epState, episodeTotal, airedCount } from '../../../web/js/backend/episodes/rows.js';
+
+// Runs in plain Node: no tests/setup.mjs, so no page address, document or window.
+test('runs without the browser stand-ins', () => {
+  assert.equal(typeof location, 'undefined');
+  assert.equal(typeof document, 'undefined');
+  assert.equal(typeof window, 'undefined');
+});
 
 const now = Date.UTC(2026, 0, 10);
 const r = rows({

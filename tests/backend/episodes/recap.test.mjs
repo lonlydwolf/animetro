@@ -1,7 +1,13 @@
-import './setup.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { recapMode, lastStops, ago } from '../web/js/recap.js';
+import { recapMode, lastStops, ago } from '../../../web/js/backend/episodes/recap.js';
+
+// Runs in plain Node: no tests/setup.mjs, so no page address, document or window.
+test('runs without the browser stand-ins', () => {
+  assert.equal(typeof location, 'undefined');
+  assert.equal(typeof document, 'undefined');
+  assert.equal(typeof window, 'undefined');
+});
 
 test('paused shows always get a recap; watched ones only when asked or opted in', () => {
   assert.equal(recapMode({ status: 'PAUSED', progress: 7 }, false), 'open');

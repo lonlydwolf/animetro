@@ -4,8 +4,8 @@ import { header, $, $maybe, closest, esc, message, qs, FORMAT, STATUS, statusLab
 import { siteLinks, type SiteLink } from '../../streams.js';
 import { chime } from '../../chime.js';
 import { finishOdds } from '../../odds.js';
-import { kitsuId, kitsuRange, rows, epState, episodeTotal, airedCount, PAGE, type EpisodeRow, type EpState, type KitsuEpisode } from '../../episodes.js';
-import { recapMode, recapPanel } from '../../recap.js';
+import { kitsuId, kitsuRange, rows, epState, episodeTotal, airedCount, recapMode, PAGE, type EpisodeRow, type EpState, type KitsuEpisode } from '../../backend/episodes/index.js';
+import { recapOn, recapPanel } from '../episodes/recap.js';
 import { youtubeId } from '../../trailer.js';
 import { memo } from '../../memo.js';
 import { saveChecked, riderList, nextEpisode, watchedUpTo, chooseStatus, listHistory, type Change, type Entry, type SavedEntry } from '../../backend/library/index.js';
@@ -241,10 +241,10 @@ async function save(change: Change): Promise<void> {
   if (eps.rows) drawEps();
 }
 
-// ---- Welcome Back Carriage (recap.js) ---------------------------------------
+// ---- Welcome Back Carriage (frontend/episodes/recap.ts) ---------------------------------------
 // Paused shows (or watched ones, if you opted in) open it; otherwise a "Need a recap?" button does. ?recap=1 opens it.
 function recap(force = false): void {
-  const panel = $maybe('#recap'), offer = $maybe('#recap-offer'), mode = recapMode(entry);
+  const panel = $maybe('#recap'), offer = $maybe('#recap-offer'), mode = recapMode(entry, recapOn());
   if (!panel || !offer) return;
   const open = mode && (mode === 'open' || force || !panel.hidden);
   offer.innerHTML = mode === 'offer' && !open ? '<button class="btn ghost" id="recap-btn">Need a recap?</button>' : '';
