@@ -4,7 +4,7 @@
 import type { ListActivity, Media } from './anilist.js';
 import { title } from './api.js';
 import { describe, dayKey, type Described } from './journal.js';
-import type { Line, MapEntry } from './map.js';
+import type { Line, MapEntry } from './backend/map/index.js';
 
 /** A history activity with its show (the year's query always asks for media). */
 export type Act = ListActivity & { media: Media };
@@ -39,7 +39,7 @@ export function longestStreak(keys: Iterable<string>): Streak | null {
 export const studioOf = (m: Pick<Media, 'studios'> | null | undefined): string | null => (m?.studios?.nodes || []).find(n => n.isAnimationStudio)?.name || null;
 
 // The rider's year. acts: AniList ListActivity objects (18+ already left out if the rider hides them), in any order.
-// lines: My map's lines (map.js franchises(), each with a color), to group shows into franchise lines. entries: the
+// lines: My map's lines (backend/map franchises(), each with a color), to group shows into franchise lines. entries: the
 // rider's list entries (My map's query), for studios and for what was ridden before this year. tz: an IANA zone for
 // the days, default the rider's own. Without lines or entries every show is its own line and no district is new.
 export interface YearLine { key: string; id: number; name: string; color: string | null; eps: number; minutes: number; shows: number }

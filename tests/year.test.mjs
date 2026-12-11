@@ -5,7 +5,8 @@ import './setup.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { review, longestStreak, yearBounds, yearLoader, studioOf } from '../web/js/year.js';
-import { franchises, PALETTE } from '../web/js/map.js';
+import { franchises } from '../web/js/backend/map/lines.js';
+import { PALETTE } from '../web/js/frontend/map/draw.js';
 
 // an activity at a UTC time ('2026-03-01T12:00')
 let nextId = 1;

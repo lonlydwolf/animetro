@@ -3,7 +3,8 @@ import { gql, me, title, prefs } from './api.js';
 import { header, $, $maybe, esc, message, minutes, fail, toast, nsfw, cover, tint, safeColor, safeUrl } from './ui.js';
 import { describe, dayKey, streak, type Described } from './journal.js';
 import { review, yearBounds, yearLoader, type Act, type Review, type Ridden, type Streak, type YearState } from './year.js';
-import { franchises, PALETTE, type Line, type MapEntry } from './map.js';
+import { franchises, type Line, type MapEntry } from './backend/map/index.js';
+import { PALETTE } from './frontend/map/draw.js';
 
 header();
 const page = $('#page');

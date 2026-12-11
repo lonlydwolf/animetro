@@ -1,8 +1,8 @@
-import './setup.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { clean, overlay, apart, compatibility, rideTogether, riderMarker, MIN_SHARED, MIN_SCORED } from '../web/js/carriage.js';
-import { ride } from '../web/js/map.js';
+import { clean, overlay, apart, compatibility, rideTogether, MIN_SHARED, MIN_SCORED } from '../../../web/js/backend/map/carriage.js';
+import { ride } from '../../../web/js/backend/map/lines.js';
+import { riderMarker } from '../../../web/js/frontend/map/draw.js';
 
 // a show with franchise links to other shows: rel = { SEQUEL: [2], ... }
 const md = (id, year, rel = {}, extra = {}) => ({ id, type: 'ANIME', format: 'TV', status: 'FINISHED', popularity: 1000 - id, startDate: { year },
@@ -170,4 +170,8 @@ test('markers: a ring for you, a square for your friend, a transfer pill for bot
   assert.match(riderMarker({ who: 'friend', state: 'unridden' }, 10, 10, '#f39700'), /<rect[^>]*rx="4"/);
   assert.match(riderMarker({ who: 'me', state: 'done' }, 10, 10, '#f39700'), /^<circle/);
   assert.match(riderMarker({ who: 'both', state: 'here' }, 10, 10, '#f39700', true), /class="pulse"/);
+});
+
+test('runs without the browser stand-ins', () => {
+  for (const name of ['location', 'document', 'window']) assert.equal(name in globalThis, false, name);
 });

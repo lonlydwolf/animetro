@@ -1,7 +1,7 @@
-import './setup.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { franchises, districts, snake, ride } from '../web/js/map.js';
+import { franchises, districts, ride } from '../../../web/js/backend/map/lines.js';
+import { snake } from '../../../web/js/frontend/map/draw.js';
 
 const md = (id, year, rel = {}, extra = {}) => ({ id, type: 'ANIME', format: 'TV', status: 'FINISHED', popularity: id, startDate: { year },
   studios: { nodes: [{ name: 'Studio A', isAnimationStudio: true }] }, title: { romaji: 'S' + id },
@@ -51,7 +51,7 @@ test('stations get Express/Rapid/Local, and a service view recounts the line', (
 });
 
 test('rewind shows the network as it stood at the end of a year', async () => {
-  const { rewind, firstYear } = await import('../web/js/map.js');
+  const { rewind, firstYear } = await import('../../../web/js/backend/map/lines.js');
   const st = (id, year, extra) => ({ status: 'COMPLETED', progress: 12, ...extra, media: md(id, year, extra.rel || {}) });
   const ls = franchises([
     st(1, 2010, { completedAt: { year: 2018, month: 3 }, startedAt: { year: 2018 }, rel: { SEQUEL: [2] } }),
@@ -74,7 +74,7 @@ test('rewind shows the network as it stood at the end of a year', async () => {
 });
 
 test('rewind starts at the earliest start or finish, and undated announced sequels stay under construction', async () => {
-  const { rewind, firstYear } = await import('../web/js/map.js');
+  const { rewind, firstYear } = await import('../../../web/js/backend/map/lines.js');
   const ls = franchises([
     { status: 'COMPLETED', progress: 12, startedAt: { year: 2015 }, completedAt: { year: 2020 }, media: md(1, 2014, { SEQUEL: [99] }) },
   ]);
@@ -86,7 +86,7 @@ test('rewind starts at the earliest start or finish, and undated announced seque
 });
 
 test('firstYear falls back to when an entry was last changed when it has no start or finish year', async () => {
-  const { firstYear } = await import('../web/js/map.js');
+  const { firstYear } = await import('../../../web/js/backend/map/lines.js');
   const at = y => Date.UTC(y, 5, 15) / 1000; // mid-year, so the local-time year is the same in every time zone
   const done = (id, extra) => ({ status: 'COMPLETED', progress: 12, ...extra, media: md(id, 2000 + id) });
   // every date missing except updatedAt: the slider still gets a start year
@@ -97,4 +97,8 @@ test('firstYear falls back to when an entry was last changed when it has no star
   assert.equal(firstYear(franchises([done(1, { completedAt: { year: 2014 }, updatedAt: at(2022) }), done(2, { updatedAt: at(2018) })])), 2014);
   // nothing dated at all: no slider
   assert.equal(firstYear(franchises([done(1, {}), done(2, { startedAt: null, completedAt: null })])), null);
+});
+
+test('runs without the browser stand-ins', () => {
+  for (const name of ['location', 'document', 'window']) assert.equal(name in globalThis, false, name);
 });
