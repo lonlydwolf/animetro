@@ -1,26 +1,22 @@
-import type { Airing, Media, MediaList, MediaListCollection, Rider } from './anilist.js';
-import { gql, me, title, prefs } from './api.js';
-import { header, $, $maybe, esc, countdown, minutes, toast, fail, cover, tint, nsfw, closest } from './ui.js';
-import { remaining, fit, type Remaining } from './fit.js';
-import { chime, soundOn, setSound } from './chime.js';
-import { recapOn, setRecap, ago } from './recap.js';
-import { holdFocus, refocus } from './focus.js';
-import { refreshes } from './refresh.js';
-import { saveChecked, nextEpisode, markCompleted } from './backend/library/index.js';
-import { describeEntry, notSaved } from './frontend/library/plan.js';
+import type { Rider } from '../../anilist.js';
+import { me, title, prefs } from '../../api.js';
+import { header, $, $maybe, esc, countdown, minutes, toast, fail, cover, tint, nsfw, closest } from '../../ui.js';
+import { remaining, fit, type Remaining } from '../../fit.js';
+import { chime, soundOn, setSound } from '../../chime.js';
+import { recapOn, setRecap, ago } from '../../recap.js';
+import { holdFocus, refocus } from '../../focus.js';
+import { refreshes } from '../../refresh.js';
+import { saveChecked, nextEpisode, markCompleted, watchingLists, type WatchEntry, type WatchLists } from '../../backend/library/index.js';
+import { describeEntry, notSaved } from '../library/plan.js';
 
 header();
 const page = $('#page');
-const M = 'id title{english romaji} episodes duration format status averageScore isAdult coverImage{large color} nextAiringEpisode{episode airingAt}';
-// A list entry as Home's query asks for it (M is the media's fields).
-type HomeEntry = Pick<MediaList, 'status' | 'progress' | 'updatedAt'> & { media: Omit<Media, 'nextAiringEpisode'> & { nextAiringEpisode?: Airing | null } };
-type Lists = Record<'riding' | 'planning' | 'paused', MediaListCollection<HomeEntry>>;
-let user: Rider | null = null, riding: HomeEntry[] = [], planning: HomeEntry[] = [], paused: HomeEntry[] = [], budget = 0;
+let user: Rider | null = null, riding: WatchEntry[] = [], planning: WatchEntry[] = [], paused: WatchEntry[] = [], budget = 0;
 const pending = new Set<number>(); // shows with a save on its way; their buttons stay off across redraws
 let saves = 0; // +1 saves started; a refresh that overlaps one is dropped, its data may predate the save
 
-// custom lists repeat entries; 18+ titles stay hidden unless 18+ is on
-const entries = (d: MediaListCollection<HomeEntry>): HomeEntry[] => [...new Map(d.lists.flatMap(l => l.entries).map(e => [e.media.id, e])).values()].filter(e => !e.media.isAdult || prefs.adult());
+// 18+ titles stay hidden unless 18+ is on
+const shown = (list: WatchEntry[]): WatchEntry[] => list.filter(e => !e.media.isAdult || prefs.adult());
 
 async function boot(): Promise<void> {
   user = await me();
@@ -29,20 +25,13 @@ async function boot(): Promise<void> {
   render();
 }
 
-// fresh: MAL-Sync and other apps update AniList while you watch, so home always asks again
-async function load(): Promise<Lists> {
-  const d = await gql<Lists>(`query($u:Int){
-    riding: MediaListCollection(userId:$u,type:ANIME,status_in:[CURRENT,REPEATING]){ lists{ entries{ status progress media{ ${M} } } } }
-    planning: MediaListCollection(userId:$u,type:ANIME,status:PLANNING){ lists{ entries{ progress media{ ${M} } } } }
-    paused: MediaListCollection(userId:$u,type:ANIME,status:PAUSED,sort:UPDATED_TIME_DESC){ lists{ entries{ progress updatedAt media{ ${M} } } } }
-  }`, { u: user?.id }, { fresh: true });
-  return d;
-}
+// asked fresh every time (backend/library): other apps update AniList while you watch
+const load = (): Promise<WatchLists> => watchingLists(user?.id);
 
-function apply(d: Lists): void {
-  riding = entries(d.riding);
-  planning = entries(d.planning);
-  paused = entries(d.paused).sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0));
+function apply(d: WatchLists): void {
+  riding = shown(d.riding);
+  planning = shown(d.planning);
+  paused = shown(d.paused); // most recently paused first
 }
 
 // Keeping Home current: ask AniList again after you've been away a while, or when a countdown reaches zero.
@@ -78,7 +67,7 @@ function greeting() {
   return h < 5 ? 'Riding the last train' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
 }
 
-type Row = { e: HomeEntry; r: Remaining };
+type Row = { e: WatchEntry; r: Remaining };
 function render(): void {
   const u = user;
   if (!u) return; // nobody signed in: welcome() drew the page

@@ -65,7 +65,8 @@ src/            the app's scripts, in TypeScript: one module per page, plus anil
                 streams, simkl, jingles), kept apart from the page scripts so it can be tested without a browser.
                 Features are moving, one at a time, into:
   frontend/     screens by feature: what a page shows and does (frontend/profile/pass.ts is My pass,
-                frontend/rating/rate.ts is Rapid rating, frontend/library/plan.ts says what a list save did,
+                frontend/home/home.ts is Home, frontend/rating/rate.ts is Rapid rating,
+                frontend/library/plan.ts says what a list save did,
                 frontend/sharing/share.ts draws the share cards and their dialog)
   backend/      data and rules by feature, each with an index.ts holding the operations screens may use
                 (backend/profile: getProfile(), the rider rank; backend/discovery: the taste match;

@@ -25,7 +25,7 @@ const keyOf = x => x.name; // the stand-in's selectors are control names
 const mine = ['+1 of show 1', 'title of show 1'];
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
-// Click +1, save for a while (doing `during` meanwhile), then redraw and restore focus, like home.js does.
+// Click +1, save for a while (doing `during` meanwhile), then redraw and restore focus, like frontend/home/home.js does.
 async function save({ doc, region }, during = () => {}) {
   const button = region.controls['+1 of show 1'];
   button.focus();
