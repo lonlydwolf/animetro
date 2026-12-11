@@ -1,23 +1,19 @@
 // Rapid rating: one finished, unscored show at a time. Press a number and the next one pulls in.
 // Scores save in the background, one after another, so fast rating can't trip AniList's rate limit or land
 // out of order. A show only leaves the queue for good once AniList has its score.
-import type { Media, MediaList, MediaListCollection, ScoreFormat } from './anilist.js';
-import { gql, me, title, prefs } from './api.js';
-import { header, $, esc, toast, fail, cover, tint, nsfw, FORMAT, closest } from './ui.js';
-import { scale, type ScoreButton } from './scale.js';
-import { reportSavesInFlight } from './platform/window.js';
+import { me, title, prefs } from '../../api.js';
+import { header, $, esc, toast, fail, cover, tint, nsfw, FORMAT, closest } from '../../ui.js';
+import { scale, type ScoreButton } from '../../scale.js';
+import { reportSavesInFlight } from '../../platform/window.js';
+import { unscored, saveScore, finishedOn, type Unscored } from '../../backend/library/index.js';
 
 // A show waiting for its score. seq numbers its saves; saved is the score AniList last confirmed.
-type Entry = Pick<MediaList, 'score' | 'updatedAt' | 'completedAt'> & { media: Media; seq?: number; saved?: number };
+type Entry = Unscored & { seq?: number; saved?: number };
 
 header();
 const page = $('#page');
-const MUT = 'mutation($id:Int,$s:Float){ SaveMediaListEntry(mediaId:$id,score:$s){ id score } }';
 let queue: Entry[] = [], done: { e: Entry; v: number }[] = [], steps: ScoreButton[] = [], saving: Promise<unknown> = Promise.resolve(), pending = 0;
 
-// custom lists repeat entries; 18+ titles stay hidden unless 18+ is on
-const entries = (d: MediaListCollection<Entry>): Entry[] => [...new Map(d.lists.flatMap(l => l.entries).map(e => [e.media.id, e])).values()].filter(e => !e.media.isAdult || prefs.adult());
-const finished = (e: Entry): Date => (e.completedAt?.year ? new Date(e.completedAt.year, (e.completedAt.month || 1) - 1, e.completedAt.day || 1) : new Date((e.updatedAt ?? 0) * 1000));
 const label = (v: number): string | number => steps.find(s => s.value === v)?.label ?? v;
 // one line instead of a key under every button: the keys are the numbers, except 0 for the tenth
 const keysHint = () => (steps.length < 10 ? `Keys 1–${steps.length}`
@@ -37,13 +33,9 @@ async function boot(): Promise<void> {
       <a class="btn" href="pass.html">${user ? 'Log in with AniList' : 'Connect AniList'}</a></section>`;
     return;
   }
-  // fresh: a score given elsewhere should take the show off this page
-  const d = await gql<{ Viewer: { mediaListOptions?: { scoreFormat?: ScoreFormat | null } | null }; list: MediaListCollection<Entry> }>(`query($u:Int){ Viewer{ mediaListOptions{ scoreFormat } }
-    list: MediaListCollection(userId:$u,type:ANIME,status_in:[COMPLETED,REPEATING]){ lists{ entries{ score updatedAt completedAt{year month day}
-      media{ id title{english romaji} format seasonYear episodes averageScore genres isAdult coverImage{extraLarge large color} } } } } }`,
-  { u: user.id }, { fresh: true });
-  steps = scale(d.Viewer.mediaListOptions?.scoreFormat);
-  queue = entries(d.list).filter(e => !e.score).sort((a, b) => finished(b).getTime() - finished(a).getTime()); // freshest memories first
+  const d = await unscored<Entry>(user.id);
+  steps = scale(d.scoreFormat);
+  queue = d.shows.filter(e => !e.media.isAdult || prefs.adult()); // 18+ titles stay hidden unless 18+ is on
   draw();
 }
 
@@ -70,7 +62,7 @@ function paint(): void {
         <p class="rate-meta">${esc([FORMAT[m.format ?? ''], m.seasonYear, (m.episodes ?? 0) > 1 ? `${m.episodes} episodes` : ''].filter(Boolean).join(' · '))}</p>
         <h2>${esc(title(m))}</h2>
         ${m.title?.romaji && m.title.romaji !== title(m) ? `<p class="rate-alt">${esc(m.title.romaji)}</p>` : ''}
-        <p class="hint">Finished ${finished(e).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}${m.averageScore ? ` · AniList average ${m.averageScore}%` : ''}</p>
+        <p class="hint">Finished ${finishedOn(e).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}${m.averageScore ? ` · AniList average ${m.averageScore}%` : ''}</p>
         ${m.genres?.length ? `<div class="tags">${m.genres.slice(0, 4).map(g => `<span class="tag">${esc(g)}</span>`).join('')}</div>` : ''}
         <div class="rate-scale" role="group" aria-label="Your score" style="--n:${steps.length}">
           ${steps.map(s => `<button type="button" data-v="${s.value}" aria-label="Score ${s.value}" aria-keyshortcuts="${s.key}"><b>${esc(s.label)}</b></button>`).join('')}
@@ -100,7 +92,7 @@ function send(e: Entry, v: number): void {
   const n = e.seq = (e.seq || 0) + 1;
   pending++;
   busy();
-  saving = saving.then(() => gql<{ SaveMediaListEntry: { id: number; score: number } }>(MUT, { id: e.media.id, s: v })).then(() => { e.saved = v; }, err => {
+  saving = saving.then(() => saveScore(e.media.id, v)).then(() => { e.saved = v; }, err => {
     if (e.seq !== n) return; // a newer change for this show is already on its way
     // put it back where its saved score says it belongs, so nothing looks rated that isn't
     queue = queue.filter(x => x !== e);

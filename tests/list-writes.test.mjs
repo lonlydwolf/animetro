@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { jsFiles, saveEntriesUsers, rawListWrites } from './js-files.mjs';
+import { jsFiles, saveEntriesUsers, rawListWrites, listWriters } from './js-files.mjs';
 
 const dir = fileURLToPath(new URL('../web/js/', import.meta.url));
 const files = jsFiles(dir);
@@ -18,6 +18,10 @@ test('only backend/library uses saveEntries() (as the default save behind saveCh
 
 test('no page sends its own SaveMediaListEntry with a status or progress', () => {
   assert.deepEqual(rawListWrites(dir), []);
+});
+
+test('only backend/library writes to your list itself (Rapid rating\'s scores, in rating.js)', () => {
+  assert.deepEqual(listWriters(dir), ['backend/library/rating.js']);
 });
 
 test('the pages that change your list use saveChecked', () => {

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
-import { jsFiles, relativeImports, brokenImports, saveEntriesUsers, rawListWrites } from './js-files.mjs';
+import { jsFiles, relativeImports, brokenImports, saveEntriesUsers, rawListWrites, listWriters } from './js-files.mjs';
 
 const root = mkdtempSync(join(tmpdir(), 'animetro-js-'));
 after(() => rmSync(root, { recursive: true, force: true }));
@@ -59,4 +59,14 @@ test('a list write misplaced in a nested folder is still found', () => {
   });
   assert.deepEqual(saveEntriesUsers(dir), ['frontend/profile/pass.js', 'plan.js']);
   assert.deepEqual(rawListWrites(dir), [['frontend/profile/pass.js', 'SaveMediaListEntry(mediaId:$m, progress:$p)']]);
+});
+
+test('a score write misplaced in a nested folder is found too', () => {
+  const dir = fixture({
+    'api.js': 'const q = `SaveMediaListEntry(mediaId:$m, status:$s)`;',
+    'backend/library/rating.js': 'const q = `SaveMediaListEntry(mediaId:$id,score:$s)`;',
+    'frontend/rating/rate.js': 'const q = `SaveMediaListEntry(mediaId:$id,score:$s)`;',
+  });
+  assert.deepEqual(listWriters(dir), ['backend/library/rating.js', 'frontend/rating/rate.js']);
+  assert.deepEqual(rawListWrites(dir), [], 'a score alone is not a status or progress write');
 });

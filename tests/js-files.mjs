@@ -45,6 +45,8 @@ export function brokenImports(dir) {
 const LIST_API = 'api.js';
 // the files that call saveEntries() (only backend/library/checked-save.js should, behind saveChecked)
 export const saveEntriesUsers = dir => jsFiles(dir).filter(f => f !== LIST_API && /\bsaveEntries\b/.test(readFileSync(join(dir, f), 'utf8')));
+// the files outside api.js that send a SaveMediaListEntry of their own (only backend/library should)
+export const listWriters = dir => jsFiles(dir).filter(f => f !== LIST_API && /\bSaveMediaListEntry\b/.test(readFileSync(join(dir, f), 'utf8')));
 // [file, call] for every SaveMediaListEntry(…) outside api.js that sets a status or progress itself
 export function rawListWrites(dir) {
   const found = [];
