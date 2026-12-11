@@ -1,7 +1,7 @@
 import type { Media, MediaList, Rider, UserAnimeStatistics, With } from './anilist.js';
 import { gql, me, UnknownUser, title, CARD, clientId, setClientId, loginUrl, useUsername, logout, builtInLogin, loginRejected, prefs } from './api.js';
 import { header, $, $maybe, closest, message, esc, toast, cover, tint, safeUrl, nsfw, safeColor } from './ui.js';
-import { ride, TIERS, type Ride } from './score.js';
+import { ride, TIERS, type Ride } from './backend/profile/index.js';
 import { syncOn, simklConnected } from './simkl.js';
 import { chime } from './chime.js';
 import { passCard, showCard } from './share.js';
