@@ -1,6 +1,6 @@
 // What the Ticket stubs page asks AniList for: your completed and rewatching shows with your score format, as stubs
 // (the rules are stubs.ts). Nothing is stored.
-import type { MediaList, MediaListCollection, ScoreFormat } from '../../anilist.js';
+import type { MediaList, MediaListCollection, ScoreFormat } from '../integrations/anilist/types.js';
 import { gql } from '../../api.js';
 import { stubs, type NumberedStub } from './stubs.js';
 

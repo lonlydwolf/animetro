@@ -1,9 +1,8 @@
-// The helpers that make values safe in a page (frontend/shell/escape.ts), and title() (title.ts). Plain Node, no
-// tests/setup.mjs: code that only draws markup or names a show must not need the browser or api.ts's start-up.
+// The helpers that make values safe in a page (frontend/shell/escape.ts). Plain Node, no
+// tests/setup.mjs: code that only draws markup must not need the browser or the login's start-up.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { esc, safeUrl, safeColor, safeFilename } from '../../../web/js/frontend/shell/escape.js';
-import { title } from '../../../web/js/title.js';
 
 test('esc makes any value safe in markup and attributes', () => {
   assert.equal(esc(`<a href="x" title='y'>&</a>`), '&lt;a href=&quot;x&quot; title=&#39;y&#39;&gt;&amp;&lt;/a&gt;');
@@ -36,24 +35,6 @@ test('file names built from titles or usernames carry no markup', () => {
   assert.equal(safeFilename(''), 'animetro');
 });
 
-test('title: English, else romaji, else Untitled', () => {
-  assert.equal(title({ title: { english: 'Attack on Titan', romaji: 'Shingeki no Kyojin' } }), 'Attack on Titan');
-  assert.equal(title({ title: { english: null, romaji: 'Shingeki no Kyojin' } }), 'Shingeki no Kyojin');
-  assert.equal(title({ title: { english: '', romaji: '' } }), 'Untitled');
-  assert.equal(title(null), 'Untitled');
-});
-
-test('both load without the browser stand-ins', () => {
+test('runs without the browser stand-ins', () => {
   for (const name of ['location', 'document', 'window']) assert.equal(name in globalThis, false, name);
-});
-
-test('api.js still hands out the same title', async () => {
-  // it needs the browser stand-ins, so load it in a child process
-  const { execFileSync } = await import('node:child_process');
-  const out = execFileSync(process.execPath, ['--input-type=module', '-e', `
-    await import(${JSON.stringify(new URL('../../setup.mjs', import.meta.url).href)});
-    const api = await import(${JSON.stringify(new URL('../../../web/js/api.js', import.meta.url).href)});
-    const t = await import(${JSON.stringify(new URL('../../../web/js/title.js', import.meta.url).href)});
-    console.log(api.title === t.title);`], { encoding: 'utf8' });
-  assert.equal(out.trim(), 'true');
 });

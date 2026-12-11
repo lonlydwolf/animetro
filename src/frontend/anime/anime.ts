@@ -1,5 +1,5 @@
-import type { CardMedia, ExternalLink, FuzzyDate, Media, MediaListStatus, MediaTag, Rider, StreamingEpisode } from '../../anilist.js';
-import { title } from '../../api.js';
+import type { CardMedia, ExternalLink, FuzzyDate, Media, MediaListStatus, MediaTag, Rider, StreamingEpisode } from '../../backend/integrations/anilist/types.js';
+import { title } from '../../backend/integrations/anilist/media.js';
 import { plainText } from './plain-text.js';
 import { prefs } from '../shell/prefs.js';
 import { inApp } from '../../platform/host.js';

@@ -1,6 +1,6 @@
 // What a page shows about your list and its saves: the status tag or "+ Planning" on a card, the sentences that
 // say what a save did, and the gacha's per-show board. The checked save itself is backend/library.
-import type { MediaList } from '../../anilist.js';
+import type { MediaList } from '../../backend/integrations/anilist/types.js';
 import { me, token, identity, type Identity } from '../../api.js';
 import { esc } from '../shell/escape.js';
 import { STATUS } from '../shell/labels.js';

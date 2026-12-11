@@ -9,8 +9,15 @@ import { defineConfig } from 'eslint/config';
 // Outside a backend feature, import it through its index.js: the operations it offers screens. What sits beside
 // the index (queries, calculations) can then change without touching a screen.
 const THROUGH_INDEX = {
-  regex: '(^|/)backend/[^/]+/(?!index\\.js$)',
+  regex: '(^|/)backend/(?!integrations/)[^/]+/(?!index\\.js$)',
   message: 'Import a backend feature through its index.js (e.g. backend/profile/index.js), not the modules beside it.',
+};
+
+// Only backend features ask AniList. Screens may use its types and what describes a show (media.js: its name, its
+// relations), which load without a request or a login.
+const NOT_ANILIST = {
+  regex: '(^|/)backend/integrations/(?!anilist/(types|media)\\.js$)',
+  message: 'A screen asks a backend feature (backend/<feature>/index.js), not AniList itself.',
 };
 
 // Outside src/platform/, use a platform action (platform/save-image.js, platform/window.js), not a host's own
@@ -50,7 +57,7 @@ export default defineConfig([
   {
     files: ['src/frontend/**/*.ts'],
     rules: {
-      'no-restricted-imports': ['error', { patterns: [THROUGH_INDEX, PLATFORM_ACTION, {
+      'no-restricted-imports': ['error', { patterns: [THROUGH_INDEX, NOT_ANILIST, PLATFORM_ACTION, {
         regex: '(^|/)api\\.js$', importNames: ['gql', 'saveEntries'],
         message: 'A screen asks a backend feature (backend/<feature>/index.js), not AniList itself.',
       }] }],

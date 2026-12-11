@@ -1,5 +1,5 @@
 // Words for AniList's values, and lengths of time as Animetro writes them. No DOM and no start-up, so plain Node can test it.
-import type { MediaListStatus } from '../../anilist.js';
+import type { MediaListStatus } from '../../backend/integrations/anilist/types.js';
 
 export const STATUS: Readonly<Record<MediaListStatus, string>> = {
   CURRENT: 'Watching', PLANNING: 'Planning', COMPLETED: 'Completed',

@@ -1,7 +1,8 @@
 // What My map asks AniList for: a rider's whole list with each show's franchise neighbours (yours, or a friend's for
 // Shared carriage), a friend's account by name, and the cards for the shows you'd ride together.
-import type { CardMedia, MediaListCollection, ScoreFormat, User } from '../../anilist.js';
-import { gql, CARD } from '../../api.js';
+import type { CardMedia, MediaListCollection, ScoreFormat, User } from '../integrations/anilist/types.js';
+import { gql } from '../../api.js';
+import { CARD } from '../integrations/anilist/media.js';
 import type { RiderEntry } from './carriage.js';
 
 // The same question for you and your friend: the whole list with each show's franchise neighbours, scores on

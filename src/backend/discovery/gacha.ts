@@ -1,7 +1,7 @@
 // The gacha's rules: what a pull may land on, and how rare a show is. Pure functions, with no DOM, storage or
 // network, so they run in plain Node (tests/backend/discovery/gacha.test.mjs). The pulls themselves are catalog.ts;
 // the rider's 18+ setting comes in as `adult`.
-import type { CardMedia } from '../../anilist.js';
+import type { CardMedia } from '../integrations/anilist/types.js';
 import { ticket, ticketAdult, type TicketKey } from './filters.js';
 
 /** What a rider set on the machine: a ticket class, a genre ('' for any) and an era ('1990-2000', '' for any). */

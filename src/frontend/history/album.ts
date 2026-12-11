@@ -1,7 +1,8 @@
 // Ticket stubs: every show you've completed as a ticket stub, grouped by the year you arrived. The stubs come from
 // your AniList list (backend/history ticketStubs()); nothing is stored.
-import type { Rider } from '../../anilist.js';
-import { me, title } from '../../api.js';
+import type { Rider } from '../../backend/integrations/anilist/types.js';
+import { me } from '../../api.js';
+import { title } from '../../backend/integrations/anilist/media.js';
 import { prefs } from '../shell/prefs.js';
 import { header } from '../shell/header.js';
 import { $, closest } from '../shell/dom.js';

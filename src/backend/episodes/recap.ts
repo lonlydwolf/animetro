@@ -1,7 +1,7 @@
 // Welcome Back Carriage's rules: which shows get a recap, which episodes it covers, and what Kitsu says happened in
 // them. No DOM and no storage, so it runs in plain Node (tests/backend/episodes/recap.test.mjs); the panel and the
 // "Recaps on" setting are frontend/episodes/recap.ts.
-import type { Media, MediaList } from '../../anilist.js';
+import type { Media, MediaList } from '../integrations/anilist/types.js';
 import { kitsuRange, type KitsuEpisode } from './kitsu.js';
 
 export type RecapEntry = Pick<MediaList, 'status' | 'progress' | 'updatedAt'>;

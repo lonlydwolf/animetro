@@ -1,5 +1,5 @@
 // Your AniList list, as a backup reads it: every entry's status, progress and score.
-import type { MediaListCollection } from '../../anilist.js';
+import type { MediaListCollection } from '../integrations/anilist/types.js';
 import { gql } from '../../api.js';
 import type { SyncEntry } from './plan.js';
 

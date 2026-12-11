@@ -1,7 +1,8 @@
 // What the History screen asks AniList for: your activity feed a page at a time, the days you logged anything, a
 // whole year's activity for Year on the rails, which earlier years have any, and your list for the year's lines and
 // studios. The rider's 18+ setting comes in as `adult`.
-import { relations, type MediaListCollection } from '../../anilist.js';
+import { relations } from '../integrations/anilist/media.js';
+import type { MediaListCollection } from '../integrations/anilist/types.js';
 import { gql } from '../../api.js';
 import { franchises, type Line, type MapEntry } from '../map/index.js';
 import { yearBounds, type Act } from './year.js';

@@ -1,6 +1,6 @@
 // A franchise's line as the line page asks for it: find the series a search names, then walk AniList's relations
 // from it (crawl), sort what's found into stops and transfers (classify) and give each stop its train service.
-import type { Media } from '../../anilist.js';
+import type { Media } from '../integrations/anilist/types.js';
 import { gql } from '../../api.js';
 import { rankSearch } from './rank.js';
 import { crawl, classify, service, type Service, type Stop } from './order.js';

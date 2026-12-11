@@ -1,6 +1,6 @@
 // Kitsu (no key, CORS open) has a title, air date, length, picture and summary for nearly every episode. These ask it;
 // rows.ts merges the answers with AniList's, and recap.ts reads your last stops from them.
-import type { Media } from '../../anilist.js';
+import type { Media } from '../integrations/anilist/types.js';
 
 const KITSU = 'https://kitsu.io/api/edge';
 

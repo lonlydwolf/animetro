@@ -1,7 +1,7 @@
 // Drawing My map: the snake layout of one line, its SVG, the station markers, the line colors and what each state is
 // called. Markup only, no DOM: it loads title() and esc() from modules without a page start-up, so tests run it in
 // plain Node. The lines themselves come from backend/map.
-import { title } from '../../title.js';
+import { title } from '../../backend/integrations/anilist/media.js';
 import { esc } from '../shell/escape.js';
 import type { Line, Station, StationState } from '../../backend/map/index.js';
 import type { Level } from '../../backend/watch-order/index.js';

@@ -2,8 +2,8 @@
 // Distance, busiest line, longest streak, new studio districts, completions. Pure logic (no DOM, no network), so it
 // runs in plain Node (tests/backend/history/year.test.mjs); the History screen does the drawing and loads the year
 // through yearLoader below.
-import type { ListActivity, Media } from '../../anilist.js';
-import { title } from '../../title.js';
+import type { ListActivity, Media } from '../integrations/anilist/types.js';
+import { title } from '../integrations/anilist/media.js';
 import { describe, dayKey, type Described } from './journal.js';
 import type { Line, MapEntry } from '../map/index.js';
 

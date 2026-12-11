@@ -1,7 +1,7 @@
 // Rider rank for My pass: ride points, the train tier they reach, and the station stamps that earn some of them.
 // Pure functions over AniList's User.statistics.anime, with no DOM, storage or network, so they run in plain Node
 // (tests/backend/profile/rider-tier.test.mjs) and a new tier threshold is a change to this file alone.
-import type { StatCount, UserAnimeStatistics } from '../../anilist.js';
+import type { StatCount, UserAnimeStatistics } from '../integrations/anilist/types.js';
 
 type Stats = UserAnimeStatistics;
 export interface Tier { at: number; name: string; jp: string; c: string; about: string }

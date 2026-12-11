@@ -1,5 +1,5 @@
 import { prefs } from './prefs.js';
-import { title } from '../../title.js';
+import { title } from '../../backend/integrations/anilist/media.js';
 import { suggestSeries, type Suggestion } from '../../backend/watch-order/index.js';
 import { cover, nsfw } from './cards.js';
 import { closest } from './dom.js';

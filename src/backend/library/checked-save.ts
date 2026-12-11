@@ -2,7 +2,7 @@
 // change goes through, so a page doesn't write from a view of your list that was out of date when you clicked (see
 // below for the one window it can't close). Rapid rating's scores (rating.ts) don't go through it. No DOM: what a page shows about it
 // (status tags, "+ Planning", the sentences after a save) lives in src/frontend/library/plan.ts.
-import type { MediaList, MediaListStatus, Rider } from '../../anilist.js';
+import type { MediaList, MediaListStatus, Rider } from '../integrations/anilist/types.js';
 import { gql, me, identity, saveEntries, reserve, RateLimited, PartialSave, type EntryChange, type GqlOptions, type Identity, type Saved, type Variables } from '../../api.js';
 
 /** What a lookup knows about one of your entries. */

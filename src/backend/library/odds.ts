@@ -5,7 +5,7 @@
 // How: start from your overall finish rate, then nudge it by how you do with shows of the same length,
 // format and genres. Each group's rate is pulled toward your overall rate until it has enough titles
 // (so 3 dropped OVAs don't swing everything), and genres share one vote between them.
-import type { Media, MediaList } from '../../anilist.js';
+import type { Media, MediaList } from '../integrations/anilist/types.js';
 
 type Show = Pick<Media, 'episodes' | 'format' | 'genres' | 'status' | 'nextAiringEpisode'>;
 /** A list entry as finishOdds reads it. */

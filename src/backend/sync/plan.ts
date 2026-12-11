@@ -1,6 +1,6 @@
 // What a backup would change on Simkl: your AniList list against your Simkl library. Pure rules (no DOM, no network),
 // so this runs in plain Node. Simkl takes AniList IDs and plain episode numbers for anime, so no title matching is needed.
-import type { Media, MediaList } from '../../anilist.js';
+import type { Media, MediaList } from '../integrations/anilist/types.js';
 
 // A row of /sync/all-items/anime.
 export interface SimklIds { simkl?: number; anilist?: number | string; mal?: number | string }

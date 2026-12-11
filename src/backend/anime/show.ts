@@ -1,8 +1,9 @@
 // A show as the anime page shows it: everything AniList knows about it (details, cast, rankings, recommendations,
 // what airs next) in one request, and its streaming links per episode, asked for separately when the Episodes tab
 // opens. Your own entry for the show is backend/library's (riderList).
-import type { Airing, CardMedia, CharacterEdge, ExternalLink, Media, MediaEdge, MediaRank, MediaTag, MediaTitle, StreamingEpisode, Studio } from '../../anilist.js';
-import { gql, CARD } from '../../api.js';
+import type { Airing, CardMedia, CharacterEdge, ExternalLink, Media, MediaEdge, MediaRank, MediaTag, MediaTitle, StreamingEpisode, Studio } from '../integrations/anilist/types.js';
+import { gql } from '../../api.js';
+import { CARD } from '../integrations/anilist/media.js';
 
 const Q = `query($id:Int){ Media(id:$id,type:ANIME){
   id idMal title{english romaji native} synonyms format status episodes duration season seasonYear source countryOfOrigin

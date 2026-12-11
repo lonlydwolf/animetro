@@ -1,7 +1,8 @@
 // "Shared carriage": your metro map overlaid with a friend's. The lines you share, who rode each station,
 // a compatibility score and the shows waiting in both Planning lists. Pure rules, so tests/backend/map/ runs them in
 // plain Node; the markers that show who rode a station are frontend/map/draw.ts.
-import { relations, type Media, type MediaListStatus, type ScoreFormat } from '../../anilist.js';
+import { relations } from '../integrations/anilist/media.js';
+import type { Media, MediaListStatus, ScoreFormat } from '../integrations/anilist/types.js';
 import { franchises, type Line, type MapEntry, type StationState } from './lines.js';
 
 /** A list entry as Shared carriage reads it: My map's, plus the score (on the 100-point scale). */

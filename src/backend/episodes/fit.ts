@@ -1,7 +1,7 @@
 // "Got some time?": fills a time budget with episodes you can actually watch now.
 // Pure logic, no DOM and no network (tests/backend/episodes/fit.test.mjs). What a list action saves is backend/library/progress.ts.
 
-import type { Media } from '../../anilist.js';
+import type { Media } from '../integrations/anilist/types.js';
 import { airedCount } from './rows.js';
 
 type Show = Pick<Media, 'id' | 'episodes' | 'duration' | 'format' | 'status' | 'nextAiringEpisode' | 'averageScore'>;

@@ -1,4 +1,5 @@
-import { me, title, listStatus, type ListBadge } from '../../api.js';
+import { me, listStatus, type ListBadge } from '../../api.js';
+import { title } from '../../backend/integrations/anilist/media.js';
 import { prefs } from '../shell/prefs.js';
 import { header } from '../shell/header.js';
 import { $, closest } from '../shell/dom.js';

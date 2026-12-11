@@ -1,5 +1,5 @@
 // Which of AniList's search results a typed title most likely means. Pure logic, so it runs in plain Node.
-import type { Media } from '../../anilist.js';
+import type { Media } from '../integrations/anilist/types.js';
 
 // AniList's SEARCH_MATCH loves obscure synonym hits ("Demon Slayer" -> a 1996 OVA called Onigiri).
 // Re-rank: exact title match, then titles containing the query by popularity, then the rest as-is.

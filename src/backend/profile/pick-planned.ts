@@ -1,6 +1,7 @@
 // Tonight's ride on My pass: one random show from the rider's Planning list that this viewer may see.
-import type { Media } from '../../anilist.js';
-import { gql, CARD } from '../../api.js';
+import type { Media } from '../integrations/anilist/types.js';
+import { gql } from '../../api.js';
+import { CARD } from '../integrations/anilist/media.js';
 
 // adult: 18+ titles are on. planned: how many shows the Planning list holds (Profile.planned), to know how many pages there are.
 // Pages of 50 in random order, then a random show from the first page that has one we can show.

@@ -2,7 +2,7 @@
 // (sometimes) Crunchyroll links; Kitsu (kitsu.ts) has a title, air date, length, picture and summary for nearly every
 // episode. rows() merges them. Pure logic (no DOM, no network), so it runs in plain Node
 // (tests/backend/episodes/rows.test.mjs).
-import type { AiringEpisode, Media, StreamingEpisode } from '../../anilist.js';
+import type { AiringEpisode, Media, StreamingEpisode } from '../integrations/anilist/types.js';
 import type { KitsuEpisode } from './kitsu.js';
 
 const day = (s: string | null | undefined): Date | null => (s ? new Date(`${s}T12:00:00`) : null); // Kitsu dates are plain days; noon keeps them on the same day everywhere

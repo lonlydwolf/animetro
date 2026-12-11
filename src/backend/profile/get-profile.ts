@@ -1,6 +1,6 @@
 // My pass's data: who is riding, their AniList statistics with the rider rank worked out from them, and what they
 // are watching now. One identity lookup (me(), cached per tab), then one query.
-import type { Media, Rider, UserAnimeStatistics, With } from '../../anilist.js';
+import type { Media, Rider, UserAnimeStatistics, With } from '../integrations/anilist/types.js';
 import { gql, me, UnknownUser } from '../../api.js';
 import { ride, type Ride } from './rider-tier.js';
 

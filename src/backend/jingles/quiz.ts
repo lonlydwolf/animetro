@@ -1,8 +1,8 @@
 // Name that opening's rules: which shows are in the pool, a round's order and choices, which opening plays and where its
 // clip starts, and the rank at the end. Pure logic (no DOM, no network; the random numbers can be passed in), so it runs
 // in plain Node (tests/backend/jingles/quiz.test.mjs).
-import type { Media, MediaList } from '../../anilist.js';
-import { title } from '../../title.js';
+import type { Media, MediaList } from '../integrations/anilist/types.js';
+import { title } from '../integrations/anilist/media.js';
 import { pickSource, type CanPlay, type Theme } from './themes.js';
 
 export const CLIP = 15; // seconds of an opening the quiz plays before you have to guess

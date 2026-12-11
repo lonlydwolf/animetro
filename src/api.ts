@@ -1,7 +1,7 @@
 // Everything comes live from AniList. The only things kept in the browser are
 // your login token / username (localStorage) and a per-tab copy of your profile
 // (sessionStorage) so each page doesn't spend a request asking "who am I?".
-import type { GqlError, MediaList, MediaListCollection, MediaListStatus, Rider, User } from './anilist.js';
+import type { GqlError, MediaList, MediaListCollection, MediaListStatus, Rider, User } from './backend/integrations/anilist/types.js';
 import { inApp } from './platform/host.js';
 import { store } from './platform/storage.js';
 
@@ -364,9 +364,3 @@ export async function saveEntries(entries: EntryChange[], { retry = true, reserv
   }
   return d;
 }
-
-// ---- shared bits ----------------------------------------------------------
-export const CARD = 'id title{english romaji} format status episodes duration seasonYear averageScore popularity genres coverImage{large color} isAdult';
-
-// title() lives in title.ts, which loads without this module's start-up; it's re-exported for the pages that import it here.
-export { title } from './title.js';

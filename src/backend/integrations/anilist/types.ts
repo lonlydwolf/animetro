@@ -1,7 +1,7 @@
 // The parts of AniList's GraphQL schema Animetro asks for, as TypeScript types. Types only: nothing here exists at
 // runtime. Each query selects a different handful of fields, so every field but `id` is optional, and AniList can
 // answer null for most of them, so those that it does are `| null` too. A page that relies on a field being there
-// says so with its query's own type (see gql<T>() in api.ts).
+// says so with its query's own type (see gql<T>() in gql.ts).
 
 export type MediaFormat = 'TV' | 'TV_SHORT' | 'MOVIE' | 'SPECIAL' | 'OVA' | 'ONA' | 'MUSIC' | 'MANGA' | 'NOVEL' | 'ONE_SHOT';
 export type MediaStatus = 'FINISHED' | 'RELEASING' | 'NOT_YET_RELEASED' | 'CANCELLED' | 'HIATUS';
@@ -60,11 +60,8 @@ export interface MediaEdge {
   relationType?: MediaRelation | null;
   node?: Media | null;
 }
-/** A relation with both sides there: what relations() hands out. */
+/** A relation with both sides there: what relations() (media.ts) hands out. */
 export interface Relation { relationType: MediaRelation; node: Media }
-/** A show's relations that say both what they lead to and how. AniList's other edges are left out. */
-export const relations = (m: Pick<Media, 'relations'> | null | undefined): Relation[] =>
-  (m?.relations?.edges ?? []).filter((e): e is Relation => !!e?.node && !!e.relationType);
 
 export interface Studio {
   id?: number;
@@ -259,5 +256,5 @@ export interface GqlError {
 /** Helper: Media with some fields known to be present (selected and non-null). */
 export type With<T, K extends keyof T> = T & { [P in K]-?: NonNullable<T[P]> };
 
-/** A show with the fields a card needs (what api.ts's CARD asks for). */
+/** A show with the fields a card needs (what media.ts's CARD asks for). */
 export type CardMedia = Pick<Media, 'id' | 'title' | 'format' | 'seasonYear' | 'episodes' | 'averageScore' | 'coverImage' | 'isAdult'>;

@@ -2,8 +2,8 @@
 // your Planning list, each ranked by how well it fits your taste. Pure functions over what AniList sent, with no DOM,
 // storage or network, so they run in plain Node (tests/backend/discovery/picks.test.mjs). The AniList side is
 // for-you.ts; the rider's 18+ setting comes in as `adult`.
-import { relations, type Media, type MediaList, type MediaListCollection, type MediaListStatus, type MediaRelation, type UserAnimeStatistics } from '../../anilist.js';
-import { title } from '../../title.js';
+import { relations, title } from '../integrations/anilist/media.js';
+import type { Media, MediaList, MediaListCollection, MediaListStatus, MediaRelation, UserAnimeStatistics } from '../integrations/anilist/types.js';
 import { match, type Taste } from './taste.js';
 
 /** The first For you request: your stats, your top-scored finished shows with their recommendations, and your

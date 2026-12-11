@@ -4,7 +4,7 @@
 //   +1 and "Watched up to here" set an episode, start a Planning show, and complete only at the known final count;
 //   Mark completed (Home) keeps the progress you have; picking Completed (anime page) jumps to the final episode.
 // Pure functions, with no DOM, storage or network (tests/backend/library/progress.test.mjs).
-import type { Media, MediaList, MediaListStatus } from '../../anilist.js';
+import type { Media, MediaList, MediaListStatus } from '../integrations/anilist/types.js';
 import type { Item } from './checked-save.js';
 
 export type Change = Item['change'];

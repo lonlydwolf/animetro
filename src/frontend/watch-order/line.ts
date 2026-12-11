@@ -1,5 +1,5 @@
-import type { Media, Rider } from '../../anilist.js';
-import { title } from '../../api.js';
+import type { Media, Rider } from '../../backend/integrations/anilist/types.js';
+import { title } from '../../backend/integrations/anilist/media.js';
 import { prefs } from '../shell/prefs.js';
 import { inApp } from '../../platform/host.js';
 import { header } from '../shell/header.js';

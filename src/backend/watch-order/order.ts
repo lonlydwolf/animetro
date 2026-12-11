@@ -1,5 +1,6 @@
 // Watch-order logic, no DOM and no network: crawl() is handed a fetchMany(ids) function.
-import { relations, type Media, type MediaRelation } from '../../anilist.js';
+import { relations } from '../integrations/anilist/media.js';
+import type { Media, MediaRelation } from '../integrations/anilist/types.js';
 
 // A stop on a line: an AniList entry with what classify() made of it.
 export type Role = 'main' | 'side' | 'recap' | 'Alternate version' | 'Spin-off';

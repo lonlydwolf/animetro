@@ -1,7 +1,8 @@
 // "My metro map": every franchise you've touched as a line, every season/movie/OVA a station. How your list
 // groups into lines, how each station looks, Map Rewind, train services and studio districts. Pure rules, with no
 // DOM, network or start-up, so tests/backend/map/ runs them in plain Node. Drawing a line is frontend/map/draw.ts.
-import { relations, type FuzzyDate, type Media, type MediaList, type MediaListStatus, type MediaRelation } from '../../anilist.js';
+import { relations } from '../integrations/anilist/media.js';
+import type { FuzzyDate, Media, MediaList, MediaListStatus, MediaRelation } from '../integrations/anilist/types.js';
 // order.js itself, not the watch-order index: the index also loads its AniList requests (api.ts), and these rules
 // must load without them.
 import { service, type Level, type Stop } from '../watch-order/order.js';

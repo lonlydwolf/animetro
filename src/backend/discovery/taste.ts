@@ -1,7 +1,7 @@
 // Taste match for For you: who you are from the tags and genres in your AniList statistics, and how well a show
 // fits that. Pure functions, with no DOM, storage or network, so they run in plain Node
 // (tests/backend/discovery/taste.test.mjs).
-import type { Media, UserAnimeStatistics } from '../../anilist.js';
+import type { Media, UserAnimeStatistics } from '../integrations/anilist/types.js';
 
 type Stats = UserAnimeStatistics;
 

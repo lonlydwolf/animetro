@@ -1,5 +1,5 @@
 // The quiz's shows, from the rider's AniList list.
-import type { MediaList, MediaListCollection } from '../../anilist.js';
+import type { MediaList, MediaListCollection } from '../integrations/anilist/types.js';
 import { gql } from '../../api.js';
 import { quizPool, type QuizShow } from './quiz.js';
 
