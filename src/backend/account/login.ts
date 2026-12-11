@@ -19,6 +19,11 @@ if (hash.get('access_token')) {
   } else loginRejected = true;
   history.replaceState(null, '', location.pathname + location.search); // never leave a token in the address bar
 }
+// When you're still signed in at AniList, it approves at once and the Mac app hands the token to a My pass that never
+// left the screen. Only the hash changes then, so nothing loads: start the page again to take the token in above.
+addEventListener('hashchange', () => {
+  if (new URLSearchParams(location.hash.slice(1)).get('access_token')) location.reload();
+});
 
 // Who AniList is asked to log you in for. AniList sends the token only to the redirect URL a client registered,
 // so a client works on exactly one address.

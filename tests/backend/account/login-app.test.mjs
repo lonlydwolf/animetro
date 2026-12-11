@@ -45,3 +45,18 @@ test('the token AniList sends back to the app is kept only with the state this a
   assert.equal(localStorage.getItem('animetro.token'), 'good');
   assert.equal(location.hash, '');
 });
+
+test('a login that comes back while My pass is still on screen reloads the page, so its token is read', async () => {
+  // already signed in at AniList: it approves at once, and the app only changes the hash of the page that is open
+  let reloads = 0;
+  location.reload = () => { reloads++; };
+  await load('', 20);
+  location.hash = '#livery';
+  dispatchEvent(new Event('hashchange'));
+  assert.equal(reloads, 0, 'any other hash leaves the page alone');
+  location.hash = '#access_token=good&state=anything';
+  dispatchEvent(new Event('hashchange'));
+  assert.ok(reloads > 0);
+  location.hash = '';
+  delete location.reload;
+});
