@@ -8,7 +8,7 @@ import { kitsuId, kitsuRange, rows, epState, episodeTotal, airedCount, PAGE, typ
 import { recapMode, recapPanel } from './recap.js';
 import { youtubeId } from './trailer.js';
 import { memo } from './memo.js';
-import { saveChecked, riderList, finishes, type Entry, type Item, type SavedEntry } from './backend/library/index.js';
+import { saveChecked, riderList, nextEpisode, watchedUpTo, chooseStatus, type Change, type Entry, type SavedEntry } from './backend/library/index.js';
 import { notSaved, describeEntry } from './plan.js';
 import { jinglesOn, setJingles, onJinglesChange, findThemes, pickSource, withoutOgg, unplayable, lengthTrusted, type CanPlay, type Source, type Theme, type Themes } from './jingles.js';
 
@@ -229,8 +229,8 @@ function renderListControls(): void {
   if (listError) { el.innerHTML = listNote(listError); return; }
   if (!user) { el.innerHTML = '<a class="btn ghost" href="pass.html">Connect AniList to track</a>'; return; }
   if (!user.canWrite) { el.innerHTML = entry ? `<span class="tag s-${esc(entry.status)}">${statusLabel(entry.status)}, ep ${entry.progress}</span>` : ''; return; }
-  // total = episodes out so far; only a known final count can complete the show
-  const total = m.episodes || (m.nextAiringEpisode ? m.nextAiringEpisode.episode - 1 : 0), final = m.episodes || 0;
+  // total = episodes out so far, for the stepper; only a known final count completes the show (backend/library)
+  const total = m.episodes || (m.nextAiringEpisode ? m.nextAiringEpisode.episode - 1 : 0);
   el.innerHTML = `
     <select id="status" aria-label="List status">
       <option value="">Add to list…</option>
@@ -239,14 +239,13 @@ function renderListControls(): void {
     ${entry ? `<span class="stepper">Ep ${entry.progress}${total ? ` / ${total}` : ''}${entry.progress !== undefined && (entry.progress ?? 0) < Math.min(total || Infinity, airedCount(m) ?? Infinity) ? ' <button id="plus" aria-label="Watched one more episode">+1</button>' : ''}</span>` : ''}`;
   $<HTMLSelectElement>('#status').onchange = e => {
     const v = (e.target as HTMLSelectElement).value;
-    if (isStatus(v)) void save({ status: v, ...(v === 'COMPLETED' && final ? { progress: final } : {}) });
+    if (isStatus(v)) void save(chooseStatus(v, m));
   };
   // +1 shows for a null episode count (it counts as 0) but not for a missing one, as it always has
   const plus = $maybe<HTMLButtonElement>('#plus'); // only there when the entry has progress to add to
   if (plus) plus.onclick = () => {
-    if (!entry) return;
-    const progress = (entry.progress ?? 0) + 1;
-    void save({ progress, ...(finishes(progress, m) ? { status: 'COMPLETED' as const } : entry.status === 'PLANNING' ? { status: 'CURRENT' as const } : {}) });
+    const change = entry && nextEpisode(entry, m);
+    if (change) void save(change); // null past the final episode, where +1 isn't shown
   };
 }
 
@@ -255,7 +254,7 @@ function renderListControls(): void {
 // so saveChecked() checks it against AniList first: if the entry changed elsewhere meanwhile (finished on your phone,
 // say), nothing is written and the controls show what it is now.
 let saving = false;
-async function save(change: Item['change']): Promise<void> {
+async function save(change: Change): Promise<void> {
   if (saving) return;
   saving = true;
   document.querySelectorAll<HTMLButtonElement | HTMLSelectElement>('#status, #plus, [data-upto]').forEach(b => (b.disabled = true));
@@ -564,7 +563,7 @@ document.addEventListener('click', e => {
   if (up && m) {
     const progress = Number(up.dataset['upto']);
     if (progress > (airedCount(m) ?? Infinity) || eps.rows?.find(r => r.n === progress)?.upcoming) { toast("That episode hasn't aired yet."); return; }
-    void save({ progress, ...(finishes(progress, m) ? { status: 'COMPLETED' as const } : !entry || entry.status === 'PLANNING' ? { status: 'CURRENT' as const } : {}) });
+    void save(watchedUpTo(entry, m, progress));
   }
 });
 document.addEventListener('change', e => { const r = e.target as HTMLInputElement; if (r.name === 'eprange') void loadEps(Number(r.value)); });
