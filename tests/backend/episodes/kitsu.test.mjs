@@ -31,10 +31,13 @@ test('a range is asked for 20 episodes at a time, and a refusal rejects', async 
   await assert.rejects(kitsuRange('42', 0), /Kitsu 503/);
 });
 
-test("the recap reads the last two stops and the next one; none when Kitsu doesn't have the show", async () => {
+test("the recap asks Kitsu once, from your last two stops on; nothing when Kitsu doesn't have the show", async () => {
   asked.length = 0;
-  answer = u => eps(Number(u.searchParams.get('page[offset]')), 3);
-  assert.deepEqual([...(await stopsFromKitsu({ id: 1 }, 7, async () => '42')).keys()], [6, 7, 8]);
+  // Kitsu answers with as many episodes as it's asked for, so this also holds episodes far ahead of you
+  answer = u => eps(Number(u.searchParams.get('page[offset]')), Number(u.searchParams.get('page[limit]')));
+  const got = await stopsFromKitsu({ id: 1 }, 7, async () => '42');
+  assert.deepEqual([6, 7, 8].map(n => got.get(n)?.number), [6, 7, 8]);
+  assert.ok(!got.has(5), 'nothing older');
   assert.equal((await stopsFromKitsu({ id: 1 }, 7, async () => null)).size, 0);
   assert.equal(asked.length, 1);
 });
