@@ -61,14 +61,15 @@ npm run lint
 
 ```
 src/            the app's scripts, in TypeScript: one module per page, plus anilist.ts (AniList's data as types),
-                api.ts, ui.ts, title.ts and the pure logic (fit, odds, journal, stubs, year,
-                streams, simkl, jingles), kept apart from the page scripts so it can be tested without a browser.
+                api.ts, ui.ts, title.ts and the pure logic (fit, odds, streams, simkl, jingles), kept apart
+                from the page scripts so it can be tested without a browser.
                 Features are moving, one at a time, into:
   frontend/     screens by feature: what a page shows and does (frontend/home/home.ts is Home,
                 frontend/anime/anime.ts the anime page, frontend/profile/pass.ts My pass,
                 frontend/rating/rate.ts Rapid rating, frontend/watch-order/line.ts the watch-order line,
                 frontend/map/mymap.ts My map and frontend/map/draw.ts its SVG, frontend/discovery/ For you,
-                Search, Explore and the gacha; frontend/shell/escape.ts is esc(),
+                Search, Explore and the gacha, frontend/history/ History and Ticket stubs;
+                frontend/shell/escape.ts is esc(),
                 frontend/library/plan.ts says what a list save did,
                 frontend/sharing/share.ts draws the share cards and their dialog)
   backend/      data and rules by feature, each with an index.ts holding the operations screens may use
@@ -76,7 +77,8 @@ src/            the app's scripts, in TypeScript: one module per page, plus anil
                 match, what's on, Explore's filters and results, the gacha's pulls, and the ticket classes;
                 backend/anime: a show's details and streaming links; backend/watch-order: finding a series,
                 crawling its franchise into a line, its orders and train services; backend/map: your list as
-                franchise lines, Map Rewind, Shared carriage and the lists My map reads;
+                franchise lines, Map Rewind, Shared carriage and the lists My map reads; backend/history: the
+                timeline, streaks, Year on the rails, ticket stubs and the activity they're read from;
                 backend/library: the lists Home and the anime page read, every status and progress write to
                 your AniList list, checked first, what each list action saves, and Rapid rating's scores)
   platform/     what differs between a browser and the Mac app, as actions a page asks for (save-image.ts,
