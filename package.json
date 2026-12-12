@@ -23,6 +23,8 @@
     "test:fast": "node tests/cli.mjs fast",
     "test:e2e": "node tests/cli.mjs e2e",
     "test:live": "node tests/cli.mjs live",
+    "test:mac": "node tests/cli.mjs mac",
+    "mac:driver": "node tests/mac/cli.mjs",
     "test:visual": "node tests/cli.mjs visual"
   },
   "devDependencies": {

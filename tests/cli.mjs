@@ -1,11 +1,12 @@
 // The test commands (npm run test:…, see AGENTS.md). Each makes a run of its own (support/runs.mjs), does its checks and
 // leaves a summary in build/test-results/. None of them but `live` can reach a service.
-import { existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { basename, join } from 'node:path';
 import { Run, repo } from './support/runs.mjs';
 
 const [command, ...args] = process.argv.slice(2);
 const bin = name => join(repo, 'node_modules', name);
+const mac = process.platform === 'darwin';
 
 const reporters = name => ['--test-reporter=spec', '--test-reporter-destination=stdout', `--test-reporter=${join(repo, 'tests/support/node-reporter.mjs')}`, '--test-reporter-destination=' + join(run.results, `${name}.json`)];
 const CHECKS = {
@@ -18,6 +19,16 @@ const CHECKS = {
     if (!browsers()) return;
     await run.step('e2e', process.execPath, [bin('@playwright/test/cli.js'), 'test', '--config', join(repo, 'tests/e2e/playwright.config.mjs'), ...only], { env: run.sealed });
   },
+};
+// The Mac app's Swift code: its picture route's limits, then its pages and native rules in the windowless driver.
+CHECKS.mac = async only => {
+  if (!mac) { run.skip('mac', `needs macOS, this is ${process.platform}`); return; }
+  const files = only.filter(a => !a.startsWith('-')), options = only.filter(a => a.startsWith('-'));
+  if (!only.length) await run.step('swift', join(run.app, 'macos/test.sh'), [], { cwd: run.app, timeout: 5 * 60_000 });
+  const specs = files.length ? files.map(f => join(repo, 'tests/mac', basename(f))) : readdirSync(join(repo, 'tests/mac')).filter(f => f.endsWith('.spec.mjs')).map(f => join(repo, 'tests/mac', f));
+  const step = await run.step('mac', process.execPath, ['--test', '--test-concurrency=1', '--test-timeout=90000', ...reporters('mac'), ...options, ...specs], { env: { ...run.sealed, ANIMETRO_TEST_COMMAND: 'mac' }, timeout: 10 * 60_000 });
+  step.network ??= {};
+  try { for (const l of readFileSync(join(run.results, 'mac-network.jsonl'), 'utf8').trim().split('\n')) for (const [s, n] of Object.entries(JSON.parse(l))) for (const [k, v] of Object.entries(n)) (step.network[s] ??= { mocked: 0, blocked: 0, live: 0 })[k] += v; } catch { /* none got that far */ }
 };
 // Pictures of a few pages against the approved ones. --update replaces those that changed, for a person to look at.
 CHECKS.visual = async (only, { asked = true } = {}) => {
