@@ -1,5 +1,5 @@
 // The test commands (npm run test:…, see AGENTS.md). Each makes a run of its own (support/runs.mjs), does its checks and
-// leaves a summary in build/test-results/. None of them can reach a service.
+// leaves a summary in build/test-results/. None of them but `live` can reach a service.
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { Run, repo } from './support/runs.mjs';
@@ -40,8 +40,9 @@ function browsers(name = 'e2e') {
   return false;
 }
 
+if (command === 'live') process.exit(await (await import('./live/run.mjs')).live(args));
 if (!Object.hasOwn(CHECKS, command)) {
-  console.error(`Usage: npm run test:<${Object.keys(CHECKS).join('|')}>`);
+  console.error(`Usage: npm run test:<${[...Object.keys(CHECKS), 'live'].join('|')}>`);
   process.exit(2);
 }
 const run = new Run(command, args);
