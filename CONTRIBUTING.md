@@ -21,13 +21,16 @@ In the browser, keep `npm run watch` running so every save recompiles. Mac app: 
 
 ```sh
 npm run typecheck
-npm run lint
-npm test
-./macos/test.sh                           # only if you touched the Mac app: Swift unit tests, no internet needed
-./macos/build.sh && ./macos/selftest.sh   # ...and launch the built app (needs the network: it asks AniList)
+npm run test:setup    # once: the pinned test browsers, into .playwright/ here (about 550 MB)
+npm run test:review   # lint, unit, browser, picture and (on a Mac) Mac app tests
 ```
 
-CI runs the same checks, plus a secret scan.
+None of these asks a real service anything, opens a window or touches your accounts; [AGENTS.md](AGENTS.md) explains how, and lists the smaller commands (`npm run test:fast` takes seconds). CI runs the same checks, plus a secret scan.
+
+Only for a change to how the Mac app starts, or a release: `./macos/build.sh && ./macos/selftest.sh` opens the built app on your screen and asks the real AniList.
+
+- A bug fix comes with a test that fails without it. A new request, or a new field in one, needs an answer in `tests/support/services/`: until it has one, every test that sends it fails and names what is missing.
+- A picture that changed on purpose: `npm run test:visual -- --update`, look at each one, and commit it with the change that caused it.
 
 - Keep the stack plain: HTML and CSS in `web/`, scripts in TypeScript in `src/`, compiled by `tsc` one file to one ES module in `web/js/`. No framework and no bundler. A runtime dependency needs a strong reason.
 - Let the types do their job. AniList's data is typed in `src/backend/integrations/anilist/types.ts`, and `gql<T>()` takes the shape a query asks for. No `any`. A non-null `!` or a cast needs a comment saying why it holds. An element a page can't work without is `$()` (it throws if it's missing), one that may be absent is `$maybe()`.

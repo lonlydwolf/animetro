@@ -53,8 +53,10 @@ Run the checks (Node 20 or later, after `npm ci`):
 
 ```sh
 npm run typecheck   # TypeScript, strict
-npm test            # compiles, then runs the tests against web/js/
+npm test            # compiles, then runs the unit tests against web/js/
 npm run lint
+npm run test:setup  # once: the pinned test browsers, into .playwright/ here
+npm run test:review # everything: lint, unit, browser, picture and Mac app tests, all offline
 ```
 
 ## Project layout
@@ -92,8 +94,9 @@ src/            the app's scripts, in TypeScript: screens, the data and rules be
                 window.ts), what the device keeps (storage.ts) and which host this is (host.ts), with each host's way in browser/ and macos/ (macos/bridge.ts alone messages the app)
 web/            the app: one HTML page per screen, css/, img/, and js/ (src/ compiled by `npm run build`; not in git)
 macos/          the Mac app: Animetro.swift, Info.plist, icon, build.sh, dev.sh, selftest.sh,
-                test.sh and its Swift unit tests in tests/
-tests/          node:test unit tests in the same folders as src/, plus checks across the whole app (imports, pages, list writes)
+                test.sh and its Swift unit tests in tests/, and driver/ (a windowless test host, never part of the app)
+tests/          node:test unit tests in the same folders as src/, plus checks across the whole app (imports, pages, list writes);
+                e2e/ browser tests, mac/ Mac app tests, support/ the offline services they all use (see AGENTS.md)
 .github/        CI, release workflow, Dependabot, issue and pull request templates
 ```
 
@@ -106,6 +109,15 @@ tests/          node:test unit tests in the same folders as src/, plus checks ac
 | `npm start` | Build, then serve `web/` at http://localhost:5180 (this computer only) |
 | `npm test` | Build, then run all tests |
 | `npm run lint` | ESLint, with type information for `src/` |
+| `npm run test:setup` | Download the pinned test browsers into `.playwright/` (about 550 MB, once) |
+| `npm run test:fast` | Lint and unit tests, in a copy of their own |
+| `npm run test:e2e` | Every page and the main features in headless Chromium and WebKit, against fixtures |
+| `npm run test:mac` | The Mac app's own code and its packaged contents, without opening a window |
+| `npm run test:visual` | Compare a few pages with their approved pictures |
+| `npm run test:review` | All four |
+| `npm run test:doctor` | Check that this computer is ready for them |
+| `npm run test:live -- --service anilist --budget 5` | The only test command that uses the network: a few fixed read-only questions, counted |
+| `npm run -s mac:driver` | Drive the Mac app's pages step by step, as JSON lines, without a window |
 | `npm run build:mac` | Build `build/Animetro.app` |
 | `npm run dev:mac` | Run the Mac app against `web/` (edit, then ⌘R) |
 | `./macos/test.sh` | Unit-test the Mac app's Swift code (no internet needed) |
@@ -190,7 +202,7 @@ AniList currently allows 30 requests a minute. Animetro batches queries, reuses 
 
 ## Releases
 
-Every push to `main` and every pull request runs [CI](.github/workflows/ci.yml): lint, tests, a gitleaks secret scan over the whole history, and a macOS job that runs the Swift unit tests, builds the app and launches it. Pushing a tag like `v1.2.0` runs the [release workflow](.github/workflows/release.yml): the full CI first, then it builds the universal app with that version, smoke-tests it, zips it and publishes a GitHub release with that version's CHANGELOG section as the notes.
+Every push to `main` and every pull request runs [CI](.github/workflows/ci.yml): lint, unit and browser tests, a gitleaks secret scan over the whole history, and a macOS job that tests the Mac app's code and packages it, all without asking AniList or any other service. A last job compares a few pages with their approved pictures, for information only. Pushing a tag like `v1.2.0` runs the [release workflow](.github/workflows/release.yml): the full CI first, then it builds the universal app with that version, opens it once to check that it starts and reaches AniList, zips it and publishes a GitHub release with that version's CHANGELOG section as the notes.
 
 ## License
 
