@@ -22,6 +22,8 @@
     "test:setup": "node tests/setup-browsers.mjs",
     "test:fast": "node tests/cli.mjs fast",
     "test:e2e": "node tests/cli.mjs e2e",
+    "test:review": "node tests/cli.mjs review",
+    "test:doctor": "node tests/cli.mjs doctor",
     "test:live": "node tests/cli.mjs live",
     "test:mac": "node tests/cli.mjs mac",
     "mac:driver": "node tests/mac/cli.mjs",

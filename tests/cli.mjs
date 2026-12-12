@@ -2,6 +2,7 @@
 // leaves a summary in build/test-results/. None of them but `live` can reach a service.
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { basename, join } from 'node:path';
+import { doctor } from './doctor.mjs';
 import { Run, repo } from './support/runs.mjs';
 
 const [command, ...args] = process.argv.slice(2);
@@ -43,6 +44,7 @@ CHECKS.visual = async (only, { asked = true } = {}) => {
   await run.step('visual', process.execPath, [bin('@playwright/test/cli.js'), 'test', '--config', join(repo, 'tests/e2e/visual.config.mjs'), ...only.filter(a => a !== '--update')], { env: { ...run.sealed, ...(update && { ANIMETRO_TEST_UPDATE: '1' }) } });
   if (update) console.log(`\nLook at every picture that changed in tests/e2e/baselines/${process.platform}/ before you commit it.`);
 };
+CHECKS.review = async () => { await CHECKS.fast([]); await CHECKS.e2e([]); await CHECKS.visual([], { asked: false }); await CHECKS.mac([]); };
 
 function browsers(name = 'e2e') {
   if (existsSync(join(repo, '.playwright'))) return true;
@@ -51,9 +53,10 @@ function browsers(name = 'e2e') {
   return false;
 }
 
+if (command === 'doctor') process.exit(await doctor() ? 0 : 1);
 if (command === 'live') process.exit(await (await import('./live/run.mjs')).live(args));
 if (!Object.hasOwn(CHECKS, command)) {
-  console.error(`Usage: npm run test:<${[...Object.keys(CHECKS), 'live'].join('|')}>`);
+  console.error(`Usage: npm run test:<${[...Object.keys(CHECKS), 'doctor', 'live'].join('|')}>`);
   process.exit(2);
 }
 const run = new Run(command, args);
