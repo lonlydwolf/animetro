@@ -3,3 +3,5 @@ build/
 node_modules/
 # compiled from src/ by `npm run build`
 web/js/
+# the browsers the tests run in, installed here by `npm run test:setup` rather than into the shared cache
+.playwright/
