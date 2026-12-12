@@ -26,8 +26,36 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run typecheck
-      - run: npm run lint
-      - run: npm test # builds src/ into web/js/ first, then tests that output
+      - run: npm run test:fast # lint and the unit tests, against a build of their own and with the network closed to them
+      - name: Keep what a failure left (pictures, traces, logs, summary.json)
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fast-results
+          path: build/test-results/
+          retention-days: 7
+
+  # Chromium and WebKit against the fixtures in tests/support: no service is asked anything (see AGENTS.md).
+  browser-tests:
+    name: Browser tests (offline)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run test:setup -- --with-deps # the pinned browsers, and the system libraries they need
+      - run: npm run test:e2e
+      - name: Keep what a failure left (pictures, traces, logs, summary.json)
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: browser-results
+          path: build/test-results/
+          retention-days: 7
 
   secrets:
     name: Secret scan (whole history)
@@ -49,21 +77,49 @@ jobs:
       - name: Scan every commit on every branch and tag
         run: ./gitleaks git . --log-opts="--all" --redact --no-banner --exit-code 1
 
+  # The Mac app's code in a windowless driver, and the packaged app's contents, also offline. That the packaged app itself
+  # opens and reaches AniList is checked by the release workflow (macos/selftest.sh), which needs the network.
   mac-app:
-    name: Mac app builds and starts
+    name: Mac app builds and works (offline)
     runs-on: macos-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
-      - run: npm ci # TypeScript, which build.sh runs to compile src/ into web/js/
-      - name: Swift unit tests (image route limits, against a local server)
-        run: ./macos/test.sh
-      - run: ./macos/build.sh
-      - name: One binary for Apple Silicon and Intel
-        run: lipo -info build/Animetro.app/Contents/MacOS/Animetro | grep -Eq "x86_64 arm64|arm64 x86_64"
-      - name: The app opens, renders the home page and can store settings
-        run: ./macos/selftest.sh
+      - run: npm ci
+      - run: npm run test:mac
+      - name: Keep what a failure left (pictures, traces, logs, summary.json)
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mac-results
+          path: build/test-results/
+          retention-days: 7
+
+  # Compared with pictures approved on another Mac, so a difference can be the runner's own text drawing. It's here to be
+  # looked at: it neither fails CI nor runs for a release.
+  pictures:
+    name: Pictures (for review)
+    if: github.ref_type != 'tag'
+    runs-on: macos-latest
+    timeout-minutes: 15
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run test:setup
+      - run: npm run test:visual
+      - name: Keep what a failure left (pictures, traces, logs, summary.json)
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: picture-results
+          path: build/test-results/
+          retention-days: 7

@@ -27,7 +27,7 @@ jobs:
       - run: npm ci # TypeScript, which build.sh runs to compile src/ into web/js/
       - name: Build the app (Apple Silicon + Intel)
         run: VERSION="${GITHUB_REF_NAME#v}" ./macos/build.sh
-      - name: Check the built app starts
+      - name: Check the built app starts and reaches AniList # the one live check; CI's own are offline
         run: ./macos/selftest.sh
       - name: Zip it
         run: |
