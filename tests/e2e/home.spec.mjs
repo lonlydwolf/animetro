@@ -1,0 +1,71 @@
+// Logging episodes from Home: one press is one episode, and never on top of a change made somewhere else.
+import { test, expect, settled } from './fixtures.mjs';
+import { ID } from '../support/catalog.mjs';
+
+const saves = r => r.mutation;
+const card = (page, id) => page.locator(`.ride[data-id="${id}"]`);
+const open = async (page, path = '/index.html') => { await page.goto(path); await settled(page); return page; };
+
+test('+1 pressed twice while it saves logs one episode', async ({ signIn, world, guard }) => {
+  const page = await open(await signIn('rider'));
+  const held = world.hold('anilist', { match: saves });
+  const plus = card(page, ID.harbor).locator('[data-plus]');
+  await plus.click();
+  await held.arrived();
+  await expect(plus).toBeDisabled();
+  await plus.dispatchEvent('click'); // past the disabled state, as a queued second click would be
+  await plus.evaluate(b => b.click());
+  held.release();
+  await expect(page.getByText('Episode 5 logged')).toBeVisible();
+  await expect(card(page, ID.harbor)).toContainText('Ep 5 / 12');
+  expect(world.writes).toEqual([{ account: 'test_rider', mediaId: ID.harbor, progress: 5 }]);
+  expect(guard.requests('anilist', saves)).toHaveLength(1);
+});
+
+test('+1 from a tab that is out of date logs nothing and shows the current episode', async ({ signIn, context, world }) => {
+  const first = await open(await signIn('rider')), second = await open(await context.newPage());
+  await card(first, ID.harbor).locator('[data-plus]').click();
+  await expect(first.getByText('Episode 5 logged')).toBeVisible();
+  await card(second, ID.harbor).locator('[data-plus]').click();
+  await expect(second.getByText(/Harbor of Small Gods changed somewhere else: .*Nothing was logged/)).toBeVisible();
+  await expect(card(second, ID.harbor)).toContainText('Ep 5 / 12');
+  expect(world.writes).toHaveLength(1);
+});
+
+test('the last episode completes the show, and it leaves the platform', async ({ signIn, world }) => {
+  const page = await open(await signIn('rider'));
+  await card(page, ID.last).locator('[data-plus]').click();
+  await expect(page.getByText('End of the line! One Stop Before Dawn completed.')).toBeVisible();
+  await expect(card(page, ID.last)).toHaveCount(0);
+  expect(world.writes).toEqual([{ account: 'test_rider', mediaId: ID.last, status: 'COMPLETED', progress: 12 }]);
+});
+
+test('a save AniList turns away is not retried and can be pressed again', async ({ signIn, world, guard }) => {
+  const page = await open(await signIn('rider'));
+  world.rateLimit('anilist', { match: saves, seconds: 1 });
+  const plus = card(page, ID.harbor).locator('[data-plus]');
+  await plus.click();
+  await expect(plus).toBeEnabled();
+  expect(world.writes).toEqual([]);
+  expect(guard.requests('anilist', saves)).toHaveLength(1);
+  await expect(card(page, ID.harbor)).toContainText('Ep 4 / 12');
+  await page.waitForTimeout(1200); // the pause AniList asked for
+  await plus.click();
+  await expect(page.getByText('Episode 5 logged')).toBeVisible();
+  expect(world.writes).toHaveLength(1);
+});
+
+test('another account signing in mid-save gets none of it', async ({ signIn, context, world }) => {
+  const page = await open(await signIn('rider'));
+  const lookup = world.hold('anilist', { match: r => r.personal !== false && !r.mutation && r.fields.includes('Viewer') });
+  await card(page, ID.harbor).locator('[data-plus]').click(); // on its way: the check before the save
+  await lookup.arrived();
+  const tab = await context.newPage();
+  await tab.goto('/favicon.svg');
+  await tab.evaluate(token => localStorage.setItem('animetro.token', token), world.accounts.other.token);
+  lookup.release();
+  await expect(page.getByRole('heading', { name: 'other_rider' })).toBeVisible(); // the page starts over as the new account
+  await settled(page);
+  expect(world.writes).toEqual([]);
+  expect(world.accounts.other.entries.get(ID.harbor).progress).toBe(9);
+});

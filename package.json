@@ -19,7 +19,9 @@
     "build:mac": "./macos/build.sh",
     "dev:mac": "./macos/dev.sh",
     "lint": "eslint .",
-    "test:fast": "node tests/cli.mjs fast"
+    "test:setup": "node tests/setup-browsers.mjs",
+    "test:fast": "node tests/cli.mjs fast",
+    "test:e2e": "node tests/cli.mjs e2e"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
