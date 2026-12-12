@@ -21,7 +21,8 @@
     "lint": "eslint .",
     "test:setup": "node tests/setup-browsers.mjs",
     "test:fast": "node tests/cli.mjs fast",
-    "test:e2e": "node tests/cli.mjs e2e"
+    "test:e2e": "node tests/cli.mjs e2e",
+    "test:visual": "node tests/cli.mjs visual"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

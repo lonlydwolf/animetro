@@ -19,11 +19,24 @@ const CHECKS = {
     await run.step('e2e', process.execPath, [bin('@playwright/test/cli.js'), 'test', '--config', join(repo, 'tests/e2e/playwright.config.mjs'), ...only], { env: run.sealed });
   },
 };
+// Pictures of a few pages against the approved ones. --update replaces those that changed, for a person to look at.
+CHECKS.visual = async (only, { asked = true } = {}) => {
+  const update = only.includes('--update'), baselines = join(repo, 'tests/e2e/baselines', process.platform);
+  if (update && process.env.CI) { run.steps.push({ name: 'visual', ok: false, reason: 'baselines are never updated in CI' }); return; }
+  if (!update && !existsSync(baselines)) {
+    const reason = `no approved pictures for ${process.platform}: make and review them with npm run test:visual -- --update`;
+    if (asked) run.steps.push({ name: 'visual', ok: false, reason }); else run.skip('visual', reason);
+    return;
+  }
+  if (!browsers('visual')) return;
+  await run.step('visual', process.execPath, [bin('@playwright/test/cli.js'), 'test', '--config', join(repo, 'tests/e2e/visual.config.mjs'), ...only.filter(a => a !== '--update')], { env: { ...run.sealed, ...(update && { ANIMETRO_TEST_UPDATE: '1' }) } });
+  if (update) console.log(`\nLook at every picture that changed in tests/e2e/baselines/${process.platform}/ before you commit it.`);
+};
 
-function browsers() {
+function browsers(name = 'e2e') {
   if (existsSync(join(repo, '.playwright'))) return true;
   console.error('The test browsers are not installed here. Run: npm run test:setup');
-  run.steps.push({ name: 'e2e', ok: false, reason: 'browsers missing: npm run test:setup' });
+  run.steps.push({ name, ok: false, reason: 'browsers missing: npm run test:setup' });
   return false;
 }
 
