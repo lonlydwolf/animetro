@@ -24,9 +24,12 @@ final class Files: NSObject, WKURLSchemeHandler, URLSessionDataDelegate {
   }
   var fetches: [Int: Fetch] = [:] // by download id; WebKit may stop the page's request first
   // delegate calls arrive on the main queue, like WebKit's, so fetches needs no lock
-  lazy var session = URLSession(configuration: .default, delegate: self, delegateQueue: .main)
+  lazy var session = URLSession(configuration: configuration, delegate: self, delegateQueue: .main)
   let allows: (URL) -> Bool // which pictures __image may fetch: AniList's; macos/test.sh points it at a local server
-  init(allows: @escaping (URL) -> Bool = Files.allowed) { self.allows = allows }
+  let configuration: URLSessionConfiguration // how it fetches them: the test driver (macos/driver) gives it no way out
+  init(allows: @escaping (URL) -> Bool = Files.allowed, configuration: URLSessionConfiguration = .default) {
+    (self.allows, self.configuration) = (allows, configuration)
+  }
 
   func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
     let url = task.request.url!
@@ -104,7 +107,9 @@ final class Files: NSObject, WKURLSchemeHandler, URLSessionDataDelegate {
   }
 }
 
-final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler, NSMenuItemValidation {
+// Not final: macos/driver subclasses it to test this code without a window. What reaches outside the page (opening a
+// link, asking for a file name, remembering the look) is in methods of its own, so the driver can write it down instead.
+class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler, NSMenuItemValidation {
   var window: NSWindow!
   var view: WKWebView!
   var titleWatch: NSKeyValueObservation?
@@ -114,13 +119,9 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
   var selfTestReport: [String: Any]? // the self-test's page checks, kept while its login check runs on My pass
 
   func applicationDidFinishLaunching(_ note: Notification) {
-    let config = WKWebViewConfiguration()
-    config.setURLSchemeHandler(Files(), forURLScheme: "animetro")
     // keeps your login and settings between launches; the self-test gets a blank one, so it starts logged out and
     // never touches yours
-    config.websiteDataStore = selfTest ? .nonPersistent() : .default()
-    config.userContentController.add(self, name: "animetro") // the page asks for native help here (saving images)
-    view = WKWebView(frame: .zero, configuration: config)
+    view = WKWebView(frame: .zero, configuration: configuration(files: Files(), store: selfTest ? .nonPersistent() : .default()))
     view.navigationDelegate = self
     view.uiDelegate = self
     view.allowsBackForwardNavigationGestures = true
@@ -146,6 +147,15 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
     NSApp.mainMenu = menu()
     view.load(URLRequest(url: home))
     NSApp.activate(ignoringOtherApps: true)
+  }
+
+  // What makes a web view Animetro's: its pages' scheme, its storage, and the page's line to the app.
+  func configuration(files: Files, store: WKWebsiteDataStore) -> WKWebViewConfiguration {
+    let config = WKWebViewConfiguration()
+    config.setURLSchemeHandler(files, forURLScheme: "animetro")
+    config.websiteDataStore = store
+    config.userContentController.add(self, name: "animetro") // the page asks for native help here (saving images)
+    return config
   }
 
   func applicationShouldTerminateAfterLastWindowClosed(_ app: NSApplication) -> Bool { true }
@@ -194,22 +204,23 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
       guard mainFrame, savingScores > 0 else { return decisionHandler(.allow) }
       return leaveWhileSaving { decisionHandler($0 ? .allow : .cancel) } // links, Back, Reload: same question
     }
-    App.openExternally(url)
+    openExternally(url)
     decisionHandler(.cancel)
   }
 
   // target="_blank" links (streaming sites, AniList profile) go to your browser.
   func webView(_ webView: WKWebView, createWebViewWith config: WKWebViewConfiguration, for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
-    if let url = action.request.url { App.openExternally(url) }
+    if let url = action.request.url { openExternally(url) }
     return nil
   }
 
   // Only web and mail links leave the app. Any other scheme would hand the URL to whatever app claims it
   // (file:, custom app schemes, …), so those are dropped.
-  static func openExternally(_ url: URL) {
+  func openExternally(_ url: URL) {
     guard let scheme = url.scheme?.lowercased(), ["https", "http", "mailto"].contains(scheme) else { return }
-    NSWorkspace.shared.open(url)
+    open(url)
   }
+  func open(_ url: URL) { NSWorkspace.shared.open(url) }
 
   // WebKit runs the page in its own process; if that dies (memory pressure, a WebKit bug) the window goes blank.
   // Bring it back: the same page the first time, Home if it dies again soon after, and if Home keeps dying too, ask
@@ -340,8 +351,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
     if type == "look", let mode = body["mode"] as? String, mode == "light" || mode == "dark",
        let bg = body["bg"] as? String, App.isHexColor(bg) {
       look(mode: mode, bg: bg)
-      UserDefaults.standard.set(mode, forKey: "mode")
-      UserDefaults.standard.set(bg, forKey: "bg")
+      remember(mode: mode, bg: bg)
       return
     }
     if type == "busy" {
@@ -353,6 +363,9 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
     guard type == "save", let name = body["name"] as? String, (1...255).contains(name.count),
           let b64 = body["data"] as? String, b64.utf8.count <= 16 << 20, let data = Data(base64Encoded: b64),
           data.starts(with: [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]) else { return } // PNG signature
+    save(data, as: name)
+  }
+  func save(_ data: Data, as name: String) {
     let panel = NSSavePanel()
     panel.nameFieldStringValue = name
     panel.allowedContentTypes = [.png]
@@ -360,6 +373,11 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
       guard response == .OK, let url = panel.url else { return }
       do { try data.write(to: url) } catch { NSAlert(error: error).runModal() }
     }
+  }
+
+  func remember(mode: String, bg: String) {
+    UserDefaults.standard.set(mode, forKey: "mode")
+    UserDefaults.standard.set(bg, forKey: "bg")
   }
 
   static func isHexColor(_ s: String) -> Bool {
