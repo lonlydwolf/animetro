@@ -15,10 +15,11 @@
     "typecheck": "tsc -p . --noEmit",
     "start": "npm run build && python3 -m http.server 5180 --bind 127.0.0.1 --directory web",
     "pretest": "npm run build",
-    "test": "node --test",
+    "test": "node --import ./tests/support/no-network.mjs --test",
     "build:mac": "./macos/build.sh",
     "dev:mac": "./macos/dev.sh",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "test:fast": "node tests/cli.mjs fast"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
