@@ -1,0 +1,19 @@
+# The part of AnimeThemes' schema Animetro's queries use, written by hand for the fixtures. A query that asks for more than
+# this is a missing fixture, and the guard refuses it: add the field here and its answer in animethemes.mjs.
+type Query {
+  findAnimeByExternalSite(site: ExternalSite!, id: [Int!]): [Anime]
+}
+enum ExternalSite { ANILIST }
+enum ThemeType { OP ED IN }
+type Anime { slug: String siteUrl: String animethemes(type: ThemeType): [AnimeTheme] }
+type AnimeTheme { type: ThemeType sequence: Int slug: String group: ThemeGroup song: Song animethemeentries: [AnimeThemeEntry] }
+type ThemeGroup { name: String }
+type Song { title: SongTitle performances: [Performance] }
+type SongTitle { romaji: String native: String }
+type Performance { as: String alias: String artist: Artist }
+type Artist { name: ArtistName }
+type ArtistName { main: String }
+type AnimeThemeEntry { version: Int episodes: String videos: VideoConnection }
+type VideoConnection { nodes: [Video] }
+type Video { link: String resolution: Int size: Int audio: Audio }
+type Audio { link: String mimetype: String size: Int }

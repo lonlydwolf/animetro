@@ -3,7 +3,7 @@
 # Needs Xcode or the Command Line Tools (`xcode-select --install`), and Node with `npm ci` run once (TypeScript).
 #   ./macos/build.sh               -> build/Animetro.app (runs on Apple Silicon and Intel)
 #   ./macos/build.sh --install     -> also copies it to /Applications
-#   VERSION=1.2.0 ./macos/build.sh -> stamps that version into the app (the release workflow passes the tag)
+# The app gets package.json's version. VERSION can only confirm it (the release workflow passes the tag): another one stops the build.
 set -e
 cd "$(dirname "$0")/.."
 APP=build/Animetro.app
@@ -12,6 +12,7 @@ if [ ! -x node_modules/.bin/tsc ]; then
   echo "TypeScript isn't installed: run \`npm ci\` first (Node 20 or later)." >&2
   exit 1
 fi
+STAMP=$(node macos/release.mjs version) # checked before anything is removed
 rm -rf web/js # so the app carries no script left over from a renamed or deleted source
 node_modules/.bin/tsc -p .
 rm -rf "$APP"
@@ -19,10 +20,8 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/web"
 cp -R web/. "$APP/Contents/Resources/web/"
 cp macos/Info.plist "$APP/Contents/"
 cp macos/Animetro.icns "$APP/Contents/Resources/"
-if [ -n "$VERSION" ]; then
-  plutil -replace CFBundleShortVersionString -string "$VERSION" "$APP/Contents/Info.plist"
-  plutil -replace CFBundleVersion -string "$VERSION" "$APP/Contents/Info.plist"
-fi
+plutil -replace CFBundleShortVersionString -string "$STAMP" "$APP/Contents/Info.plist"
+plutil -replace CFBundleVersion -string "$STAMP" "$APP/Contents/Info.plist"
 # one binary for both Mac chips
 for arch in arm64 x86_64; do
   swiftc -O -parse-as-library -target "$arch-apple-macos13" macos/Animetro.swift -o "build/Animetro-$arch"

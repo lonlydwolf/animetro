@@ -6,6 +6,7 @@
 // Dev mode: ANIMETRO_WEB=/path/to/animetro/web serves the files straight from that folder, so an edit
 // only needs Cmd+R (see macos/dev.sh). Only then does right-click > Inspect Element open Safari's Web Inspector.
 import Cocoa
+import Network
 import WebKit
 import UniformTypeIdentifiers
 
@@ -24,9 +25,12 @@ final class Files: NSObject, WKURLSchemeHandler, URLSessionDataDelegate {
   }
   var fetches: [Int: Fetch] = [:] // by download id; WebKit may stop the page's request first
   // delegate calls arrive on the main queue, like WebKit's, so fetches needs no lock
-  lazy var session = URLSession(configuration: .default, delegate: self, delegateQueue: .main)
+  lazy var session = URLSession(configuration: configuration, delegate: self, delegateQueue: .main)
   let allows: (URL) -> Bool // which pictures __image may fetch: AniList's; macos/test.sh points it at a local server
-  init(allows: @escaping (URL) -> Bool = Files.allowed) { self.allows = allows }
+  let configuration: URLSessionConfiguration // how it fetches them: the test driver (macos/driver) gives it no way out
+  init(allows: @escaping (URL) -> Bool = Files.allowed, configuration: URLSessionConfiguration = .default) {
+    (self.allows, self.configuration) = (allows, configuration)
+  }
 
   func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
     let url = task.request.url!
@@ -104,22 +108,66 @@ final class Files: NSObject, WKURLSchemeHandler, URLSessionDataDelegate {
   }
 }
 
-final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler, NSMenuItemValidation {
+// The app with its network closed: whatever the page or the app itself asks the internet for goes to one port of this
+// computer instead. The start-up check listens there (ANIMETRO_SELFTEST=offline:<port>, see tests/mac/startup.mjs), and so
+// does the test driver's guard.
+struct Offline {
+  let port: UInt16
+  init(port: UInt16) { self.port = port }
+  init?(mode: String) {
+    guard mode.hasPrefix("offline:"), let port = UInt16(mode.dropFirst("offline:".count)), port > 0 else { return nil }
+    self.port = port
+  }
+  // The page's requests. Without failover: with nobody at that port there is no network, not a way around it.
+  @available(macOS 14, *) func close(_ store: WKWebsiteDataStore) {
+    var proxy = ProxyConfiguration(httpCONNECTProxy: .hostPort(host: "127.0.0.1", port: .init(rawValue: port)!))
+    proxy.allowFailover = false
+    store.proxyConfigurations = [proxy]
+  }
+  // The whole of a self-test's web view. Peer connections and WebTransport use UDP, which doesn't go through a proxy, so no
+  // page or frame may make one; `told` hears of each that was tried.
+  @available(macOS 14, *) func close(_ config: WKWebViewConfiguration, told: WKScriptMessageHandler) {
+    close(config.websiteDataStore)
+    config.preferences.isFraudulentWebsiteWarningEnabled = false // macOS asks about addresses on its own
+    config.userContentController.add(told, name: "offline")
+    config.userContentController.addUserScript(WKUserScript(source: """
+      for (const name of ['RTCPeerConnection', 'webkitRTCPeerConnection', 'WebTransport']) if (name in window) Object.defineProperty(window, name, { value: class {
+        constructor() { webkit.messageHandlers.offline.postMessage(name); throw new Error(name + ' is off: the network is closed'); }
+      } });
+      """, injectionTime: .atDocumentStart, forMainFrameOnly: false))
+  }
+  // The app's own downloads (Files).
+  var downloads: URLSessionConfiguration {
+    let c = URLSessionConfiguration.ephemeral
+    c.connectionProxyDictionary = ["HTTPEnable": 1, "HTTPProxy": "127.0.0.1", "HTTPPort": Int(port), "HTTPSEnable": 1, "HTTPSProxy": "127.0.0.1", "HTTPSPort": Int(port)]
+    return c
+  }
+}
+
+// Not final: macos/driver subclasses it to test this code without a window. What reaches outside the page (opening a
+// link, asking for a file name, remembering the look) is in methods of its own, so the driver can write it down instead.
+class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler, NSMenuItemValidation {
   var window: NSWindow!
   var view: WKWebView!
   var titleWatch: NSKeyValueObservation?
   let selfTest = ProcessInfo.processInfo.environment["ANIMETRO_SELFTEST"] != nil
+  let offline = ProcessInfo.processInfo.environment["ANIMETRO_SELFTEST"].flatMap(Offline.init(mode:)) // the self-test without AniList
+  var escapes: [String] = [] // what tried to get around the closed network of `offline`; the start-up check fails on any
   var savingScores = 0 // scores Rapid rating is still sending to AniList; the page reports it, leaving drops them
   var crashes: [Date] = [] // when the page's process last died, to tell a one-off from a page that keeps dying
   var selfTestReport: [String: Any]? // the self-test's page checks, kept while its login check runs on My pass
 
   func applicationDidFinishLaunching(_ note: Notification) {
-    let config = WKWebViewConfiguration()
-    config.setURLSchemeHandler(Files(), forURLScheme: "animetro")
     // keeps your login and settings between launches; the self-test gets a blank one, so it starts logged out and
     // never touches yours
-    config.websiteDataStore = selfTest ? .nonPersistent() : .default()
-    config.userContentController.add(self, name: "animetro") // the page asks for native help here (saving images)
+    let store: WKWebsiteDataStore = selfTest ? .nonPersistent() : .default()
+    var files = Files()
+    if selfTest, ProcessInfo.processInfo.environment["ANIMETRO_SELFTEST"] != "1" { // closed before there is a page, or not started at all
+      guard let offline, #available(macOS 14, *) else { print("{\"error\": \"ANIMETRO_SELFTEST is 1, or offline:<port> on macOS 14 or later\"}"); exit(1) }
+      files = Files(configuration: offline.downloads)
+    }
+    let config = configuration(files: files, store: store)
+    if let offline, #available(macOS 14, *) { offline.close(config, told: self) }
     view = WKWebView(frame: .zero, configuration: config)
     view.navigationDelegate = self
     view.uiDelegate = self
@@ -146,6 +194,15 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
     NSApp.mainMenu = menu()
     view.load(URLRequest(url: home))
     NSApp.activate(ignoringOtherApps: true)
+  }
+
+  // What makes a web view Animetro's: its pages' scheme, its storage, and the page's line to the app.
+  func configuration(files: Files, store: WKWebsiteDataStore) -> WKWebViewConfiguration {
+    let config = WKWebViewConfiguration()
+    config.setURLSchemeHandler(files, forURLScheme: "animetro")
+    config.websiteDataStore = store
+    config.userContentController.add(self, name: "animetro") // the page asks for native help here (saving images)
+    return config
   }
 
   func applicationShouldTerminateAfterLastWindowClosed(_ app: NSApplication) -> Bool { true }
@@ -194,22 +251,24 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
       guard mainFrame, savingScores > 0 else { return decisionHandler(.allow) }
       return leaveWhileSaving { decisionHandler($0 ? .allow : .cancel) } // links, Back, Reload: same question
     }
-    App.openExternally(url)
+    openExternally(url)
     decisionHandler(.cancel)
   }
 
   // target="_blank" links (streaming sites, AniList profile) go to your browser.
   func webView(_ webView: WKWebView, createWebViewWith config: WKWebViewConfiguration, for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
-    if let url = action.request.url { App.openExternally(url) }
+    if let url = action.request.url { openExternally(url) }
     return nil
   }
 
   // Only web and mail links leave the app. Any other scheme would hand the URL to whatever app claims it
   // (file:, custom app schemes, …), so those are dropped.
-  static func openExternally(_ url: URL) {
+  func openExternally(_ url: URL) {
     guard let scheme = url.scheme?.lowercased(), ["https", "http", "mailto"].contains(scheme) else { return }
-    NSWorkspace.shared.open(url)
+    if offline != nil { return escapes.append("opening \(url.absoluteString)") } // the browser's network isn't closed
+    open(url)
   }
+  func open(_ url: URL) { NSWorkspace.shared.open(url) }
 
   // WebKit runs the page in its own process; if that dies (memory pressure, a WebKit bug) the window goes blank.
   // Bring it back: the same page the first time, Home if it dies again soon after, and if Home keeps dying too, ask
@@ -253,6 +312,9 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
     // that can still be exported), secure (a secure context, which clipboard and crypto need), clipboard, native (the
     // Save-image bridge is there). The rest (page, title, web) is there to read when it fails.
     // api and card need the network, so each gets a second try before it counts as failed.
+    // ANIMETRO_SELFTEST=offline:<port> asks AniList nothing. In place of api, card and login it checks refused (the image
+    // route gets no picture; whoever listens at the port sees it ask), window (a real window, on screen, with the page in
+    // it), crashes (how often the page's process died) and escapes (what tried to get around the port). tests/mac/startup.mjs judges that one.
     let js = """
       // wait for the page to say it loaded (or failed), up to 15 seconds
       for (let i = 0; i < 60 && !document.documentElement.dataset.ready; i++) await new Promise(r => setTimeout(r, 250));
@@ -263,24 +325,34 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
         localStorage.removeItem('animetro.selftest');
       } catch {}
       const twice = async probe => (await probe()) || (await new Promise(r => setTimeout(r, 1000)), probe());
-      const api = twice(() => fetch('https://graphql.anilist.co', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      const api = () => twice(() => fetch('https://graphql.anilist.co', { method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ query: '{ Media(id: 1) { id } }' }), signal: AbortSignal.timeout(8000) }).then(r => r.json()).then(j => j.data.Media.id === 1).catch(() => false));
       // share cards: an AniList picture through the app's image route must draw on a canvas that can still be saved
-      const card = twice(() => new Promise(r => { const i = new Image(); setTimeout(() => r(false), 8000);
+      const card = () => twice(() => new Promise(r => { const i = new Image(); setTimeout(() => r(false), 8000);
         i.onload = () => { try { const c = document.createElement('canvas'); c.getContext('2d').drawImage(i, 0, 0); c.toDataURL(); r(true); } catch { r(false); } };
         i.onerror = () => r(false);
         i.src = '__image?u=' + encodeURIComponent('https://s4.anilist.co/file/anilistcdn/media/anime/cover/small/bx1-GCsPm7waJ4kS.png'); }));
+      const refused = () => fetch('__image?u=' + encodeURIComponent('https://offline-check.anilist.co/probe.png')).then(r => r.status === 404, () => false);
+      const network = async () => { const a = api(), c = card(); return { api: await a, card: await c }; };
+      const closed = async () => { const r = await refused(); await new Promise(r => setTimeout(r, 1000)); return { refused: r }; }; // a moment for a late request to show
       return JSON.stringify({ ready: document.documentElement.dataset.ready || 'timeout', header: !!document.querySelector('header.top'),
-        stored, api: await api, card: await card, secure: isSecureContext, clipboard: !!navigator.clipboard,
+        stored, ...await (offline ? closed() : network()), secure: isSecureContext, clipboard: !!navigator.clipboard,
         native: !!window.webkit?.messageHandlers?.animetro, page: document.querySelector('main')?.innerText.slice(0, 60) ?? null,
         title: document.title, web });
       """
-    webView.callAsyncJavaScript(js, arguments: ["web": web.path], in: nil, in: .page) { result in
+    webView.callAsyncJavaScript(js, arguments: ["web": web.path, "offline": offline != nil], in: nil, in: .page) { result in
       switch result {
       case .success(let value):
         guard let text = value as? String, let data = text.data(using: .utf8),
               let report = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
           print(value as? String ?? String(describing: value)); exit(0)
+        }
+        if self.offline != nil {
+          let w = self.window!, page = self.view!
+          let window = w.isVisible && w.windowNumber > 0 && w.screen != nil && w.contentView === page && page.window === w && !page.frame.isEmpty
+          let line = try? JSONSerialization.data(withJSONObject: report.merging(["window": window, "crashes": self.crashes.count, "escapes": self.escapes]) { $1 })
+          print(line.flatMap { String(data: $0, encoding: .utf8) } ?? "{\"error\": \"report\"}")
+          exit(0)
         }
         // then the login check: open My pass (logged out, see websiteDataStore) and click Log in with AniList
         self.selfTestReport = report
@@ -334,14 +406,14 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
   // Only Animetro's own pages may ask: the main frame, served from animetro://app. AniList's login page also loads
   // in this window, and any frame can reach the handler, so everything else is ignored, as is any odd-shaped message.
   func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+    if message.name == "offline" { return escapes.append("\(message.body)") } // only there when the network is closed (Offline)
     let origin = message.frameInfo.securityOrigin
     guard message.frameInfo.isMainFrame, origin.protocol == "animetro", origin.host == "app",
           let body = message.body as? [String: Any], let type = body["type"] as? String else { return }
     if type == "look", let mode = body["mode"] as? String, mode == "light" || mode == "dark",
        let bg = body["bg"] as? String, App.isHexColor(bg) {
       look(mode: mode, bg: bg)
-      UserDefaults.standard.set(mode, forKey: "mode")
-      UserDefaults.standard.set(bg, forKey: "bg")
+      remember(mode: mode, bg: bg)
       return
     }
     if type == "busy" {
@@ -353,6 +425,9 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
     guard type == "save", let name = body["name"] as? String, (1...255).contains(name.count),
           let b64 = body["data"] as? String, b64.utf8.count <= 16 << 20, let data = Data(base64Encoded: b64),
           data.starts(with: [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]) else { return } // PNG signature
+    save(data, as: name)
+  }
+  func save(_ data: Data, as name: String) {
     let panel = NSSavePanel()
     panel.nameFieldStringValue = name
     panel.allowedContentTypes = [.png]
@@ -360,6 +435,11 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
       guard response == .OK, let url = panel.url else { return }
       do { try data.write(to: url) } catch { NSAlert(error: error).runModal() }
     }
+  }
+
+  func remember(mode: String, bg: String) {
+    UserDefaults.standard.set(mode, forKey: "mode")
+    UserDefaults.standard.set(bg, forKey: "bg")
   }
 
   static func isHexColor(_ s: String) -> Bool {

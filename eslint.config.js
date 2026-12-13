@@ -56,7 +56,7 @@ const layer = (files, patterns, syntax = [BRIDGE_ONLY]) => ({
 });
 
 export default defineConfig([
-  { ignores: ['build/', 'node_modules/', 'web/js/'] },
+  { ignores: ['build/', 'node_modules/', 'web/js/', '.playwright/'] },
   js.configs.recommended,
   // Empty catches are deliberate: storage and audio can be refused (private windows, blocked cookies) and the app carries on.
   { rules: { 'no-empty': ['error', { allowEmptyCatch: true }] } },
@@ -84,7 +84,7 @@ export default defineConfig([
   layer(['src/platform/**/*.ts'], [NO_FEATURES, PLATFORM_ACTION]),
   layer(['src/platform/macos/bridge.ts'], [NO_FEATURES], []),
   {
-    files: ['eslint.config.js'],
+    files: ['eslint.config.js', 'macos/*.mjs'],
     languageOptions: { ecmaVersion: 2024, sourceType: 'module', globals: globals.node },
   },
   {

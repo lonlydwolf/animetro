@@ -1,0 +1,170 @@
+# The part of AniList's schema Animetro's queries use, written by hand for the fixtures. A query that asks for more than
+# this is a missing fixture, and the guard refuses it: add the field here and its answer in anilist.mjs.
+type Query {
+  Viewer: User
+  User(id: Int, name: String): User
+  Media(id: Int, type: MediaType): Media
+  Page(page: Int = 1, perPage: Int = 50): Page
+  MediaListCollection(userId: Int, userName: String, type: MediaType, status: MediaListStatus, status_in: [MediaListStatus], status_not: MediaListStatus, sort: [MediaListSort]): MediaListCollection
+  GenreCollection: [String]
+  MediaTagCollection: [MediaTag]
+}
+type Mutation {
+  SaveMediaListEntry(mediaId: Int, status: MediaListStatus, score: Float, progress: Int): MediaList
+}
+
+enum MediaType { ANIME MANGA }
+enum MediaFormat { TV TV_SHORT MOVIE SPECIAL OVA ONA MUSIC MANGA NOVEL ONE_SHOT }
+enum MediaStatus { FINISHED RELEASING NOT_YET_RELEASED CANCELLED HIATUS }
+enum MediaSeason { WINTER SPRING SUMMER FALL }
+enum MediaListStatus { CURRENT PLANNING COMPLETED DROPPED PAUSED REPEATING }
+enum MediaRelation { ADAPTATION PREQUEL SEQUEL PARENT SIDE_STORY CHARACTER SUMMARY ALTERNATIVE SPIN_OFF OTHER SOURCE COMPILATION CONTAINS }
+enum MediaSort { ID SEARCH_MATCH TRENDING_DESC POPULARITY_DESC SCORE_DESC START_DATE_DESC FAVOURITES_DESC }
+enum MediaListSort { SCORE_DESC UPDATED_TIME_DESC }
+enum AiringSort { TIME }
+enum ActivitySort { ID_DESC }
+enum ActivityType { ANIME_LIST }
+enum ScoreFormat { POINT_100 POINT_10_DECIMAL POINT_10 POINT_5 POINT_3 }
+enum UserStatisticsSort { COUNT_DESC }
+enum RecommendationSort { RATING_DESC }
+enum CharacterSort { ROLE RELEVANCE }
+enum StaffLanguage { JAPANESE }
+scalar FuzzyDateInt
+
+type Page {
+  pageInfo: PageInfo
+  media(type: MediaType, id_in: [Int], id_not_in: [Int], search: String, isAdult: Boolean, genre: String, genre_in: [String], genre_not_in: [String], tag: String, tag_in: [String], tag_not_in: [String], format: MediaFormat, status: MediaStatus, season: MediaSeason, seasonYear: Int, averageScore_greater: Int, popularity_greater: Int, popularity_lesser: Int, startDate_greater: FuzzyDateInt, startDate_lesser: FuzzyDateInt, sort: [MediaSort]): [Media]
+  mediaList(userId: Int, type: MediaType, status: MediaListStatus, mediaId_in: [Int], sort: [MediaListSort]): [MediaList]
+  airingSchedules(airingAt_greater: Int, airingAt_lesser: Int, sort: [AiringSort]): [AiringSchedule]
+  activities(userId: Int, type: ActivityType, sort: [ActivitySort], createdAt_greater: Int, createdAt_lesser: Int): [ActivityUnion]
+}
+type PageInfo { total: Int currentPage: Int lastPage: Int hasNextPage: Boolean perPage: Int }
+
+type FuzzyDate { year: Int month: Int day: Int }
+type MediaTitle { english: String romaji: String native: String }
+type CoverImage { extraLarge: String large: String medium: String color: String }
+type MediaTag { id: Int name: String! rank: Int category: String isMediaSpoiler: Boolean isGeneralSpoiler: Boolean isAdult: Boolean }
+type Media {
+  id: Int!
+  idMal: Int
+  type: MediaType
+  title: MediaTitle
+  synonyms: [String]
+  format: MediaFormat
+  status: MediaStatus
+  description: String
+  episodes: Int
+  duration: Int
+  season: MediaSeason
+  seasonYear: Int
+  source: String
+  countryOfOrigin: String
+  startDate: FuzzyDate
+  endDate: FuzzyDate
+  averageScore: Int
+  meanScore: Int
+  popularity: Int
+  favourites: Int
+  genres: [String]
+  isAdult: Boolean
+  bannerImage: String
+  coverImage: CoverImage
+  siteUrl: String
+  hashtag: String
+  studios(isMain: Boolean): StudioConnection
+  trailer: MediaTrailer
+  nextAiringEpisode: AiringSchedule
+  airingSchedule(notYetAired: Boolean, perPage: Int): AiringScheduleConnection
+  tags: [MediaTag]
+  rankings: [MediaRank]
+  externalLinks: [ExternalLink]
+  streamingEpisodes: [StreamingEpisode]
+  stats: MediaStats
+  characters(sort: [CharacterSort], perPage: Int): CharacterConnection
+  recommendations(perPage: Int, sort: [RecommendationSort]): RecommendationConnection
+  relations: MediaConnection
+}
+type Studio { id: Int name: String! isAnimationStudio: Boolean! }
+type StudioConnection { nodes: [Studio] }
+type MediaTrailer { id: String site: String thumbnail: String }
+type AiringSchedule { id: Int episode: Int! airingAt: Int! timeUntilAiring: Int! media: Media }
+type AiringScheduleConnection { nodes: [AiringSchedule] }
+type MediaRank { rank: Int! type: String! allTime: Boolean context: String! year: Int season: MediaSeason }
+type ExternalLink { site: String! url: String type: String color: String icon: String }
+type StreamingEpisode { title: String thumbnail: String url: String site: String }
+type ScoreDistribution { score: Int amount: Int }
+type MediaStats { scoreDistribution: [ScoreDistribution] }
+type Name { full: String }
+type Image { large: String medium: String }
+type Character { name: Name image: Image }
+type Staff { name: Name image: Image }
+type CharacterEdge { role: String node: Character voiceActors(language: StaffLanguage): [Staff] }
+type CharacterConnection { edges: [CharacterEdge] }
+type Recommendation { rating: Int mediaRecommendation: Media }
+type RecommendationConnection { nodes: [Recommendation] }
+type MediaEdge { relationType(version: Int): MediaRelation node: Media }
+type MediaConnection { edges: [MediaEdge] }
+
+type MediaList {
+  id: Int!
+  mediaId: Int!
+  status: MediaListStatus
+  score(format: ScoreFormat): Float
+  progress: Int
+  repeat: Int
+  updatedAt: Int
+  startedAt: FuzzyDate
+  completedAt: FuzzyDate
+  media: Media
+}
+type MediaListGroup { name: String status: MediaListStatus isCustomList: Boolean entries: [MediaList] }
+type MediaListCollection { lists: [MediaListGroup] }
+
+union ActivityUnion = TextActivity | ListActivity
+type TextActivity { id: Int! }
+type ListActivity { id: Int! status: String progress: String createdAt: Int! media: Media }
+
+type User {
+  id: Int!
+  name: String!
+  avatar: Image
+  bannerImage: String
+  siteUrl: String
+  createdAt: Int
+  options: UserOptions
+  mediaListOptions: MediaListOptions
+  statistics: UserStatisticTypes
+  stats: UserStats
+}
+type UserOptions { profileColor: String }
+type MediaListOptions { scoreFormat: ScoreFormat }
+type UserStats { activityHistory: [UserActivityHistory] }
+type UserActivityHistory { date: Int amount: Int }
+type UserStatisticTypes { anime: UserStatistics }
+type UserStatistics {
+  count: Int!
+  meanScore: Float!
+  minutesWatched: Int!
+  episodesWatched: Int!
+  statuses: [StatusStat]
+  formats: [FormatStat]
+  lengths: [LengthStat]
+  releaseYears(limit: Int): [ReleaseYearStat]
+  startYears: [StartYearStat]
+  genres(limit: Int, sort: [UserStatisticsSort]): [GenreStat]
+  tags(limit: Int, sort: [UserStatisticsSort]): [TagStat]
+  countries: [CountryStat]
+  studios(limit: Int, sort: [UserStatisticsSort]): [CountStat]
+  voiceActors(limit: Int, sort: [UserStatisticsSort]): [CountStat]
+  staff(limit: Int, sort: [UserStatisticsSort]): [CountStat]
+  scores: [CountStat]
+}
+type CountStat { count: Int! }
+type StatusStat { status: MediaListStatus count: Int! }
+type FormatStat { format: MediaFormat count: Int! }
+type LengthStat { length: String count: Int! }
+type ReleaseYearStat { releaseYear: Int count: Int! }
+type StartYearStat { startYear: Int count: Int! }
+type GenreStat { genre: String count: Int! meanScore: Float! }
+type TagStat { tag: MediaTag count: Int! meanScore: Float! }
+type CountryStat { country: String count: Int! }

@@ -21,13 +21,16 @@ In the browser, keep `npm run watch` running so every save recompiles. Mac app: 
 
 ```sh
 npm run typecheck
-npm run lint
-npm test
-./macos/test.sh                           # only if you touched the Mac app: Swift unit tests, no internet needed
-./macos/build.sh && ./macos/selftest.sh   # ...and launch the built app (needs the network: it asks AniList)
+npm run test:setup    # once: the pinned test browsers, into .playwright/ here (about 550 MB)
+npm run test:review   # lint, unit, browser, picture and (on a Mac) Mac app tests
 ```
 
-CI runs the same checks, plus a secret scan.
+None of these asks a real service anything, opens a window or touches your accounts; [AGENTS.md](AGENTS.md) explains how, and lists the smaller commands (`npm run test:fast` takes seconds). CI runs the same checks, plus a secret scan, and opens the packaged Mac app on GitHub's Mac with its network closed (`npm run test:startup`, which refuses to run here).
+
+To see for yourself, after a change to how the Mac app starts: `./macos/build.sh && ./macos/selftest.sh` opens the built app on your screen and asks the real AniList. Releases run it.
+
+- A bug fix comes with a test that fails without it. A new request, or a new field in one, needs an answer in `tests/support/services/`: until it has one, every test that sends it fails and names what is missing.
+- A picture that changed on purpose: `npm run test:visual -- --update`, look at each one, and commit it with the change that caused it.
 
 - Keep the stack plain: HTML and CSS in `web/`, scripts in TypeScript in `src/`, compiled by `tsc` one file to one ES module in `web/js/`. No framework and no bundler. A runtime dependency needs a strong reason.
 - Let the types do their job. AniList's data is typed in `src/backend/integrations/anilist/types.ts`, and `gql<T>()` takes the shape a query asks for. No `any`. A non-null `!` or a cast needs a comment saying why it holds. An element a page can't work without is `$()` (it throws if it's missing), one that may be absent is `$maybe()`.
@@ -45,4 +48,12 @@ One change per commit, with a [Conventional Commits](https://www.conventionalcom
 
 ## Releases
 
-Add the version's notes to `CHANGELOG.md`, update `version` in `package.json`, then tag: `git tag v1.2.0 && git push origin v1.2.0`. The release workflow runs CI, builds the Mac app and publishes it with that CHANGELOG section as the notes.
+The version is `package.json`'s: `macos/build.sh` puts it into the Mac app, so `macos/Info.plist` has none to keep up to date. For 1.4.0:
+
+1. In `CHANGELOG.md`, move what's under Unreleased to a section `## [1.4.0] - 2026-12-31` (with the day's date), and add its link at the end of the file.
+2. `npm version 1.4.0 --no-git-tag-version` sets `package.json` and `package-lock.json` together.
+3. `node macos/release.mjs v1.4.0` prints the notes the release will have, or says what's still wrong.
+4. Commit, get it onto `main`, and wait for CI there.
+5. Tag that commit: `git tag v1.4.0 && git push origin v1.4.0`.
+
+The release workflow runs CI again and checks the tag the same way: one that isn't `v` and three numbers, doesn't match `package.json`, or has no notes in `CHANGELOG.md` is refused before the release is built. Then it builds the Mac app, opens it against the real AniList, and publishes it with those notes.

@@ -1,6 +1,6 @@
 #!/bin/sh
 # Unit tests for the Mac app's Swift code, no network needed: builds Animetro.swift with macos/tests/main.swift
-# (ANIMETRO_TESTS leaves out the app's launch) and runs it. Today that covers the __image route's size and type limits.
+# (ANIMETRO_TESTS leaves out the app's launch) and runs it. That covers the __image route's size and type limits and the self-test's closed network.
 # Usage: ./macos/test.sh
 set -e
 cd "$(dirname "$0")/.."
