@@ -30,11 +30,7 @@ func acceptGuard(_ challenge: URLAuthenticationChallenge) -> (URLSession.AuthCha
 // The app's own downloads (the __image route). Every request of that session is taken over here, whatever it is for, and
 // asked of the guard; there is no case that falls through to the normal loader.
 final class ViaGuard: URLProtocol, URLSessionDataDelegate, @unchecked Sendable {
-  static let proxied: URLSessionConfiguration = {
-    let c = URLSessionConfiguration.ephemeral
-    c.connectionProxyDictionary = ["HTTPEnable": 1, "HTTPProxy": "127.0.0.1", "HTTPPort": Int(port), "HTTPSEnable": 1, "HTTPSProxy": "127.0.0.1", "HTTPSPort": Int(port)]
-    return c
-  }()
+  static let proxied = Offline(port: port).downloads
   static let only: URLSessionConfiguration = { let c = URLSessionConfiguration.ephemeral; c.protocolClasses = [ViaGuard.self]; return c }()
   var inner: URLSession?
   override class func canInit(with request: URLRequest) -> Bool { true }
@@ -99,9 +95,7 @@ final class Driver: App {
     WKContentRuleListStore(url: URL(fileURLWithPath: temp)).compileContentRuleList(forIdentifier: "loopback", encodedContentRuleList: Driver.noLoopback) { rules, error in
       guard let rules else { die("content rules: \(error?.localizedDescription ?? "?")") }
       let config = self.configuration(files: Files(configuration: ViaGuard.only), store: .nonPersistent())
-      var proxy = ProxyConfiguration(httpCONNECTProxy: .hostPort(host: "127.0.0.1", port: .init(rawValue: port)!))
-      proxy.allowFailover = false // no guard, no network
-      config.websiteDataStore.proxyConfigurations = [proxy]
+      Offline(port: port).close(config.websiteDataStore) // no guard, no network
       config.preferences.inactiveSchedulingPolicy = .none // a page without a window keeps running
       config.mediaTypesRequiringUserActionForPlayback = .all
       config.userContentController.add(rules)

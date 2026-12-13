@@ -155,6 +155,9 @@ do {
   files.image(r, r.request.url!)
   check("a URL outside the allowlist gets a 404 without a fetch", r.status == 404 && r.finished, "status \(r.status ?? 0)")
 }
+for (mode, port) in [("offline:8080", 8080), ("offline:65535", 65535), ("offline:0", nil), ("offline:65536", nil), ("offline:", nil), ("offline", nil), ("offline:80 ", nil), ("1", nil), ("", nil)] as [(String, UInt16?)] {
+  check("the self-test mode \"\(mode)\" \(port == nil ? "names no port" : "is read")", Offline(mode: mode)?.port == port, "\(String(describing: Offline(mode: mode)?.port))")
+}
 check("no download is left running", files.fetches.isEmpty, "\(files.fetches.count) still tracked")
 
 print(failures == 0 ? "image route: all checks passed" : "image route: \(failures) check(s) failed")
