@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkStartup, judge, whyNotHere } from '../mac/startup.mjs';
 
-const GOOD = { ready: 'ok', header: true, stored: true, secure: true, clipboard: true, native: true, window: true, refused: true, crashes: 0 };
+const GOOD = { ready: 'ok', header: true, stored: true, secure: true, clipboard: true, native: true, window: true, refused: true, crashes: 0, escapes: [] };
 const HOME = ['fonts.googleapis.com:443', 'fonts.gstatic.com:443', 'offline-check.anilist.co:443'];
 
 // An Animetro.app whose program asks the proxy it was given for `asks`, prints a good report and does `then`.
@@ -51,6 +51,7 @@ test('a report that is missing, broken, doubled or says no fails', () => {
   for (const ready of ['error', 'timeout', undefined]) assert.match(problems({ report: { ready } }).join(), /home isn't ready/);
   for (const crashes of [1, undefined]) assert.match(problems({ report: { crashes } }).join(), /process died/);
   assert.match(problems({ report: { error: 'no' } }).join(), /reported an error: no/);
+  for (const escapes of [['RTCPeerConnection'], ['opening https://example.com/'], undefined, 'none']) assert.match(problems({ report: { escapes } }).join(), /tried to get around the closed network/);
   for (const other of [here, undefined]) assert.match(problems({ report: { web: other } }).join(), /not from the app's own/);
 });
 test('asking for anything else fails, and so does asking nobody', () => {

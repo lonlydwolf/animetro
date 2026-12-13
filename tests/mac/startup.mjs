@@ -5,7 +5,8 @@
 //
 // Offline: before it has a page, the app points all its traffic at a port of this computer. What listens there is below.
 // It answers nobody and writes down who was asked for, so a request that home doesn't normally make fails the check, and
-// so does not hearing from the app at all, which would mean its requests went somewhere else.
+// so does not hearing from the app at all, which would mean its requests went somewhere else. What wouldn't come by a proxy
+// (peer connections, a link handed to the browser) the app stops itself and reports.
 import { spawn } from 'node:child_process';
 import { realpathSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
@@ -73,6 +74,7 @@ export function judge({ app, out, asked, failed, late, signal, code }) {
     if (report.ready !== 'ok') problems.push(`home isn't ready: ${report.ready}`);
     for (const k of YES) if (report[k] !== true) problems.push(`${k} is ${JSON.stringify(report[k])}, not true`);
     if (report.crashes !== 0) problems.push(`the page's process died: ${JSON.stringify(report.crashes)} time(s)`);
+    if (!Array.isArray(report.escapes) || report.escapes.length) problems.push(`it tried to get around the closed network: ${JSON.stringify(report.escapes)}`);
     const inside = join(realpathSync(app), 'Contents/Resources/web');
     let web; try { web = realpathSync(report.web); } catch { web = report.web; }
     if (web !== inside) problems.push(`its pages came from ${web}, not from the app's own ${inside}`);

@@ -1,8 +1,9 @@
-// Tests for the Mac app's __image route (Files in Animetro.swift), without AniList or a web view: a loopback HTTP
+// Tests for the Mac app's Swift code (Animetro.swift), without AniList or a window. Most are for the __image route (Files),
+// the last few for the self-test's closed network (Offline). For the route, a loopback HTTP
 // server plays the picture host, and a stand-in for WebKit's scheme task records what the page would get back.
 // The server counts the body bytes it manages to send, so a route that downloads a whole oversized answer before
 // refusing it fails here even though the page sees the same 404. Run by macos/test.sh (and CI).
-import Foundation
+import Cocoa
 import Network
 import WebKit
 
@@ -158,7 +159,50 @@ do {
 for (mode, port) in [("offline:8080", 8080), ("offline:65535", 65535), ("offline:0", nil), ("offline:65536", nil), ("offline:", nil), ("offline", nil), ("offline:80 ", nil), ("1", nil), ("", nil)] as [(String, UInt16?)] {
   check("the self-test mode \"\(mode)\" \(port == nil ? "names no port" : "is read")", Offline(mode: mode)?.port == port, "\(String(describing: Offline(mode: mode)?.port))")
 }
+
+// The self-test's closed network (Offline): what a proxy never sees has to be stopped in the page and in the app.
+if #available(macOS 14, *) {
+  final class Told: NSObject, WKScriptMessageHandler {
+    var names: [String] = []
+    func userContentController(_ c: WKUserContentController, didReceive m: WKScriptMessage) { names.append("\(m.body)") }
+  }
+  // Where STUN would be sent: to this computer, so that even a failure of this test asks nobody else.
+  var datagrams = 0
+  let params = NWParameters.udp
+  params.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
+  let trap = try NWListener(using: params)
+  trap.newConnectionHandler = { $0.start(queue: .main); $0.receiveMessage { _, _, _, _ in datagrams += 1 } }
+  trap.start(queue: .main)
+  wait(5) { trap.port != nil && trap.port!.rawValue != 0 }
+
+  let told = Told(), config = WKWebViewConfiguration()
+  config.websiteDataStore = .nonPersistent()
+  Offline(port: 9).close(config, told: told)
+  let page = WKWebView(frame: .zero, configuration: config)
+  let peer = "const ask = w => { let p; try { p = new w.RTCPeerConnection({ iceServers: [{ urls: 'stun:127.0.0.1:\(trap.port!.rawValue)' }] }); } catch { return 'off'; } p.createDataChannel('x'); p.createOffer().then(o => p.setLocalDescription(o)); return 'made'; };"
+  page.loadHTMLString("<iframe srcdoc='<p>frame</p>'></iframe>", baseURL: nil)
+  wait { !page.isLoading }
+  var said: String?
+  page.callAsyncJavaScript("\(peer) return [ask(window), ask(frames[0])].join()", in: nil, in: .page) { said = (try? $0.get()) as? String ?? "no answer" }
+  wait { said != nil }
+  wait(1) { datagrams > 0 }
+  check("a closed page and its frames can't make a peer connection", said == "off,off", said ?? "nothing")
+  check("...the app hears of each", told.names == ["RTCPeerConnection", "RTCPeerConnection"], "\(told.names)")
+  check("...and nothing is sent", datagrams == 0, "\(datagrams) datagrams")
+}
+do { // open() is replaced, so that nothing here can reach the browser
+  final class Links: App { var opened: [String] = []; override func open(_ url: URL) { opened.append(url.absoluteString) } }
+  let link = URL(string: "https://example.com/x")!
+  let usual = Links()
+  usual.openExternally(link)
+  check("a link elsewhere goes to the browser", usual.opened == [link.absoluteString] && usual.escapes.isEmpty, "\(usual.opened), \(usual.escapes)")
+  setenv("ANIMETRO_SELFTEST", "offline:9", 1)
+  let closed = Links()
+  unsetenv("ANIMETRO_SELFTEST")
+  closed.openExternally(link)
+  check("...but not with the network closed, where it is reported", closed.opened.isEmpty && closed.escapes == ["opening \(link.absoluteString)"], "\(closed.opened), \(closed.escapes)")
+}
 check("no download is left running", files.fetches.isEmpty, "\(files.fetches.count) still tracked")
 
-print(failures == 0 ? "image route: all checks passed" : "image route: \(failures) check(s) failed")
+print(failures == 0 ? "Swift: all checks passed" : "Swift: \(failures) check(s) failed")
 exit(failures == 0 ? 0 : 1)

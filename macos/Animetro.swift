@@ -124,6 +124,18 @@ struct Offline {
     proxy.allowFailover = false
     store.proxyConfigurations = [proxy]
   }
+  // The whole of a self-test's web view. Peer connections and WebTransport use UDP, which doesn't go through a proxy, so no
+  // page or frame may make one; `told` hears of each that was tried.
+  @available(macOS 14, *) func close(_ config: WKWebViewConfiguration, told: WKScriptMessageHandler) {
+    close(config.websiteDataStore)
+    config.preferences.isFraudulentWebsiteWarningEnabled = false // macOS asks about addresses on its own
+    config.userContentController.add(told, name: "offline")
+    config.userContentController.addUserScript(WKUserScript(source: """
+      for (const name of ['RTCPeerConnection', 'webkitRTCPeerConnection', 'WebTransport']) if (name in window) Object.defineProperty(window, name, { value: class {
+        constructor() { webkit.messageHandlers.offline.postMessage(name); throw new Error(name + ' is off: the network is closed'); }
+      } });
+      """, injectionTime: .atDocumentStart, forMainFrameOnly: false))
+  }
   // The app's own downloads (Files).
   var downloads: URLSessionConfiguration {
     let c = URLSessionConfiguration.ephemeral
@@ -140,6 +152,7 @@ class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelega
   var titleWatch: NSKeyValueObservation?
   let selfTest = ProcessInfo.processInfo.environment["ANIMETRO_SELFTEST"] != nil
   let offline = ProcessInfo.processInfo.environment["ANIMETRO_SELFTEST"].flatMap(Offline.init(mode:)) // the self-test without AniList
+  var escapes: [String] = [] // what tried to get around the closed network of `offline`; the start-up check fails on any
   var savingScores = 0 // scores Rapid rating is still sending to AniList; the page reports it, leaving drops them
   var crashes: [Date] = [] // when the page's process last died, to tell a one-off from a page that keeps dying
   var selfTestReport: [String: Any]? // the self-test's page checks, kept while its login check runs on My pass
@@ -151,11 +164,10 @@ class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelega
     var files = Files()
     if selfTest, ProcessInfo.processInfo.environment["ANIMETRO_SELFTEST"] != "1" { // closed before there is a page, or not started at all
       guard let offline, #available(macOS 14, *) else { print("{\"error\": \"ANIMETRO_SELFTEST is 1, or offline:<port> on macOS 14 or later\"}"); exit(1) }
-      offline.close(store)
       files = Files(configuration: offline.downloads)
     }
     let config = configuration(files: files, store: store)
-    if offline != nil { config.preferences.isFraudulentWebsiteWarningEnabled = false } // macOS asks about addresses on its own
+    if let offline, #available(macOS 14, *) { offline.close(config, told: self) }
     view = WKWebView(frame: .zero, configuration: config)
     view.navigationDelegate = self
     view.uiDelegate = self
@@ -253,6 +265,7 @@ class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelega
   // (file:, custom app schemes, …), so those are dropped.
   func openExternally(_ url: URL) {
     guard let scheme = url.scheme?.lowercased(), ["https", "http", "mailto"].contains(scheme) else { return }
+    if offline != nil { return escapes.append("opening \(url.absoluteString)") } // the browser's network isn't closed
     open(url)
   }
   func open(_ url: URL) { NSWorkspace.shared.open(url) }
@@ -301,7 +314,7 @@ class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelega
     // api and card need the network, so each gets a second try before it counts as failed.
     // ANIMETRO_SELFTEST=offline:<port> asks AniList nothing. In place of api, card and login it checks refused (the image
     // route gets no picture; whoever listens at the port sees it ask), window (a real window, on screen, with the page in
-    // it) and crashes (how often the page's process died). tests/mac/startup.mjs judges that one.
+    // it), crashes (how often the page's process died) and escapes (what tried to get around the port). tests/mac/startup.mjs judges that one.
     let js = """
       // wait for the page to say it loaded (or failed), up to 15 seconds
       for (let i = 0; i < 60 && !document.documentElement.dataset.ready; i++) await new Promise(r => setTimeout(r, 250));
@@ -337,7 +350,7 @@ class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelega
         if self.offline != nil {
           let w = self.window!, page = self.view!
           let window = w.isVisible && w.windowNumber > 0 && w.screen != nil && w.contentView === page && page.window === w && !page.frame.isEmpty
-          let line = try? JSONSerialization.data(withJSONObject: report.merging(["window": window, "crashes": self.crashes.count]) { $1 })
+          let line = try? JSONSerialization.data(withJSONObject: report.merging(["window": window, "crashes": self.crashes.count, "escapes": self.escapes]) { $1 })
           print(line.flatMap { String(data: $0, encoding: .utf8) } ?? "{\"error\": \"report\"}")
           exit(0)
         }
@@ -393,6 +406,7 @@ class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelega
   // Only Animetro's own pages may ask: the main frame, served from animetro://app. AniList's login page also loads
   // in this window, and any frame can reach the handler, so everything else is ignored, as is any odd-shaped message.
   func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+    if message.name == "offline" { return escapes.append("\(message.body)") } // only there when the network is closed (Offline)
     let origin = message.frameInfo.securityOrigin
     guard message.frameInfo.isMainFrame, origin.protocol == "animetro", origin.host == "app",
           let body = message.body as? [String: Any], let type = body["type"] as? String else { return }
