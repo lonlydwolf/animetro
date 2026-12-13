@@ -211,6 +211,7 @@ final class Driver: App {
 
 let app = NSApplication.shared
 app.setActivationPolicy(.prohibited) // no Dock icon, no menu bar, can't come to the front
+app.appearance = NSAppearance(named: .darkAqua) // pages follow the Mac's light or dark until told otherwise: the same on every Mac
 let driver = Driver()
 DispatchQueue.main.async { driver.start() }
 app.run()

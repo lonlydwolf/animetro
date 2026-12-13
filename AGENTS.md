@@ -97,7 +97,7 @@ Systems draw text differently, so each has its own pictures and only macOS has a
 ## What isn't covered
 
 - **The app on a screen**: its window, title bar, menus and their shortcuts, the real Save dialog, full screen, zoom, restarting after a crash, and the packaged program starting at all. `macos/selftest.sh` covers the last one for a release; the rest needs a person.
-- **Real input and drawing in the driver**: without a window WebKit pauses animation frames (a timer stands in) and scroll-into-view loading, calls the page hidden, and won't load sound. Infinite scrolling and the jingles are tested in the browsers instead. The driver also uses this computer's time zone.
+- **Real input and drawing in the driver**: without a window WebKit pauses animation frames (a timer stands in) and scroll-into-view loading, calls the page hidden, and won't load sound. Infinite scrolling and the jingles are tested in the browsers instead. The driver also uses this computer's time zone. It always starts in dark mode, whatever the Mac is set to.
 - **Sound**: the files are silence, and nothing is played aloud. A browser without Ogg Opus (the WebM fallback) is only unit-tested.
 - **The services themselves**: the fixtures are our reading of them. `test:live` compares some of it.
 - **One gap in the wall**: WebKit, in the browser tests and the Mac driver, may open a bare connection (no request, nothing sent but the start of TLS) to a server on *this* machine if a page asks to `preconnect` to it. It can't leave the machine, and no Animetro page does it.
