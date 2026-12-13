@@ -84,7 +84,7 @@ export default defineConfig([
   layer(['src/platform/**/*.ts'], [NO_FEATURES, PLATFORM_ACTION]),
   layer(['src/platform/macos/bridge.ts'], [NO_FEATURES], []),
   {
-    files: ['eslint.config.js'],
+    files: ['eslint.config.js', 'macos/*.mjs'],
     languageOptions: { ecmaVersion: 2024, sourceType: 'module', globals: globals.node },
   },
   {

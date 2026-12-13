@@ -14,10 +14,7 @@
 	<string>Animetro</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
-	<key>CFBundleShortVersionString</key>
-	<string>1.3.0</string>
-	<key>CFBundleVersion</key>
-	<string>1.3.0</string>
+	<!-- CFBundleShortVersionString and CFBundleVersion: build.sh adds them, from package.json -->
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.entertainment</string>
 	<key>LSMinimumSystemVersion</key>

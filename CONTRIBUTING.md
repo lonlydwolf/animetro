@@ -48,4 +48,12 @@ One change per commit, with a [Conventional Commits](https://www.conventionalcom
 
 ## Releases
 
-Add the version's notes to `CHANGELOG.md`, update `version` in `package.json`, then tag: `git tag v1.2.0 && git push origin v1.2.0`. The release workflow runs CI, builds the Mac app and publishes it with that CHANGELOG section as the notes.
+The version is `package.json`'s: `macos/build.sh` puts it into the Mac app, so `macos/Info.plist` has none to keep up to date. For 1.4.0:
+
+1. In `CHANGELOG.md`, move what's under Unreleased to a section `## [1.4.0] - 2026-12-31` (with the day's date), and add its link at the end of the file.
+2. `npm version 1.4.0 --no-git-tag-version` sets `package.json` and `package-lock.json` together.
+3. `node macos/release.mjs v1.4.0` prints the notes the release will have, or says what's still wrong.
+4. Commit, get it onto `main`, and wait for CI there.
+5. Tag that commit: `git tag v1.4.0 && git push origin v1.4.0`.
+
+The release workflow runs CI again and checks the tag the same way: one that isn't `v` and three numbers, doesn't match `package.json`, or has no notes in `CHANGELOG.md` is refused before the release is built. Then it builds the Mac app, opens it against the real AniList, and publishes it with those notes.

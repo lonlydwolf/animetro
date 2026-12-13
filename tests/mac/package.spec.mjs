@@ -4,8 +4,9 @@
 // for a release.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { session } from './session.mjs';
 
@@ -25,7 +26,7 @@ test('the packaged app', { timeout: 5 * 60_000 }, async t => {
   await t.test('says what it is', () => {
     const info = JSON.parse(sh('plutil', '-convert', 'json', '-o', '-', join(app, 'Contents/Info.plist')));
     const { version } = JSON.parse(readFileSync(join(stage, 'package.json'), 'utf8'));
-    assert.deepEqual([info.CFBundleExecutable, info.CFBundleIdentifier, info.CFBundleShortVersionString, info.LSMinimumSystemVersion], ['Animetro', 'local.animetro', version, '13.0']);
+    assert.deepEqual([info.CFBundleExecutable, info.CFBundleIdentifier, info.CFBundleShortVersionString, info.CFBundleVersion, info.LSMinimumSystemVersion], ['Animetro', 'local.animetro', version, version, '13.0']);
     assert.ok(statSync(join(app, 'Contents/Resources', `${info.CFBundleIconFile}.icns`)).size > 1000);
   });
   await t.test('carries exactly the built web app', () => {
@@ -38,6 +39,33 @@ test('the packaged app', { timeout: 5 * 60_000 }, async t => {
     for (const word of ['ANIMETRO_DRIVER', 'ViaGuard', 'noLoopback']) assert.ok(!inside.includes(word), word);
     for (const l of sh('otool', '-L', program).split('\n').filter(x => /^\t/.test(x))) assert.match(l, /^\t(\/System\/Library|\/usr\/lib)\//);
   });
+});
+
+// The real build.sh on a small project whose package.json has moved on, with stand-ins for the compilers: only the version
+// matters here.
+test("a build takes package.json's version, and no other", () => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'animetro-bump-'))), bin = join(dir, 'bin'), plist = join(dir, 'build/Animetro.app/Contents/Info.plist');
+  const tool = (path, body) => { writeFileSync(path, `#!/bin/sh\n${body}\n`); chmodSync(path, 0o755); };
+  for (const d of ['bin', 'web', 'macos', 'node_modules/.bin']) mkdirSync(join(dir, d), { recursive: true });
+  for (const f of ['build.sh', 'release.mjs', 'Info.plist', 'Animetro.icns']) cpSync(join(stage, 'macos', f), join(dir, 'macos', f));
+  for (const [name, body] of [['swiftc', 'while [ "$1" != -o ]; do shift; done; echo program > "$2"'], ['lipo', 'while [ "$1" != -output ]; do shift; done; echo program > "$2"'], ['codesign', ':']]) tool(join(bin, name), body);
+  tool(join(dir, 'node_modules/.bin/tsc'), ':');
+  const env = { ...process.env, PATH: `${bin}:${process.env.PATH}` };
+  delete env.VERSION;
+  const build = (pkg, asked) => {
+    writeFileSync(join(dir, 'package.json'), JSON.stringify({ version: pkg }));
+    const r = spawnSync(join(dir, 'macos/build.sh'), [], { encoding: 'utf8', env: { ...env, ...(asked !== undefined && { VERSION: asked }) } });
+    const info = existsSync(plist) ? JSON.parse(sh('plutil', '-convert', 'json', '-o', '-', plist)) : {};
+    return { ok: r.status === 0, said: r.stderr, stamped: [info.CFBundleShortVersionString, info.CFBundleVersion] };
+  };
+  assert.deepEqual(build('9.8.7'), { ok: true, said: '', stamped: ['9.8.7', '9.8.7'] });
+  assert.deepEqual(build('9.9.0', '9.9.0'), { ok: true, said: '', stamped: ['9.9.0', '9.9.0'] });
+  for (const [pkg, asked] of [['9.9.1', '9.9.0'], ['9.9.1', ''], ['9.9', undefined]]) {
+    const r = build(pkg, asked);
+    assert.equal(r.ok, false);
+    assert.match(r.said, /package\.json/);
+    assert.deepEqual(r.stamped, ['9.9.0', '9.9.0'], 'the last build is left as it was');
+  }
 });
 
 test('the packaged files run in the app', async t => {

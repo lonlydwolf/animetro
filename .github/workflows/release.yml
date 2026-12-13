@@ -24,6 +24,9 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      # A malformed tag, a version other than package.json's, or notes that are missing or empty stop the release here.
+      - name: Check the tag, the version and the notes
+        run: node macos/release.mjs "$GITHUB_REF_NAME" > "$RUNNER_TEMP/changes.md"
       - run: npm ci # TypeScript, which build.sh runs to compile src/ into web/js/
       - name: Build the app (Apple Silicon + Intel)
         run: VERSION="${GITHUB_REF_NAME#v}" ./macos/build.sh
@@ -39,10 +42,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
-          # this version's section of CHANGELOG.md becomes the release notes
-          NOTES=$(awk -v v="$VERSION" '$0 ~ "^## \\[" v "\\]" {on=1; next} /^## \[/ {on=0} on' CHANGELOG.md 2>/dev/null || true)
           {
-            echo "$NOTES"
+            cat "$RUNNER_TEMP/changes.md" # this version's section of CHANGELOG.md, as checked above
             echo
             echo "## Install"
             echo "Unzip, drag **Animetro** to Applications. Runs on Apple Silicon and Intel, macOS 13 or later."
