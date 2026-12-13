@@ -14,7 +14,7 @@ const CHECKS = {
   async fast(only) {
     const files = only.filter(a => !a.startsWith('-')), options = only.filter(a => a.startsWith('-'));
     if (!only.length) await run.step('lint', process.execPath, [bin('eslint/bin/eslint.js'), '.'], { cwd: run.app, reproduce: 'npm run lint' });
-    await run.step('unit', process.execPath, ['--test', ...reporters('unit'), ...options, ...files], { cwd: run.app, env: { ...run.sealed, ANIMETRO_TEST_COMMAND: 'fast' }, timeout: 5 * 60_000 });
+    await run.step('unit', process.execPath, ['--test', '--test-timeout=60000', ...reporters('unit'), ...options, ...files], { cwd: run.app, env: { ...run.sealed, ANIMETRO_TEST_COMMAND: 'fast' }, timeout: 5 * 60_000 });
   },
   async e2e(only) {
     if (!browsers()) return;

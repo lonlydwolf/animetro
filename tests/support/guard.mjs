@@ -29,7 +29,8 @@ export class MissingFixture extends Error {
  *   world(): the fixtures answering right now (see world.mjs); it can be swapped between tests
  */
 export async function startGuard({ web, world }) {
-  let log = [], certs;
+  let log = [];
+  const certs = certificate(); // now, so that failing to make one stops a test here and doesn't leave a page waiting
   const sockets = new Set(), answering = new Set();
   const note = entry => { log.push({ at: Date.now(), ...entry }); return entry; };
   const blocked = (url, reason, extra = {}) => note({ kind: 'blocked', service: serviceFor(url.hostname) ?? 'unknown', url: redactUrl(url), reason: redactText(reason), ...extra });
@@ -112,7 +113,6 @@ export async function startGuard({ web, world }) {
       socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
       return;
     }
-    certs ??= certificate();
     socket.write('HTTP/1.1 200 Connection Established\r\n\r\n');
     if (head.length) socket.unshift(head);
     const inner = new tls.TLSSocket(socket, { isServer: true, ...certs, ALPNProtocols: ['http/1.1'] });
