@@ -26,6 +26,7 @@
     "test:doctor": "node tests/cli.mjs doctor",
     "test:live": "node tests/cli.mjs live",
     "test:mac": "node tests/cli.mjs mac",
+    "test:startup": "node tests/cli.mjs startup",
     "mac:driver": "node tests/mac/cli.mjs",
     "test:visual": "node tests/cli.mjs visual"
   },

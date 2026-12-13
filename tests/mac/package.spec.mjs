@@ -1,7 +1,7 @@
 // Animetro.app as build.sh packages it, checked without opening it: both chips, its signature and plist, the files it
 // carries, and those same files running in the driver (what macos/selftest.sh checks, with fixtures instead of AniList).
-// Not covered, because it can't be without a window: the packaged program itself starting. macos/selftest.sh does that
-// for a release.
+// Not covered, because it can't be without a window: the packaged program itself starting. startup.mjs does that, on
+// GitHub's Mac.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';

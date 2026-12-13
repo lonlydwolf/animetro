@@ -3,6 +3,7 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { doctor } from './doctor.mjs';
+import { whyNotHere } from './mac/startup.mjs';
 import { Run, repo } from './support/runs.mjs';
 
 const [command, ...args] = process.argv.slice(2);
@@ -46,6 +47,12 @@ CHECKS.visual = async (only, { asked = true } = {}) => {
 };
 CHECKS.review = async () => { await CHECKS.fast([]); await CHECKS.e2e([]); await CHECKS.visual([], { asked: false }); await CHECKS.mac([]); };
 
+// The packaged app, opened for real: only on GitHub's own Macs, so it isn't part of review (see mac/startup.mjs).
+CHECKS.startup = async () => {
+  const packed = await run.step('package', join(run.app, 'macos/build.sh'), [], { cwd: run.app, timeout: 5 * 60_000 });
+  if (packed.ok) await run.step('startup', process.execPath, [join(repo, 'tests/mac/startup.mjs'), join(run.app, 'build/Animetro.app')], { env: run.sealed, timeout: 3 * 60_000 });
+};
+
 function browsers(name = 'e2e') {
   if (existsSync(join(repo, '.playwright'))) return true;
   console.error('The test browsers are not installed here. Run: npm run test:setup');
@@ -57,6 +64,10 @@ if (command === 'doctor') process.exit(await doctor() ? 0 : 1);
 if (command === 'live') process.exit(await (await import('./live/run.mjs')).live(args));
 if (!Object.hasOwn(CHECKS, command)) {
   console.error(`Usage: npm run test:<${[...Object.keys(CHECKS), 'doctor', 'live'].join('|')}>`);
+  process.exit(2);
+}
+if (command === 'startup' && whyNotHere()) {
+  console.error(whyNotHere());
   process.exit(2);
 }
 const run = new Run(command, args);

@@ -113,8 +113,9 @@ tests/          node:test unit tests in the same folders as src/, plus checks ac
 | `npm run test:fast` | Lint and unit tests, in a copy of their own |
 | `npm run test:e2e` | Every page and the main features in headless Chromium and WebKit, against fixtures |
 | `npm run test:mac` | The Mac app's own code and its packaged contents, without opening a window |
+| `npm run test:startup` | Open the packaged Mac app with its network closed and check that it starts. Only runs on GitHub's Mac, in CI |
 | `npm run test:visual` | Compare a few pages with their approved pictures |
-| `npm run test:review` | All four |
+| `npm run test:review` | `test:fast`, `test:e2e`, `test:visual` and `test:mac`, one after the other |
 | `npm run test:doctor` | Check that this computer is ready for them |
 | `npm run test:live -- --service anilist --budget 5` | The only test command that uses the network: a few fixed read-only questions, counted |
 | `npm run -s mac:driver` | Drive the Mac app's pages step by step, as JSON lines, without a window |

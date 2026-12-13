@@ -24,6 +24,8 @@ After that, no test needs the network. Needs Node 20 or later and `openssl`; the
 | `npm run test:visual` | Twelve pictures of pages whose layout breaks easily | 10 s |
 | `npm run test:review` | All of these. One that can't run here is listed as skipped, with the reason | 5 min |
 
+One check isn't among them because it opens the app: `npm run test:startup`, which runs on GitHub's Mac and refuses to start anywhere else. See ["The packaged app, opened"](#the-packaged-app-opened).
+
 Narrow a run down while you work: `npm run test:fast -- tests/backend/sync/plan.test.mjs`, `npm run test:e2e -- home.spec.mjs --project=webkit`, `npm run test:e2e -- rate.spec.mjs:13`, `npm run test:mac -- app.spec.mjs --test-name-pattern="share card"`.
 
 `npm start` and `npm test` work as before. They write to `web/js/`, so run one at a time; the `test:*` commands don't share it.
@@ -86,6 +88,20 @@ Clicks and typing are events made inside the page. A step that needs a real wind
 
 **Never run `macos/selftest.sh`, `macos/dev.sh` or Animetro.app to check your work.** They open on the person's screen and use the real AniList. The release workflow runs the self-test.
 
+## The packaged app, opened
+
+Three checks look at the Mac app, and each sees something the others can't:
+
+| | Where | Opens the app | Network |
+|---|---|---|---|
+| `npm run test:mac` | Anywhere with macOS, and CI | No: its code in the driver, and the package's contents | The guard, with fixtures |
+| `npm run test:startup` | Only GitHub's Mac, in the Mac job of every CI run | Yes: the program people get, its window and its own files | Closed. Everything is refused |
+| `macos/selftest.sh` | Only the release workflow, or a person who wants it | Yes | The real AniList |
+
+`test:startup` ([startup.mjs](tests/mac/startup.mjs)) starts the packaged program with `ANIMETRO_SELFTEST=offline:<port>`. Before there is a page, the app points the page's requests and its own at that port of the same computer, where they are refused and written down. It loads home logged out, prints one line about it and quits; it takes no commands. The check fails if the app crashes, hangs or prints anything else, if home or the window isn't there, or if it asked for a server that starting up doesn't need. It also fails if the requests that are always made didn't arrive, because then they went somewhere else. A start-up that should ask for something new needs it in the list in that file.
+
+Don't try to get around the refusal to check your work here. Push, and read the Mac job; `tests/harness/startup.test.mjs` tries the check itself on stand-ins.
+
 ## Pictures
 
 `npm run test:visual` compares twelve pages with `tests/e2e/baselines/<platform>/`: narrow and wide, dark and light, in the pinned Chromium, with fixed fonts, data, clock and language. A picture may differ in 0.05% of its pixels.
@@ -96,7 +112,7 @@ Systems draw text differently, so each has its own pictures and only macOS has a
 
 ## What isn't covered
 
-- **The app on a screen**: its window, title bar, menus and their shortcuts, the real Save dialog, full screen, zoom, restarting after a crash, and the packaged program starting at all. `macos/selftest.sh` covers the last one for a release; the rest needs a person.
+- **The app on a screen**: its window, title bar, menus and their shortcuts, the real Save dialog, full screen, zoom, restarting after a crash. CI's `test:startup` only shows that the packaged program starts, with a window and home in it; the rest needs a person.
 - **Real input and drawing in the driver**: without a window WebKit pauses animation frames (a timer stands in) and scroll-into-view loading, calls the page hidden, and won't load sound. Infinite scrolling and the jingles are tested in the browsers instead. The driver also uses this computer's time zone. It always starts in dark mode, whatever the Mac is set to.
 - **Sound**: the files are silence, and nothing is played aloud. A browser without Ogg Opus (the WebM fallback) is only unit-tested.
 - **The services themselves**: the fixtures are our reading of them. `test:live` compares some of it.

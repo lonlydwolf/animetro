@@ -25,9 +25,9 @@ npm run test:setup    # once: the pinned test browsers, into .playwright/ here (
 npm run test:review   # lint, unit, browser, picture and (on a Mac) Mac app tests
 ```
 
-None of these asks a real service anything, opens a window or touches your accounts; [AGENTS.md](AGENTS.md) explains how, and lists the smaller commands (`npm run test:fast` takes seconds). CI runs the same checks, plus a secret scan.
+None of these asks a real service anything, opens a window or touches your accounts; [AGENTS.md](AGENTS.md) explains how, and lists the smaller commands (`npm run test:fast` takes seconds). CI runs the same checks, plus a secret scan, and opens the packaged Mac app on GitHub's Mac with its network closed (`npm run test:startup`, which refuses to run here).
 
-Only for a change to how the Mac app starts, or a release: `./macos/build.sh && ./macos/selftest.sh` opens the built app on your screen and asks the real AniList.
+To see for yourself, after a change to how the Mac app starts: `./macos/build.sh && ./macos/selftest.sh` opens the built app on your screen and asks the real AniList. Releases run it.
 
 - A bug fix comes with a test that fails without it. A new request, or a new field in one, needs an answer in `tests/support/services/`: until it has one, every test that sends it fails and names what is missing.
 - A picture that changed on purpose: `npm run test:visual -- --update`, look at each one, and commit it with the change that caused it.
