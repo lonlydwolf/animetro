@@ -51,6 +51,12 @@ const FIND = `
   };
 `;
 
+// WebKit may never answer a question put to a page that is just being replaced, though it answers the next one at once. So
+// where the page may be on its way out, a question gets a moment, twice as long after each one that went unanswered (the
+// machine may only be busy), and is then asked again.
+const MOMENT = 1_000, LONGEST = 4_000;
+class NoAnswer extends Error {}
+
 export class Driver {
   events = []; // everything the app did outside its page, its console and its navigations, in order
   #answers = new Map(); #n = 0; #waiting = new Set(); #ended; #shots = 0;
@@ -80,16 +86,16 @@ export class Driver {
   }
   #notify() { for (const w of [...this.#waiting]) w(); }
   /** One command to the Swift side (see main.swift). */
-  send(what, args = {}) {
+  send(what, args = {}, limit = 20_000) {
     if (this.ended) return Promise.reject(new Error(this.ended));
     const id = ++this.#n;
     return new Promise((resolve, reject) => {
-      const late = setTimeout(() => { this.#answers.delete(id); reject(new Error(`no answer to "${what}" within 20 s`)); }, 20_000);
+      const late = setTimeout(() => { this.#answers.delete(id); reject(new NoAnswer(`no answer to "${what}" within ${limit / 1000} s`)); }, limit);
       this.#answers.set(id, { resolve: r => { clearTimeout(late); resolve(r); }, reject: e => { clearTimeout(late); reject(e); } });
       this.child.stdin.write(`${JSON.stringify({ id, do: what, ...args })}\n`);
     });
   }
-  js(code, args = {}) { return this.send('js', { code, args }); }
+  js(code, args = {}, limit) { return this.send('js', { code, args }, limit); }
   status() { return this.send('status'); }
 
   /** The first event of a kind that `match` accepts, from `since` on (a position in events), waiting for it if need be. */
@@ -104,39 +110,51 @@ export class Driver {
       look();
     });
   }
+  /** Asks until the answer is true, or the time is up. check(limit): one question, which may take that long. */
   async #until(check, what, timeout = 8_000) {
     const end = Date.now() + timeout;
-    for (let last = ''; ;) {
-      // a page on its way out can't answer; ask the next one
-      const r = await check().catch(e => { if (this.ended) throw e; return e.message; });
+    for (let last = '', inRow = 0, unanswered = 0; ;) {
+      const moment = Math.min(MOMENT * 2 ** inRow, LONGEST), limit = timeout ? Math.max(50, Math.min(moment, end - Date.now())) : moment;
+      const r = await check(limit).catch(e => { if (this.ended) throw e; return e; });
       if (r === true) return;
-      if (typeof r === 'string') last = r;
-      if (Date.now() > end) throw new Error(`${what} not within ${timeout} ms${last ? `: ${last}` : ''}`);
+      if (r instanceof NoAnswer) { inRow++; unanswered++; } else { inRow = 0; if (r) last = r.message ?? r; }
+      if (Date.now() >= end) throw new Error([`${what} not within ${timeout} ms`, last, unanswered && `${unanswered} question(s) to the page went unanswered`].filter(Boolean).join(': '));
       await new Promise(x => { setTimeout(x, 60); });
     }
   }
 
   /** Opens one of the app's pages ('pass.html', 'line.html?id=9101'), first logging in as an account if `as` is given. */
-  async open(page, { as, settings = {} } = {}) {
+  async open(page, { as, settings = {}, timeout = 20_000 } = {}) {
     if (!/^[\w-]+\.html([?#].*)?$/.test(page)) throw new Error(`open takes one of the app's pages, such as "pass.html", not "${page}"`);
     if (as !== undefined) {
       const u = this.world.accounts[as];
       if (!u && as !== 'guest') throw new Error(`no account "${as}": guest, ${Object.keys(this.world.accounts).join(', ')}`);
-      await this.#load('animetro://app/favicon.svg', () => this.js('return location.pathname === "/favicon.svg" && document.readyState === "complete"'));
+      await this.#load('favicon.svg', null, timeout);
       await this.js('localStorage.clear(); sessionStorage.clear(); for (const [k, v] of Object.entries(items)) localStorage.setItem(k, v);', { items: { 'animetro.sound': '0', ...(u?.token ? { 'animetro.token': u.token } : u ? { 'animetro.user': u.name } : {}), ...settings } });
     }
-    const name = page.match(/^([\w-]+)\.html/)[1];
-    await this.#load(`animetro://app/${page}`, () => this.ready(name));
+    await this.#load(page, READY[page.match(/^([\w-]+)\.html/)[1]] ?? null, timeout);
     return this.where();
   }
-  async #load(url, ready) {
-    const mark = await this.js('window.__left = true; return 1').catch(() => 0); // the page being left, so it isn't taken for the new one
-    await this.send('load', { url });
-    await this.#until(async () => (mark && await this.js('return window.__left === true')) ? 'still on the page before' : await ready() === true || 'not ready', `${url} was ready`, 20_000);
+  async #load(page, selector, timeout) {
+    const path = `/${page.match(/^[^?#]+/)[0]}`;
+    await this.js('window.__left = true; return 1', {}, 2 * MOMENT).catch(() => {}); // the page being left, so it isn't taken for the new one
+    await this.send('load', { url: `animetro://app/${page}` });
+    await this.#until(limit => this.#ready(path, selector, limit), `animetro://app/${page} was ready`, timeout);
   }
-  async ready(name) {
+  /**
+   * true, or what the page still lacks. It only looks at how things are now: waiting inside the page (for
+   * document.fonts.ready, say) would be one more question that may never be answered.
+   */
+  #ready(path, selector, limit) {
     return this.js(`const vis = e => e.getClientRects().length > 0;
-      return document.readyState === 'complete' && location.pathname.startsWith('/' + name + '.html') && ![...document.querySelectorAll('.loading')].some(vis) && (!selector || !!document.querySelector(selector)) && document.fonts.ready.then(() => true);`, { name, selector: READY[name] ?? null });
+      if (window.__left === true) return 'still on the page before';
+      return [
+        location.pathname !== path && 'at ' + location.pathname,
+        document.readyState !== 'complete' && 'the document is ' + document.readyState,
+        [...document.querySelectorAll('.loading')].some(vis) && 'it says it is loading',
+        selector && !document.querySelector(selector) && 'nothing matches ' + selector,
+        document.fonts.status !== 'loaded' && 'fonts are ' + document.fonts.status,
+      ].filter(Boolean).join(', ') || true;`, { path, selector }, limit);
   }
   where() { return this.js('return { url: location.href.split("#")[0], title: document.title, text: (document.querySelector("main")?.innerText ?? "").trim().replace(/\\s+/g, " ").slice(0, 400) }'); }
 
@@ -148,7 +166,7 @@ export class Driver {
   /** Waits for a visible match (or, with gone: true, for there to be none), or for text anywhere in the page. */
   async wait({ selector = null, text = null, gone = false, timeout = 8_000 }) {
     if (!selector && !text) throw new Error('wait needs a selector or a text');
-    await this.#until(() => this.js(`${FIND} return selector ? matches().some(shown) !== gone : document.body.innerText.includes(text) !== gone`, { selector, text, gone, nth: null }), `${selector ?? ''}${text ? ` "${text}"` : ''}${gone ? ' gone' : ''}`, timeout);
+    await this.#until(limit => this.js(`${FIND} return selector ? matches().some(shown) !== gone : document.body.innerText.includes(text) !== gone`, { selector, text, gone, nth: null }, limit), `${selector ?? ''}${text ? ` "${text}"` : ''}${gone ? ' gone' : ''}`, timeout);
   }
   async click(selector, { text = null, nth = null } = {}) {
     await this.js(`${FIND}
@@ -166,7 +184,7 @@ export class Driver {
       on.dispatchEvent(new MouseEvent('mouseup', at));
       setTimeout(() => (on.click ? on : e).click()); // (an SVG has no click()) after this answer, as the click may leave the page
       return true;`, { selector, text, nth });
-    await this.js('return new Promise(r => setTimeout(r, 20, 1))').catch(() => {});
+    await this.js('return new Promise(r => setTimeout(r, 20, 1))', {}, MOMENT).catch(() => {}); // the click may have left the page
   }
   async type(selector, value, { nth = null, submit = false } = {}) {
     if (typeof value !== 'string') throw new Error('type needs a text');
