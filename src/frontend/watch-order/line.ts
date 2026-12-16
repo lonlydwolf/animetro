@@ -1,4 +1,4 @@
-import type { Media, Rider } from '../../backend/integrations/anilist/types.js';
+import type { Rider } from '../../backend/integrations/anilist/types.js';
 import { title } from '../../backend/integrations/anilist/media.js';
 import { prefs } from '../shell/prefs.js';
 import { inApp } from '../../platform/host.js';
@@ -8,7 +8,7 @@ import { esc, safeUrl } from '../shell/escape.js';
 import { FORMAT, statusLabel, minutes, countdown } from '../shell/labels.js';
 import { nsfw, cover, tint } from '../shell/cards.js';
 import { toast, fail, listNote } from '../shell/messages.js';
-import { findSeries, getLine, storyOrder, byDate, ROLE, junctions, type Junction, type Level, type LineStop, type Stop } from '../../backend/watch-order/index.js';
+import { findSeries, getLine, buildItinerary, ROLE, type Itinerary, type Junction, type Level, type LineStop, type Order, type Stop } from '../../backend/watch-order/index.js';
 import { lineCard, showCard } from '../sharing/share.js';
 import { addToPlanning, checkList, riderList, type Entry, type SavedEntry } from '../../backend/library/index.js';
 import { planReport, planSlot, afterPlan, afterCheck } from '../library/plan.js';
@@ -28,7 +28,6 @@ header();
 
 // order: release | story; stops: express | rapid | local (old links said "all", which is local). Anything else a link
 // says is the default: release order, on the Rapid.
-type Order = 'release' | 'story';
 const SERVICES: readonly Level[] = ['express', 'rapid', 'local'];
 const isLevel = (s: string | null | undefined): s is Level => SERVICES.includes(s as Level);
 const asked = qs().get('stops');
@@ -43,36 +42,17 @@ function withView(p: URLSearchParams, from: URLSearchParams = p): URLSearchParam
 }
 if (String(withView(qs())) !== String(qs())) history.replaceState(null, '', `?${withView(qs())}`);
 let data: LineData | undefined;
-let shown: { stops: LineStop[]; hereIdx: number; totalEps: number; totalMin: number; pct: number | null } | undefined; // what render() last drew, for the share card
-
-// ---- numbers -------------------------------------------------------------
-const epCount = (m: Media): number => m.status === 'NOT_YET_RELEASED' ? 0 : m.episodes || (m.nextAiringEpisode ? m.nextAiringEpisode.episode - 1 : m.format === 'MOVIE' ? 1 : 0);
-const epLength = (m: Media): number => m.duration || (m.format === 'MOVIE' ? 100 : 24);
-const seen = (m: Media, list: LineData['list']): number => {
-  const e = list.get(m.id);
-  if (!e) return 0;
-  return e.status === 'COMPLETED' || e.status === 'REPEATING' ? epCount(m) : Math.min(e.progress || 0, epCount(m));
-};
+let shown: Itinerary | undefined; // what render() last drew, for the share card
 
 // ---- render --------------------------------------------------------------
 function render(): void {
   if (!data) return; // still loading
   const d = data, { anchor, list, user } = d;
-  const ordered = view.order === 'story' ? storyOrder(d.stops) : [...d.stops].sort(byDate);
-  let stops = ordered;
-  const every = stops.length;
-  if (view.service !== 'local') stops = stops.filter(m => m.svc.level === 'express' || (view.service === 'rapid' && m.svc.level === 'rapid'));
+  // everything the page, the share card and Add all say about the line comes from this one itinerary
+  const it = buildItinerary({ stops: d.stops, transfers: d.transfers, capped: d.capped, order: view.order, service: view.service, list, uncertain: d.uncertain, perDay: view.perDay, now: Date.now() });
+  shown = it;
   const letter = (title(anchor).match(/[A-Za-z]/)?.[0] || 'A').toUpperCase();
-  const counted = stops.filter(m => m.role !== 'recap');
-  const totalEps = counted.reduce((s, m) => s + epCount(m), 0);
-  const leftEps = counted.reduce((s, m) => s + epCount(m) - seen(m, list), 0);
-  const leftMin = counted.reduce((s, m) => s + (epCount(m) - seen(m, list)) * epLength(m), 0);
-  const totalMin = counted.reduce((s, m) => s + epCount(m) * epLength(m), 0);
-  const hereIdx = list.size ? stops.findIndex(m => m.role !== 'recap' && m.status !== 'NOT_YET_RELEASED' && seen(m, list) < epCount(m)) : -1;
-  const visited = totalMin - leftMin;
-  shown = { stops, hereIdx, totalEps, totalMin, pct: list.size && totalMin ? Math.round((visited / totalMin) * 100) : null };
 
-  const branches = junctions(stops, ordered, d.transfers);
   const branch = ({ media: t, kind, earlier }: Junction) => {
     const e = list.get(t.id), year = t.startDate?.year;
     const label = kind === 'alt' ? `Transfer to the ${earlier ? 'earlier' : 'other'} version${year ? ` (${year})` : ''}` : 'Branch line: spin-off';
@@ -88,20 +68,17 @@ function render(): void {
       </li>`;
   };
 
-  $('#stops').innerHTML = stops.map((m, i) => {
-    const e = list.get(m.id);
-    const done = e && seen(m, list) >= epCount(m) && epCount(m) > 0;
+  $('#stops').innerHTML = it.stops.map(({ stop: m, entry: e, episodes: eps, length, ridden: done, here, slot, junctions }, i) => {
     const air = m.status === 'RELEASING' && m.nextAiringEpisode
       ? `<span class="tag live">Ep ${m.nextAiringEpisode.episode} in ${countdown(m.nextAiringEpisode.timeUntilAiring ?? 0)}</span>` : '';
     const soon = m.status === 'NOT_YET_RELEASED' ? `<span class="tag soon">Under construction${m.startDate?.year ? `, opens ${m.startDate.year}` : ''}</span>` : '';
-    const eps = epCount(m);
     const meta = [FORMAT[m.format ?? ''], m.season ? `${m.season.charAt(0) + m.season.slice(1).toLowerCase()} ${m.seasonYear}` : m.startDate?.year,
-      eps && m.format !== 'MOVIE' ? `${eps} × ${epLength(m)}m` : m.format === 'MOVIE' && m.duration ? `${m.duration} min` : ''].filter(Boolean);
+      eps && m.format !== 'MOVIE' ? `${eps} × ${length}m` : m.format === 'MOVIE' && m.duration ? `${m.duration} min` : ''].filter(Boolean);
     return `
-      <li class="stop role-${m.role}${done ? ' done' : ''}${i === hereIdx ? ' here' : ''}" style="--c:${tint(m, 'var(--line)')}">
+      <li class="stop role-${m.role}${done ? ' done' : ''}${here ? ' here' : ''}" style="--c:${tint(m, 'var(--line)')}">
         <span class="code" aria-hidden="true"><small>${letter}</small>${String(i + 1).padStart(2, '0')}</span>
         <span class="node" aria-hidden="true"></span>
-        ${i === hereIdx ? '<span class="you">You are here</span>' : ''}
+        ${here ? '<span class="you">You are here</span>' : ''}
         <div class="stop-body">
           <a href="anime.html?id=${m.id}" class="stop-link${nsfw(m)}">
             <img src="${cover(m)}" alt="" loading="lazy">
@@ -117,49 +94,48 @@ function render(): void {
             ${air}${soon}
             ${m.averageScore ? `<span class="tag">${m.averageScore}%</span>` : ''}
             ${e ? `<span class="tag s-${e.status}">${statusLabel(e.status)}${e.status === 'CURRENT' ? ` ${e.progress}/${eps || '?'}` : ''}</span>`
-              : planSlot(m.id, undefined, user?.canWrite, !d.uncertain.has(m.id))}
+              : planSlot(m.id, undefined, user?.canWrite, slot !== 'uncertain')}
           </div>
         </div>
-      </li>${(branches.get(m.id) || []).map(branch).join('')}`;
+      </li>${junctions.map(branch).join('')}`;
   }).join('') || `<li class="empty">No stops on this service.${view.service === 'local' ? '' : ' Switch to Local to see every stop.'}</li>`;
 
-  const years = stops.map(m => m.startDate?.year).filter((y): y is number => !!y);
-  const first = Math.min(...years), last = Math.max(...years);
   $('#summary').innerHTML = `
-    <div class="stat"><b>${stops.length}</b><span>stops</span></div>
-    <div class="stat"><b>${totalEps}</b><span>episodes</span></div>
-    <div class="stat"><b>${minutes(totalMin)}</b><span>ride time</span></div>`;
-  $('#years').textContent = `Watch order${years.length ? `, ${first}${last && last !== first ? ` to ${last}` : ''}` : ''}`;
+    <div class="stat"><b>${it.stops.length}</b><span>stops</span></div>
+    <div class="stat"><b>${it.episodes}</b><span>episodes</span></div>
+    <div class="stat"><b>${minutes(it.minutes)}</b><span>ride time</span></div>`;
+  const { first, last } = it.years ?? {};
+  $('#years').textContent = `Watch order${it.years ? `, ${first}${last && last !== first ? ` to ${last}` : ''}` : ''}`;
 
-  const days = Math.ceil(leftEps / view.perDay);
-  const arrive = new Date(Date.now() + days * 864e5).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
-  $('#arrive').innerHTML = leftEps
-    ? `${list.size ? `${leftEps} episodes left. ` : ''}At ${view.perDay} a day you arrive on <b>${arrive}</b>, ${days} day${days === 1 ? '' : 's'} from now.`
-    : list.size ? 'You have ridden the whole line. Nice.' : '';
+  const { days, at } = it.arrival;
+  const arrive = new Date(at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+  $('#arrive').innerHTML = it.left.episodes
+    ? `${it.history ? `${it.left.episodes} episodes left. ` : ''}At ${view.perDay} a day you arrive on <b>${arrive}</b>, ${days} day${days === 1 ? '' : 's'} from now.`
+    : it.history ? 'You have ridden the whole line. Nice.' : '';
   $('#perday-val').textContent = String(view.perDay);
 
-  $('#progress').hidden = !list.size && !d.listError;
+  $('#progress').hidden = !it.history && !d.listError;
   if (d.listError) $('#progress').innerHTML = listNote(d.listError);
-  else if (list.size) {
-    const pct = totalMin ? Math.round((visited / totalMin) * 100) : 0;
+  else if (it.history) {
+    const pct = it.progress ?? 0; // a line without minutes yet shows 0% here (the share card leaves progress out)
     $('#progress').innerHTML = `
       <div class="bar"><i style="width:${pct}%"></i></div>
-      <p>${esc(user?.name)}: ${pct}% of the line ridden (${minutes(visited)}).</p>`;
+      <p>${esc(user?.name)}: ${pct}% of the line ridden (${minutes(it.ridden.minutes)}).</p>`;
   }
-  const missing = stops.filter(m => m.role !== 'recap' && !list.get(m.id) && !d.uncertain.has(m.id)); // an uncertain show is checked, not added again
+  const missing = it.planning; // an uncertain show is checked, not added again
   $('#plan-all').hidden = !user?.canWrite || !missing.length;
   $('#plan-all').textContent = `Add ${missing.length} unwatched to Planning`;
-  $('#plan-all').onclick = () => void plan(missing.map(m => m.id));
+  $('#plan-all').onclick = () => void plan(missing);
 
-  const alts = d.transfers.filter(t => t.role === 'Alternate version').length, spins = d.transfers.length - alts;
+  const { alternate: alts, spinOff: spins } = it.transfers;
   $('#transfers').hidden = !d.transfers.length;
   $('#transfer-list').innerHTML = `${[alts && `${alts} other version${alts === 1 ? '' : 's'}`, spins && `${spins} spin-off${spins === 1 ? '' : 's'}`].filter(Boolean).join(' and ')} branch off this line. Look for the junctions along the track; each branch is its own line.`;
 
   document.querySelectorAll<HTMLElement>('[data-view]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset['value'] === (b.dataset['view'] === 'order' ? view.order : view.service))));
-  const hidden = every - stops.length;
+  const hidden = it.omitted.length;
   $('#svc-note').innerHTML = ({ express: 'Express: only the main story, the TV seasons and movies that continue it.', rapid: 'Rapid: the main story plus the extras most fans watch.', local: 'Local: every stop. Extras most people skip are labelled.' } satisfies Record<Level, string>)[view.service]
     + (hidden ? ` <b>${hidden} stop${hidden === 1 ? '' : 's'} skipped.</b>` : '');
-  $('#capped').hidden = !d.capped;
+  $('#capped').hidden = !it.capped;
 }
 
 // The line is drawn from your list as it was when the page loaded, so what it offers to add is only a hint:
@@ -197,18 +173,15 @@ async function check(): Promise<void> {
 
 function shareCard(): void {
   if (!data || !shown) return;
-  const { anchor, list, user } = data;
-  const { stops, hereIdx, totalEps, totalMin, pct } = shown;
+  const { anchor, user } = data;
+  const it = shown;
   void showCard(() => lineCard({
     name: title(anchor),
     color: tint(anchor, '#ffd23f'), // the share card is an image, so it keeps the cover's own color
     banner: safeUrl(anchor.bannerImage) ? anchor.bannerImage : anchor.coverImage?.large,
-    stops: stops.map((m, i) => ({
-      name: title(m),
-      state: i === hereIdx ? 'here' : m.status === 'NOT_YET_RELEASED' ? 'soon' : seen(m, list) >= epCount(m) && epCount(m) > 0 ? 'done' : m.role === 'recap' ? 'recap' : 'todo',
-    })),
-    facts: [`${stops.length} stops`, `${totalEps} episodes`, `${minutes(totalMin)} ride time`, view.order === 'story' ? 'story order' : 'release order'],
-    progress: pct, rider: user?.name,
+    stops: it.stops.map(s => ({ name: title(s.stop), state: s.card })),
+    facts: [`${it.stops.length} stops`, `${it.episodes} episodes`, `${minutes(it.minutes)} ride time`, it.order === 'story' ? 'story order' : 'release order'],
+    progress: it.progress, rider: user?.name,
   }), `${title(anchor).replace(/[^\w]+/g, '-').toLowerCase()}-watch-order.png`);
 }
 
