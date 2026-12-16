@@ -20,7 +20,7 @@
 //   Express  4 stops  25 eps  676 min = 11h 16m   ridden 408 = 6h 48m, 60%   8 eps left
 //   Rapid    7 stops  28 eps  806 min = 13h 26m   ridden 408,          51%   11 eps left
 //   Local   12 stops  37 eps  997 min = 16h 37m   ridden 432 = 7h 12m, 43%   19 eps left (Tower Recap is a stop, not counted)
-import { test, expect, settled } from './fixtures.mjs';
+import { test, expect, knownBug, settled } from './fixtures.mjs';
 import { addSignalTower, addHugeFranchise, riderHistory, TOWER, HUB, HUB_SIDE } from '../support/watch-order.mjs';
 
 const T = {
@@ -314,4 +314,17 @@ test('a franchise too big to map stops at 120 stops, says so, and never asks for
   await page.getByRole('button', { name: 'Express' }).click();
   expect((await read(page)).summary).toEqual(['1 stops', '12 episodes', '4h 48m ride time']);
   expect((await read(page)).note).toBe(`${NOTE.express} 119 stops skipped.`);
+});
+
+test('a search link draws the order and service it asks for, then drops them from the address', async ({ signIn, world, guard }) => {
+  const page = await open(signIn, world, 'guest', `q=${encodeURIComponent('Signal Tower')}&order=story&stops=local`);
+  const got = await read(page);
+  expect(got.rows).toEqual([T.zero, T.tower, ALT, T.staticSpecial, T.recap, T.tower2, T.nightShift, T.digest, T.shorts, SPIN, T.archive, T.fresh, T.upcoming, T.tower3]);
+  expect(got.pressed).toEqual(['story', 'local']);
+  const params = Object.fromEntries(new URL(page.url()).searchParams);
+  expect(params.id).toBe(String(TOWER.tower));
+  // line.ts leaves ?id= alone, so a reload or Copy link gets release order on the Rapid instead of what is on screen
+  await knownBug('line.html?q= replaces the address with ?id= alone once it finds the series, dropping the order and service on screen',
+    () => expect(params).toMatchObject({ order: 'story', stops: 'local' }));
+  nothingWritten(world, guard);
 });
