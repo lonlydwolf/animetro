@@ -9,7 +9,7 @@ export {
 } from './checked-save.js';
 export { listStatus, myList, seenIds, type ListBadge } from './my-list.js';
 export { watchedUpTo, nextEpisode, markCompleted, chooseStatus, type Change, type Progressed } from './progress.js';
-export { unscored, saveScore, finishedOn, type Unscored, type Unrated } from './rating.js';
+export { unscored, saveScore, AccountChanged, finishedOn, type Unscored, type Unrated, type ScoreDeps } from './rating.js';
 export { watchingLists, type WatchEntry, type WatchLists } from './watching.js';
 export { scale, type ScoreButton } from './scale.js';
 export { listHistory, type Started } from './history.js';

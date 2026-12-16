@@ -13,6 +13,7 @@ All notable changes to Animetro. The format follows [Keep a Changelog](https://k
 - A Simkl login that answers without a usable code or token now says so, instead of carrying on with a broken login.
 - A +1, Mark completed or status change is no longer saved when AniList answers the check before it with an entry an error left incomplete. It used to read a missing episode count as 0, so a page that had not caught up could write over newer progress; now it says your list couldn't be checked.
 - On My pass, a +1 that AniList confirmed without echoing the entry no longer leaves the card unsure of its status, which made the next +1 report "changed somewhere else" and log nothing.
+- Rapid rating: scores still waiting to be sent when another account signed in (in another tab) were saved to that account, if you chose to stay on the page. Each score is now only sent as the account that gave it, checked again after every wait (its turn, AniList's rate limit) and right before it goes out. If you sign out or someone else signs in, the scores not sent yet are dropped, and the page stops and lists which ones weren't saved.
 - Mac app: **Log in with AniList** works again after you disconnect. While you're still signed in at AniList, it approves at once, and My pass never read the login it sent back, so the button seemed to do nothing.
 
 ## [1.3.0] - 2026-11-17

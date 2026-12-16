@@ -1,7 +1,9 @@
 // Rapid rating: one finished, unscored show at a time. Press a number and the next one pulls in.
 // Scores save in the background, one after another, so fast rating can't trip AniList's rate limit or land
-// out of order. A show only leaves the queue for good once AniList has its score.
-import { me } from '../../backend/account/index.js';
+// out of order. A show only leaves the queue for good once AniList has its score. Scores belong to the account the
+// page was built for: if another tab signs in as someone else or signs out, the ones not sent yet are dropped, and
+// the page stops and lists them instead of saving them anywhere.
+import { me, identity, type Identity } from '../../backend/account/index.js';
 import { title } from '../../backend/integrations/anilist/media.js';
 import { prefs } from '../shell/prefs.js';
 import { header } from '../shell/header.js';
@@ -11,14 +13,21 @@ import { FORMAT } from '../shell/labels.js';
 import { cover, tint, nsfw } from '../shell/cards.js';
 import { toast, fail } from '../shell/messages.js';
 import { reportSavesInFlight } from '../../platform/window.js';
-import { unscored, saveScore, finishedOn, scale, type ScoreButton, type Unscored } from '../../backend/library/index.js';
+import { unscored, saveScore, AccountChanged, finishedOn, scale, type ScoreButton, type Unscored } from '../../backend/library/index.js';
 
 // A show waiting for its score. seq numbers its saves; saved is the score AniList last confirmed.
 type Entry = Unscored & { seq?: number; saved?: number };
+// One score on its way: n is its ticket (the entry's seq when it was given), at says when it was given on this page.
+interface Job { e: Entry; v: number; n: number; at: number }
 
 header();
 const page = $('#page');
 let queue: Entry[] = [], done: { e: Entry; v: number }[] = [], steps: ScoreButton[] = [], saving: Promise<unknown> = Promise.resolve(), pending = 0;
+// Who the page was built for, and what it gave up when that stopped being who is signed in: the scores still waiting
+// (not sent yet), and for each show its latest score that wasn't saved (0: an undo).
+let owner: Identity | undefined, rider = '', waiting: Job[] = [], stopped = false, given = 0;
+const lost = new Map<Entry, Job>();
+const changed = (): boolean => { const now = identity(); return !owner || now?.riderId !== owner.riderId || now?.account !== owner.account; };
 
 const label = (v: number): string | number => steps.find(s => s.value === v)?.label ?? v;
 // one line instead of a key under every button: the keys are the numbers, except 0 for the tenth
@@ -39,7 +48,10 @@ async function boot(): Promise<void> {
       <a class="btn" href="pass.html">${user ? 'Log in with AniList' : 'Connect AniList'}</a></section>`;
     return;
   }
+  owner = identity(); // read now, with me()'s answer: the account everything below is for
+  rider = user.name;
   const d = await unscored<Entry>(user.id);
+  if (changed()) return stop(); // switched while the list loaded: it's someone else's
   steps = scale(d.scoreFormat);
   queue = d.shows.filter(e => !e.media.isAdult || prefs.adult()); // 18+ titles stay hidden unless 18+ is on
   draw();
@@ -54,6 +66,7 @@ function draw(): void {
 }
 
 function paint(): void {
+  if (stopped) { paintStopped(); return; }
   const e = queue[0], m = e?.media;
   page.innerHTML = `
     <section class="rate-head">
@@ -93,24 +106,68 @@ function paint(): void {
       <a href="anime.html?id=${x.e.media.id}" class="${i === 0 ? 'new' : ''}${nsfw(x.e.media)}" title="${esc(title(x.e.media))}" aria-label="${esc(`${title(x.e.media)}, rated ${label(x.v)}`)}"><img src="${cover(x.e.media)}" alt="" loading="lazy"><b>${esc(label(x.v))}</b></a>`).join('')}</div></section>` : ''}`;
 }
 
-// Save one score. Each change for a show gets a ticket; only the latest one may undo the screen after a failure.
+// The login changed under the page: what it shows and what it has queued belong to an account that is no longer signed
+// in. Nothing more is sent (saveScore() would refuse anyway), and the page says which scores that leaves unsaved. A
+// score already on its way went out as the old account and may still land there; the page says so until it's answered.
+function paintStopped(): void {
+  const unsaved = [...lost.values()].sort((a, b) => a.at - b.at).map(({ e, v }) => `<li><a href="anime.html?id=${e.media.id}">${esc(title(e.media))}</a> · ${v
+    ? `your ${esc(label(v))}` : `your undo (AniList ${e.saved ? `keeps ${esc(label(e.saved))}` : 'has no score for it'})`}</li>`).join('');
+  page.innerHTML = `<section class="rate-done rate-stopped">
+      <span class="roundel" aria-hidden="true">止</span>
+      <h2>Your AniList login changed</h2>
+      <p class="hint">You were signed out, or another account signed in, so Rapid rating stopped here. Scores given as ${esc(rider)} are never saved to another account.</p>
+      ${unsaved ? `<p><b>Not saved</b>, so ${esc(rider)}'s list doesn't have them:</p><ul class="rate-unsaved">${unsaved}</ul>` : '<p class="hint">No score was left unsaved.</p>'}
+      ${pending ? `<p class="hint rate-sending">${pending === 1 ? 'One score is' : `${pending} scores are`} still on ${pending === 1 ? 'its' : 'their'} way to ${esc(rider)}, sent before the change.</p>` : ''}
+      <p><button class="btn" type="button" data-reload>Start over as who's signed in now</button></p>
+    </section>`;
+}
+// `first`: the score that found out (it was refused, so it's lost too).
+function stop(first?: Job): void {
+  const now = [...(first ? [first] : []), ...waiting].filter(j => j.e.seq === j.n); // each show's latest score
+  for (const j of now) lost.set(j.e, j);
+  pending -= waiting.length; // dropped before their turn: they never start
+  waiting = [];
+  busy();
+  const news = !stopped || now.length;
+  stopped = true;
+  draw();
+  if (!news) return;
+  const n = lost.size, what = n ? `${n} ${n === 1 ? 'score wasn\'t' : 'scores weren\'t'} saved.` : 'No score was left unsaved.';
+  toast(`Your AniList login changed. ${what}`);
+  $('#rate-live').textContent = `Your AniList login changed. Rating stopped. ${what}`;
+}
+
+// Save one score, as the account the page was built for. Each change for a show gets a ticket; only the latest one
+// may undo the screen after a failure.
 function send(e: Entry, v: number): void {
-  const n = e.seq = (e.seq || 0) + 1;
+  const job: Job = { e, v, n: e.seq = (e.seq || 0) + 1, at: given++ };
+  waiting.push(job);
   pending++;
   busy();
-  saving = saving.then(() => saveScore(e.media.id, v)).then(() => { e.saved = v; }, err => {
-    if (e.seq !== n) return; // a newer change for this show is already on its way
-    // put it back where its saved score says it belongs, so nothing looks rated that isn't
-    queue = queue.filter(x => x !== e);
-    done = done.filter(x => x.e !== e);
-    if (e.saved) done.unshift({ e, v: e.saved }); else queue.unshift(e);
-    draw();
-    toast(`Couldn't save ${title(e.media)}: ${(err as Error).message}`);
-    say(`${title(e.media)} wasn't saved.`);
-  }).finally(() => { pending--; busy(); });
+  saving = saving.then(() => {
+    if (!waiting.includes(job)) return; // dropped by stop() while it waited its turn (and already counted down)
+    waiting = waiting.filter(j => j !== job);
+    return saveScore(e.media.id, v, owner).then(() => { e.saved = v; }, err => failed(job, err))
+      .finally(() => { pending--; busy(); if (stopped) draw(); });
+  });
+}
+function failed(job: Job, err: unknown): void {
+  const { e, n } = job;
+  // refused because the account changed, or failed because it did (a token AniList no longer takes logs you out)
+  if (err instanceof AccountChanged || changed()) { stop(job); return; }
+  if (stopped) { if (e.seq === n) { lost.set(e, job); draw(); } return; } // sent before the change, failed after it
+  if (e.seq !== n) return; // a newer change for this show is already on its way
+  // put it back where its saved score says it belongs, so nothing looks rated that isn't
+  queue = queue.filter(x => x !== e);
+  done = done.filter(x => x.e !== e);
+  if (e.saved) done.unshift({ e, v: e.saved }); else queue.unshift(e);
+  draw();
+  toast(`Couldn't save ${title(e.media)}: ${(err as Error).message}`);
+  say(`${title(e.media)} wasn't saved.`);
 }
 
 function rate(v: number): void {
+  if (changed()) { stop(); return; } // the page belongs to an account that's no longer signed in
   const e = queue.shift();
   if (!e) return;
   done.unshift({ e, v });
@@ -119,6 +176,7 @@ function rate(v: number): void {
   say(`Rated ${title(e.media)} ${label(v)}.`);
 }
 function undo(): void {
+  if (changed()) { stop(); return; }
   const last = done.shift();
   if (!last) return;
   queue.unshift(last.e);
@@ -138,14 +196,16 @@ page.addEventListener('click', ev => {
   const b = closest<HTMLButtonElement>(ev, 'button');
   if (!b || b.disabled) return;
   const { v, jump } = b.dataset;
-  if (v) rate(+v);
+  if ('reload' in b.dataset) location.reload();
+  else if (stopped) return;
+  else if (v) rate(+v);
   else if ('skip' in b.dataset) skip();
   else if ('undo' in b.dataset) undo();
   else if (jump) { queue.unshift(...queue.splice(+jump, 1)); draw(); say(''); }
 });
 addEventListener('keydown', ev => {
   // the target can be the window or the document, which have no closest()
-  if (!steps.length || (ev.target as Partial<Element> | null)?.closest?.('input, textarea, select, dialog') || ev.altKey) return;
+  if (stopped || !steps.length || (ev.target as Partial<Element> | null)?.closest?.('input, textarea, select, dialog') || ev.altKey) return;
   const mod = ev.metaKey || ev.ctrlKey;
   if (mod && !ev.shiftKey && ev.key.toLowerCase() === 'z') { ev.preventDefault(); undo(); return; } // ⇧ is Redo, left alone
   if (mod || ev.repeat) return;
@@ -156,5 +216,8 @@ addEventListener('keydown', ev => {
 });
 // leaving while scores are still on their way would lose them (the Mac app asks through busy() instead)
 addEventListener('beforeunload', ev => { if (pending) ev.preventDefault(); });
+// Another tab logged in, out or as someone else (session.ts also starts the page over, unless you stay for the scores
+// on their way): stop at once rather than when the next score's turn comes.
+addEventListener('storage', () => { if (owner && changed()) stop(); });
 
 boot().catch(err => fail(page, err));

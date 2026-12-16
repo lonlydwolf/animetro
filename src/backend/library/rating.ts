@@ -1,8 +1,11 @@
 // Rapid rating's side of your list: the finished shows you never scored, and saving one score. A score is not a
 // status or progress change, so it doesn't go through saveChecked(): the rating page sends scores one after
 // another in the background and puts a show back in line if its save fails (src/frontend/rating/rate.ts).
+// Like saveChecked(), a score belongs to the account that gave it: it is only ever sent as that account.
 import type { Media, MediaList, MediaListCollection, ScoreFormat } from '../integrations/anilist/types.js';
-import { gql } from '../integrations/anilist/gql.js';
+import { gql, RateLimited, type GqlOptions, type Variables } from '../integrations/anilist/gql.js';
+import { reserve } from '../integrations/anilist/rate-limit.js';
+import { identity, type Identity } from '../account/index.js';
 
 /** A finished show with no score yet. */
 export type Unscored = Pick<MediaList, 'score' | 'updatedAt' | 'completedAt'> & { media: Media };
@@ -24,7 +27,34 @@ export async function unscored<E extends Unscored = Unscored>(riderId: number): 
   return { scoreFormat: d.Viewer.mediaListOptions?.scoreFormat, shows };
 }
 
-// Save one score (0 = no score on AniList).
+// ---- saving one score (0 = no score on AniList) -----------------------------------------------------------------
+// A score is given as an account (`as`: identity() read when the key was pressed) and may wait a while before it goes
+// out: behind the scores before it, and for rate-limit room. Another tab can sign in as someone else or sign out
+// meanwhile, and gql() would then send it with the new token. So who is signed in is checked again after every wait,
+// and last right before it's sent, with nothing awaited in between (gql() reads the token before its first await).
+// Sent once, now ({ retry: false }): a 429 comes back here, waits for room again and is checked again before the
+// resend. An account that changed (or no identity to begin with) rejects with AccountChanged and sends nothing.
+export class AccountChanged extends Error {
+  constructor() { super('Your AniList login changed, so this score was not saved.'); this.name = 'AccountChanged'; }
+}
 const SCORE = 'mutation($id:Int,$s:Float){ SaveMediaListEntry(mediaId:$id,score:$s){ id score } }';
-export const saveScore = (mediaId: number, score: number): Promise<unknown> =>
-  gql<{ SaveMediaListEntry: { id: number; score: number } }>(SCORE, { id: mediaId, s: score });
+const RESENDS = 3; // after a 429, as gql() would
+export interface ScoreDeps {
+  identity?: () => Identity | undefined;
+  room?: (n: number) => Promise<void>;
+  query?: <T>(query: string, variables: Variables, options: GqlOptions) => Promise<T>;
+}
+export async function saveScore(mediaId: number, score: number, as: Identity | undefined, { identity: who = identity, room = reserve, query = gql }: ScoreDeps = {}): Promise<void> {
+  const moved = () => { const now = who(); return !as?.canWrite || now?.riderId !== as.riderId || now?.account !== as.account; };
+  for (let resends = RESENDS; ; resends--) {
+    if (moved()) throw new AccountChanged(); // switched while this waited behind the scores before it
+    await room(1);
+    if (moved()) throw new AccountChanged(); // switched while waiting for rate-limit room
+    try {
+      await query<{ SaveMediaListEntry: { id: number; score: number } }>(SCORE, { id: mediaId, s: score }, { retry: false, reserved: true });
+      return;
+    } catch (err) {
+      if (!(err instanceof RateLimited) || resends <= 0) throw err; // nothing was saved for a RateLimited: try again
+    }
+  }
+}
