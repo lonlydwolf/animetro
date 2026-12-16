@@ -83,6 +83,9 @@ export async function startGuard({ web, world }) {
     if (res.destroyed) { entry.abandoned = true; return; }
     const body = Buffer.isBuffer(reply.body) ? reply.body : Buffer.from(reply.body ?? '');
     res.writeHead(reply.status ?? 200, { 'Cache-Control': 'no-store', ...reply.headers, 'Content-Length': body.length });
+    // an answer cut off on its way back (world.lose): part of the body, then the connection drops. Not before the
+    // first byte: a browser may quietly send a request again whose connection dropped before any answer came.
+    if (reply.cut) { res.write(body.subarray(0, Math.floor(body.length / 2)), () => res.destroy()); return; } // destroy once those bytes are out
     res.end(req.method === 'HEAD' ? undefined : body);
   }
   const fail = (res, e) => { note({ kind: 'blocked', service: 'unknown', url: '', reason: redactText(`guard error: ${e.stack}`) }); res.destroy(); };

@@ -34,6 +34,8 @@ export class World {
   offline(service) { return this.#rule({ service, offline: true }); }
   /** `service` answers with an error: status, headers and body, `times` times, to the requests `match` accepts. */
   fail(service, { status = 500, headers = {}, body = '{}', times = Infinity, match } = {}) { return this.#rule({ service, reply: { status, headers: { 'Content-Type': 'application/json', ...headers }, body }, times, match }); }
+  /** `service` does its part (a save is saved), then its answer is cut off on the way back: the page can't read it. */
+  lose(service, { times = Infinity, match } = {}) { return this.#rule({ service, lose: true, times, match }); }
   /** AniList or Simkl turns requests away for `seconds`. */
   rateLimit(service, { seconds = 2, times = 1, match } = {}) {
     return this.fail(service, { status: 429, times, match, headers: { 'Retry-After': String(seconds), 'X-RateLimit-Limit': '90', 'X-RateLimit-Remaining': '0', 'X-RateLimit-Reset': String(Math.ceil(this.now() / 1000) + seconds) }, body: '{"errors":[{"message":"Too Many Requests.","status":429}],"data":null}' });
@@ -65,13 +67,14 @@ export class World {
     const about = { ...request, ...parsed };
     // one thing that goes wrong and one that holds the answer back can both apply
     const pick = wanted => { const r = this.#rules.find(x => x.service === service && x.left > 0 && wanted(x) && (!x.match || x.match(about))); if (r) r.left--; return r; };
-    const rule = pick(r => r.reply || r.offline), wait = pick(r => r.gate);
+    const rule = pick(r => r.reply || r.offline), wait = pick(r => r.gate), lost = !rule && pick(r => r.lose);
     const note = { ...(parsed && { fields: parsed.fields, mutation: parsed.mutation, variables: parsed.variables, personal: !!headers.authorization }) };
     if (wait?.before) { wait.hit(); await wait.gate; }
     if (rule?.offline) return { offline: true, note: { ...note, scenario: 'offline' } };
     if (rule?.reply) return { ...rule.reply, headers: { ...cors, ...rule.reply.headers }, note: { ...note, scenario: `status ${rule.reply.status}` } };
     const reply = this.recordings.find(r => r.key === recordingKey(request))?.reply ?? await this.#answer(request, parsed);
     if (wait && !wait.before) { wait.hit(); await wait.gate; }
+    if (lost) return { ...reply, cut: true, headers: { ...cors, ...reply.headers }, note: { ...note, ...reply.note, scenario: 'answer lost' } };
     return { ...reply, headers: { ...cors, ...reply.headers }, note: { ...note, ...reply.note } };
   }
   async #answer(request, parsed) {

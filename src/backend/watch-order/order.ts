@@ -100,32 +100,41 @@ export function classify(rootId: number, { media, want, expanded }: Graph, { adu
 // ---- train services: which stops most people skip ---------------------------
 // Express = the main story. Rapid = the main story plus the extras most fans watch. Local = every stop.
 // AniList has no "canon" flag, so we read the crowd: popularity is how many users have an entry on their
-// list, and a side story only a few % of the main show's audience bothered with is usually skippable.
-const REACH = .25; // a side stop on a quarter of the main show's lists still rides the Rapid
+// list. An extra on only a few % as many lists as the main show is usually skippable. That compares two totals:
+// AniList doesn't say who has both on their list, so the wording never claims it.
+const REACH = .25; // a side stop on a quarter as many lists as the main show still rides the Rapid
 // months: newer entries haven't collected list adds yet, so popularity can't judge them. Kept short because real
 // story movies get added fast (Chainsaw Man's Reze movie: 250k lists within a year; the JJK compilation: 2%)
 const FRESH = 6;
 export interface Service { level: Level; why?: string }
+// A count AniList left out or sent as null is unknown, not zero: only a number is a measurement (0 included).
+const count = (n: number | null | undefined): number | null => (typeof n === 'number' && Number.isFinite(n) && n >= 0 ? n : null);
 export function service(m: Stop, anchor: Pick<Media, 'popularity'> | null | undefined, now: Date = new Date()): Service {
-  const reach = anchor?.popularity ? Math.min(1, (m.popularity || 0) / anchor.popularity) : 0;
-  const pct = Math.round(reach * 100);
+  const own = count(m.popularity), base = count(anchor?.popularity);
+  // null when either count is unknown or the main show has none to compare with: no evidence either way. Not capped:
+  // an extra can be on more lists than the main show, and the reason shows the real ratio (150%, not 100%)
+  const reach = own !== null && base ? own / base : null;
+  // short, as a stop's tag doesn't wrap on a phone
+  const share = reach === null ? '' : `lists vs main show: ${reach < .01 ? '<1%' : `${Math.round(reach * 100)}%`}`;
   const s = m.startDate || {};
   const fresh = !!s.year && (now.getFullYear() * 12 + now.getMonth()) - (s.year * 12 + (s.month || 1) - 1) < FRESH;
   if (m.role === 'main') {
-    // theatrical compilations of TV seasons are often linked as sequels; real story movies get watched,
-    // compilations don't (JJK 0: 45% of fans, the JJK recap films: 2-3%)
-    if (m.format !== 'TV' && m.format !== 'TV_SHORT' && m.format && m.status !== 'NOT_YET_RELEASED' && !fresh && reach < .1)
-      return { level: 'local', why: `probably a compilation: on only ${pct}% of fans' lists` };
+    // theatrical compilations of TV seasons are often linked as sequels; real story movies get added to lists,
+    // compilations mostly don't (JJK 0: 45% as many lists as the series, the JJK recap films: 2-3%). That is a
+    // guess, so it says so, and it needs a measured count: without one the movie stays on the main story
+    if (reach !== null && m.format !== 'TV' && m.format !== 'TV_SHORT' && m.format && m.status !== 'NOT_YET_RELEASED' && !fresh && reach < .1)
+      return { level: 'local', why: `inferred compilation; ${share}` };
     return { level: 'express' };
   }
   if (m.role === 'recap') return { level: 'local', why: 'recap of earlier episodes' };
   // not out yet: hardly anyone has it on their list, so popularity says nothing
   if (m.status === 'NOT_YET_RELEASED') return { level: 'rapid', why: 'not out yet' };
-  if (fresh && reach < REACH) return { level: 'rapid', why: 'new, too early to judge' };
+  if (fresh && (reach === null || reach < REACH)) return { level: 'rapid', why: 'new, too early to judge' };
   if (m.tags?.some(t => t.name === 'Chibi')) return { level: 'local', why: 'chibi comedy short' };
   if (m.duration && m.duration <= 15 && m.format !== 'TV') return { level: 'local', why: `${m.duration}-minute extra` };
-  if (reach >= REACH) return { level: 'rapid', why: `on ${pct}% of fans' lists` };
-  return { level: 'local', why: reach < .01 ? "on fewer than 1% of fans' lists" : `on only ${pct}% of fans' lists` };
+  // an extra rides the Rapid only on a count that shows it; with none it stays on the Local, as before, but says why
+  if (reach === null) return { level: 'local', why: 'list count unknown' };
+  return { level: reach >= REACH ? 'rapid' : 'local', why: share };
 }
 
 const dateKey = (m: Pick<Media, 'startDate'>): number => {

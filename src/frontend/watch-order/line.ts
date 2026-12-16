@@ -10,14 +10,15 @@ import { nsfw, cover, tint } from '../shell/cards.js';
 import { toast, fail, listNote } from '../shell/messages.js';
 import { findSeries, getLine, storyOrder, byDate, ROLE, junctions, type Junction, type Level, type LineStop, type Stop } from '../../backend/watch-order/index.js';
 import { lineCard, showCard } from '../sharing/share.js';
-import { addToPlanning, riderList, type Entry, type SavedEntry } from '../../backend/library/index.js';
-import { planReport } from '../library/plan.js';
+import { addToPlanning, checkList, riderList, type Entry, type SavedEntry } from '../../backend/library/index.js';
+import { planReport, planSlot, afterPlan, afterCheck } from '../library/plan.js';
 
 interface LineData {
   stops: LineStop[];
   transfers: Stop[];
   anchor: Stop;
   list: Map<number, Entry | SavedEntry>; // your list, plus anything just planned here
+  uncertain: Set<number>; // shows a + Planning here may or may not have added (AniList never confirmed it)
   user: Rider | null;
   listError: unknown;
   capped: boolean;
@@ -105,7 +106,7 @@ function render(): void {
             ${air}${soon}
             ${m.averageScore ? `<span class="tag">${m.averageScore}%</span>` : ''}
             ${e ? `<span class="tag s-${e.status}">${statusLabel(e.status)}${e.status === 'CURRENT' ? ` ${e.progress}/${eps || '?'}` : ''}</span>`
-              : user?.canWrite ? `<button class="tag add" data-plan="${m.id}">+ Planning</button>` : ''}
+              : planSlot(m.id, undefined, user?.canWrite, !d.uncertain.has(m.id))}
           </div>
         </div>
       </li>${(branches.get(m.id) || []).map(branch).join('')}`;
@@ -134,7 +135,7 @@ function render(): void {
       <div class="bar"><i style="width:${pct}%"></i></div>
       <p>${esc(user?.name)}: ${pct}% of the line ridden (${minutes(visited)}).</p>`;
   }
-  const missing = stops.filter(m => m.role !== 'recap' && !list.get(m.id));
+  const missing = stops.filter(m => m.role !== 'recap' && !list.get(m.id) && !d.uncertain.has(m.id)); // an uncertain show is checked, not added again
   $('#plan-all').hidden = !user?.canWrite || !missing.length;
   $('#plan-all').textContent = `Add ${missing.length} unwatched to Planning`;
   $('#plan-all').onclick = () => void plan(missing.map(m => m.id));
@@ -152,20 +153,35 @@ function render(): void {
 
 // The line is drawn from your list as it was when the page loaded, so what it offers to add is only a hint:
 // addToPlanning() checks those shows again (fresh, as the signed-in account) and adds only the ones still not
-// on your list, in one attempt. The line is then redrawn from what that check found.
+// on your list, in one attempt. The line is then redrawn from what that check found. A show AniList never confirmed
+// (its answer was lost) offers Check list instead of + Planning: checkList() reads the list again, as the same
+// account, and sends nothing. One save or check at a time.
 let planning = false;
+const lock = () => document.querySelectorAll<HTMLButtonElement>('[data-plan], [data-recheck], #plan-all').forEach(b => (b.disabled = true));
 async function plan(ids: number[]): Promise<void> {
   const d = data;
   if (planning || !ids.length || !d) return;
   planning = true;
-  document.querySelectorAll<HTMLButtonElement>('[data-plan], #plan-all').forEach(b => (b.disabled = true));
+  lock();
   const r = await addToPlanning(ids);
-  r.saved.forEach((e, id) => d.list.set(id, e));
-  r.changed.forEach((e, id) => { if (e) d.list.set(id, e); else d.list.delete(id); });
+  afterPlan(d, r);
   planning = false;
   render();
   $<HTMLButtonElement>('#plan-all').disabled = false;
   toast(planReport(r, ids.length));
+}
+// Check list: every uncertain show on the line in one read, whichever one was clicked
+async function check(): Promise<void> {
+  const d = data;
+  if (planning || !d || !d.uncertain.size) return;
+  planning = true;
+  lock();
+  const ids = [...d.uncertain];
+  const said = afterCheck(d, ids, await checkList(ids));
+  planning = false;
+  render();
+  $<HTMLButtonElement>('#plan-all').disabled = false;
+  toast(said);
 }
 
 function shareCard(): void {
@@ -198,7 +214,7 @@ async function boot(): Promise<void> {
   const { stops, transfers, anchor, capped } = await getLine(id, { adult: prefs.adult, found: n => ($('#found').textContent = `${n} stop${n === 1 ? '' : 's'} found`) });
   // who you are or your list couldn't be read (error): the line still shows, without your progress or save buttons
   const { user, list, error: listError } = await riderList([...stops, ...transfers].map(m => m.id));
-  data = { stops, transfers, anchor, list, user, listError, capped };
+  data = { stops, transfers, anchor, list, uncertain: new Set(), user, listError, capped };
 
   if (tint(anchor, '')) document.documentElement.style.setProperty('--cover', tint(anchor, ''));
   document.title = `${title(anchor)} watch order · Animetro`;
@@ -221,6 +237,7 @@ document.addEventListener('click', e => {
   }
   const add = closest(e, '[data-plan]');
   if (add) void plan([Number(add.dataset['plan'])]);
+  if (closest(e, '[data-recheck]')) void check();
   if (closest(e, '#card')) shareCard();
   if (closest(e, '#share') && data) {
     // an animetro:// link only opens in the app, so the app shares the AniList page instead

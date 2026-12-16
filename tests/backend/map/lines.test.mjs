@@ -50,6 +50,19 @@ test('stations get Express/Rapid/Local, and a service view recounts the line', (
   assert.equal(ride(l, 'local'), l);
 });
 
+test('a sequel movie stays on Express and Rapid when a list count is missing, and leaves them only on a measured few', () => {
+  const film = (popularity) => ({ id: 21, type: 'ANIME', format: 'MOVIE', status: 'FINISHED', popularity, startDate: { year: 2014 }, title: { romaji: 'Movie' } });
+  const line = (series, movie) => franchises([{ status: 'COMPLETED', progress: 12,
+    media: { ...md(20, 2012), popularity: series, relations: { edges: [{ relationType: 'SEQUEL', node: film(movie) }] } } }], new Date(2026, 0, 1))[0];
+  const on = (l) => ['express', 'rapid', 'local'].map(svc => ride(l, svc).stations.map(s => s.id));
+  for (const [series, movie] of [[1000, undefined], [1000, null], [undefined, 80], [null, 80], [0, 80]]) {
+    assert.deepEqual(on(line(series, movie)), [[20, 21], [20, 21], [20, 21]], `series ${series}, movie ${movie}`);
+  }
+  assert.deepEqual(on(line(1000, 0)), [[20], [20], [20, 21]], 'measured zero');
+  assert.deepEqual(on(line(1000, 80)), [[20], [20], [20, 21]]);
+  assert.deepEqual(on(line(1000, 750)), [[20, 21], [20, 21], [20, 21]]);
+});
+
 test('rewind shows the network as it stood at the end of a year', async () => {
   const { rewind, firstYear } = await import('../../../web/js/backend/map/lines.js');
   const st = (id, year, extra) => ({ status: 'COMPLETED', progress: 12, ...extra, media: md(id, year, extra.rel || {}) });
