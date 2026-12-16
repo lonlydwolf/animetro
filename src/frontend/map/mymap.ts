@@ -85,7 +85,7 @@ async function board(typed: string): Promise<void> {
   if (user.id === rider?.id) return failed("That's you! Enter a friend's username to ride together.");
   let d: MapList;
   try {
-    d = await mapList(user.id, { remember: false }); // nothing of theirs is kept, not even in this tab's cache
+    d = await mapList(user.id, { friend: true }); // nothing of theirs is kept, not even in this tab's cache
   } catch (e) {
     const status = statusOf(e), text = message(e);
     return /private/i.test(text) || status === 404 || status === 403 ? failed(`${user.name}'s list is private, so there's nothing to ride along with.`)

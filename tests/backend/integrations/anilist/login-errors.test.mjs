@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { gql } from '../../../../web/js/backend/integrations/anilist/gql.js';
 import { saveEntries } from '../../../../web/js/backend/library/save-entries.js';
 import { logout, useUsername } from '../../../../web/js/backend/account/index.js';
-import { mapList, showCards } from '../../../../web/js/backend/map/index.js';
+import { mapList, findRider, showCards } from '../../../../web/js/backend/map/index.js';
 import { knownBug } from '../../../support/known-bug.mjs';
 
 let reloads = 0, sent = [];
@@ -74,18 +74,30 @@ test('an HTTP 401 with no GraphQL errors in it is not read as a login problem: i
 
 test("a friend's private list, answered as the fixtures do (404 Private User next to the user): no list, still signed in", async () => {
   answer(() => friendList([{ message: 'Private User', status: 404 }], 404));
-  assert.deepEqual(await mapList(FRIEND, { remember: false }), { entries: null, format: 'POINT_10' }); // the page says "private"
+  assert.deepEqual(await mapList(FRIEND, { friend: true }), { entries: null, format: 'POINT_10' }); // the page says "private"
   assert.deepEqual(sent, ['Bearer tok-a']); // the friend's list is asked for with your login
   assert.equal(signedIn(), 'tok-a');
   assert.equal(reloads, 0);
 });
 
-test("a 401 error about a friend's list (simulated: AniList's real answer is unknown) signs you out", async t => {
-  answer(() => friendList([{ message: 'Unauthorized.', status: 401 }], 401));
-  await mapList(FRIEND, { remember: false });
+test("a 401 or Invalid token about a friend's list (simulated: AniList's real answer is unknown) fails that list, and you stay signed in", async () => {
+  for (const [{ errors }, status] of REFUSALS) {
+    sent = [];
+    answer(() => friendList(errors, status));
+    // thrown, not handed back as a list AniList left out: that would read as private, which AniList didn't say
+    await assert.rejects(mapList(FRIEND, { friend: true }), e => e.status === status && e.message === errors[0].message);
+    assert.deepEqual(sent, ['Bearer tok-a']); // one request: nothing asks AniList whether your own login still works
+    assert.equal(signedIn(), 'tok-a');
+    assert.equal(reloads, 0);
+  }
+});
+
+test('a 401 looking up a friend by name (simulated) fails that lookup, and you stay signed in', async () => {
+  answer(() => json(UNAUTHORIZED, 401));
+  await assert.rejects(findRider('private_rider'), e => e.status === 401);
   assert.deepEqual(sent, ['Bearer tok-a']);
-  await knownBug(t, "gql() takes any 401 error as your own login expiring, even one about a friend's list: you are signed out and the page reloads",
-    () => { assert.equal(signedIn(), 'tok-a'); assert.equal(reloads, 0); });
+  assert.equal(signedIn(), 'tok-a');
+  assert.equal(reloads, 0);
 });
 
 test('a 401 for a question sent without your login (the shows you would ride together) leaves you signed in', async () => {
@@ -104,7 +116,7 @@ test('a username-only rider keeps the saved username whatever refusal comes back
     answer(() => json(body, status));
     await assert.rejects(gql('query($n:String){User(name:$n){id}}', { n: 'test_reader' }, { fresh: true })); // who they are
     await assert.rejects(mapList(7)); // their own list
-    await assert.rejects(mapList(FRIEND, { remember: false })); // a friend's
+    await assert.rejects(mapList(FRIEND, { friend: true }));
     assert.deepEqual(sent, [null, null, null]);
     assert.equal(savedName(), 'test_reader');
     assert.equal(reloads, 0);

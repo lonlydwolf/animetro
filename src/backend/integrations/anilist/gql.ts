@@ -36,6 +36,7 @@ export interface GqlOptions {
   remember?: boolean;
   retry?: boolean;
   reserved?: boolean;
+  foreign?: boolean;
   tries?: number;
 }
 interface GqlResponse<T> { data?: T | null; errors?: GqlError[] }
@@ -45,9 +46,12 @@ interface GqlResponse<T> { data?: T | null; errors?: GqlError[] }
 // retry: false = one attempt, now: no waiting out a rate-limit pause first and no resend after a 429 (both throw
 // RateLimited instead). For a save that was checked just before it goes out: a resend after the wait would act on
 // a check that may no longer hold (another account signed in, or the list changed meanwhile).
+// foreign: a question about another rider (Shared carriage's friend: their account or their list). AniList refusing it
+// says nothing about your login, so a 401 or "Invalid token" in its answer is thrown as an AniListError, even next to
+// data, and never signs you out. Nothing asks AniList about your login then: your next question of your own finds out.
 // T is the shape of `data` the query asks for. AniList's answer isn't checked against it at runtime: the query and
 // its T are written together, so keep them in step.
-export async function gql<T>(query: string, variables: Variables = {}, { fresh = false, remember = true, retry = true, reserved = false, tries = RETRIES }: GqlOptions = {}): Promise<T> {
+export async function gql<T>(query: string, variables: Variables = {}, { fresh = false, remember = true, retry = true, reserved = false, foreign = false, tries = RETRIES }: GqlOptions = {}): Promise<T> {
   const mutation = /^\s*mutation/.test(query);
   const personal = PERSONAL.test(query);
   const listBound = personal || LIST_BOUND.test(query);
@@ -73,11 +77,12 @@ export async function gql<T>(query: string, variables: Variables = {}, { fresh =
   track(res);
   if (res.status === 429) { // track() set the pause; the retry's own gate() waits it out, so waits never stack
     if (!retry) throw new RateLimited();
-    if (tries > 0) return gql<T>(query, variables, { fresh, remember, reserved, tries: tries - 1 });
+    if (tries > 0) return gql<T>(query, variables, { fresh, remember, reserved, foreign, tries: tries - 1 });
     throw new Error('AniList is turning requests away right now. Wait a minute and try again.');
   }
   const json = await (res.json() as Promise<GqlResponse<T>>).catch((): GqlResponse<T> => ({}));
   const refused = json.errors?.find(e => e.status === 401 || /invalid token/i.test(e.message));
+  if (refused && foreign) throw new AniListError(refused.message, refused.status);
   // A refusal can only be about the login this request carried. Sign out only if it carried one, and that exact login is
   // still the one signed in now that the answer is here, after every wait: one sent before another account (or a
   // username) took over, or with no login at all, must not clear what is saved now.

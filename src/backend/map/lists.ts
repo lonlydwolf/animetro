@@ -14,16 +14,18 @@ interface ListData { User: { mediaListOptions?: { scoreFormat?: ScoreFormat | nu
 
 /** A rider's list for the map. entries is null when AniList didn't send it (a private list answers that way). */
 export interface MapList { entries: RiderEntry[] | null; format: ScoreFormat | null | undefined }
-// remember: false for a friend's list, so nothing of theirs is kept, not even in this tab's cache. AniList's errors
-// (a private list, an unknown user) are thrown as they come, for the page to explain.
-export async function mapList(riderId: number, { remember = true }: { remember?: boolean } = {}): Promise<MapList> {
-  const d = await gql<ListData>(LIST, { u: riderId }, remember ? {} : { remember: false });
+// friend: true for a friend's list. Nothing of theirs is kept, not even in this tab's cache, and AniList refusing it
+// (401, Invalid token) is that list failing, not your login expiring (see gql()'s foreign). AniList's errors (a private
+// list, an unknown user, a refusal) are thrown as they come, for the page to explain.
+export async function mapList(riderId: number, { friend = false }: { friend?: boolean } = {}): Promise<MapList> {
+  const d = await gql<ListData>(LIST, { u: riderId }, friend ? { remember: false, foreign: true } : {});
   return { entries: d.MediaListCollection ? d.MediaListCollection.lists.flatMap(l => l.entries) : null, format: d.User?.mediaListOptions?.scoreFormat };
 }
 
-// The AniList account called `name`, or null. Never cached: a friend lives only in the page's address.
+// The AniList account called `name`, or null. Never cached: a friend lives only in the page's address. A refusal is about
+// them, not your login, as for their list.
 export const findRider = async (name: string): Promise<User | null> =>
-  (await gql<{ User: User | null }>(`query($n:String){ User(name:$n){ id name avatar{large} } }`, { n: name }, { remember: false })).User;
+  (await gql<{ User: User | null }>(`query($n:String){ User(name:$n){ id name avatar{large} } }`, { n: name }, { remember: false, foreign: true })).User;
 
 // Cards for these shows, in the order given (ids AniList doesn't return are left out). Never cached either.
 export async function showCards(ids: number[]): Promise<CardMedia[]> {

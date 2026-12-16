@@ -23,14 +23,14 @@ test('mapList: every entry across the lists, with the score format; null entries
   assert.match(asked.at(-1).query, /score\(format:POINT_100\)/);
   assert.match(asked.at(-1).query, /relations\{ edges\{ relationType\(version:2\)/);
   answer = () => ({ User: { mediaListOptions: null }, MediaListCollection: null });
-  assert.deepEqual(await mapList(7, { remember: false }), { entries: null, format: undefined });
+  assert.deepEqual(await mapList(7, { friend: true }), { entries: null, format: undefined });
 });
 
 test("a friend's list is never cached; yours is", async () => {
   answer = () => ({ User: null, MediaListCollection: { lists: [{ entries: [entry(3)] }] } });
   let before = asked.length;
-  await mapList(99, { remember: false });
-  await mapList(99, { remember: false });
+  await mapList(99, { friend: true });
+  await mapList(99, { friend: true });
   assert.equal(asked.length, before + 2, 'asked again each time');
   before = asked.length;
   await mapList(100);
