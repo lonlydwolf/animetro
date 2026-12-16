@@ -9,7 +9,6 @@ import { gql } from '../../../../web/js/backend/integrations/anilist/gql.js';
 import { saveEntries } from '../../../../web/js/backend/library/save-entries.js';
 import { logout, useUsername } from '../../../../web/js/backend/account/index.js';
 import { mapList, findRider, showCards } from '../../../../web/js/backend/map/index.js';
-import { knownBug } from '../../../support/known-bug.mjs';
 
 let reloads = 0, sent = [];
 location.reload = () => { reloads++; };
@@ -190,7 +189,7 @@ test("a late answer for A, arriving after B signed in, is never served to B from
   assert.deepEqual(sent, ['Bearer tok-a', 'Bearer tok-b']);
 });
 
-test('a read that left before a save and answers after it puts the old answer back in the cache', async t => {
+test('a read that left before a save and answers after it is not kept: the next read asks again (audit A5)', async () => {
   const LIST = 'query($u:Int){ MediaListCollection(userId:$u,type:ANIME){ lists{ entries{ mediaId progress } } } }';
   const list = progress => json({ data: { MediaListCollection: { lists: [{ entries: [{ mediaId: 7, progress }] }] } } });
   const slow = held();
@@ -200,10 +199,10 @@ test('a read that left before a save and answers after it puts the old answer ba
   await slow.asked;
   await saveEntries([{ mediaId: 7, progress: 5 }], { retry: false }); // saved, and the cache cleared
   slow.release(list(4)); // what AniList had when the read got there
-  await before;
+  assert.equal((await before).MediaListCollection.lists[0].entries[0].progress, 4); // the page that asked still gets it
   const shown = (await gql(LIST, { u: 1 })).MediaListCollection.lists[0].entries[0].progress;
-  await knownBug(t, 'an answer from before a save, arriving after it, is cached as new: pages show the old progress for up to 5 minutes (saves still check first)',
-    () => assert.equal(shown, 5));
+  assert.equal(shown, 5);
+  assert.equal(reads, 2); // asked AniList again, once
 });
 
 // ---- a save is sent once by the app, whatever happens to its answer ------------------------------------------------
