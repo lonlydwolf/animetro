@@ -83,8 +83,9 @@ export const unchanged = (seen: Pick<MediaList, 'status' | 'progress'> | null | 
 // Resolves to {
 //   saved:   Map(id -> entry as AniList saved it),
 //   changed: Map(id -> entry now, null if it's gone): not what the page showed, so not saved,
-//   unknown: [ids] not saved because the list couldn't be checked or the account changed, or saved-or-not after
-//            an error (error says which),
+//   unknown: [ids] not saved, nor sent: the list couldn't be checked, or the account changed,
+//   unconfirmed: [ids] sent, but AniList never confirmed them (its answer was lost, or it failed or left them out):
+//            each may or may not be saved. error says what went wrong. Never resent here: checkList() finds out,
 //   rateLimited: AniList refused the save for now; nothing was saved,
 //   readOnly: nobody who can write is signed in; stale: current() said no. Nothing was saved for either.
 // }
@@ -100,7 +101,7 @@ export interface Item { id: number; seen: Pick<MediaList, 'status' | 'progress'>
 export interface Deps { identity?: () => Identity | undefined; lookup?: Lookup; save?: Save; current?: () => boolean; room?: (n: number) => Promise<void> }
 export type SavedEntry = Partial<Entry> & { mediaId: number | string };
 export interface Checked {
-  saved: Map<number, SavedEntry>; changed: Map<number, Entry | null>; unknown: number[];
+  saved: Map<number, SavedEntry>; changed: Map<number, Entry | null>; unknown: number[]; unconfirmed: number[];
   rateLimited: boolean; readOnly: boolean; stale: boolean; accountChanged: boolean; error: Error | null;
 }
 let turn: Promise<unknown> = Promise.resolve();
@@ -111,7 +112,7 @@ export function saveChecked(items: Item[], deps: Deps = {}): Promise<Checked> {
   return run;
 }
 async function checkAndSave(items: Item[], { identity: who = identity, lookup = listedStatus, save = saveEntries, current = () => true, room = reserve }: Deps, as: Identity | undefined): Promise<Checked> {
-  const out: Checked = { saved: new Map(), changed: new Map(), unknown: [], rateLimited: false, readOnly: false, stale: false, accountChanged: false, error: null };
+  const out: Checked = { saved: new Map(), changed: new Map(), unknown: [], unconfirmed: [], rateLimited: false, readOnly: false, stale: false, accountChanged: false, error: null };
   const ids = items.map(x => x.id);
   if (!items.length) return out;
   if (!as) { out.unknown = ids; return out; } // can't tell who clicked
@@ -143,11 +144,14 @@ async function checkAndSave(items: Item[], { identity: who = identity, lookup = 
     // AniList's answer for each entry, or (no status in it) the entry just checked with the change applied
     go.forEach((x, i) => { const e = d?.[`m${i}`]; out.saved.set(x.id, e?.status ? { ...e, mediaId: e.mediaId ?? x.id } : asked(x)); });
   } catch (err) {
-    if (err instanceof RateLimited) { out.rateLimited = true; return out; }
+    if (err instanceof RateLimited) { out.rateLimited = true; return out; } // refused before AniList did anything
     out.error = err instanceof Error ? err : new Error(String(err));
-    // a batch AniList only partly saved (a test's stand-in save may throw a plain error with saved on it)
+    // Any other failure may come after AniList ran the save: the connection dropped on the way back, the answer
+    // couldn't be read, or AniList failed some of a batch. gql() can't say whether the request got there, so only
+    // what AniList confirmed counts as saved; the rest is unconfirmed, not "not saved", and is never sent again here.
+    // (A batch AniList only partly saved; a test's stand-in save may throw a plain error with saved on it.)
     const ok = new Set<number>(err instanceof PartialSave ? err.saved : (err as { saved?: number[] } | null)?.saved || []);
-    for (const x of go) if (ok.has(x.id)) out.saved.set(x.id, asked(x)); else out.unknown.push(x.id);
+    for (const x of go) if (ok.has(x.id)) out.saved.set(x.id, asked(x)); else out.unconfirmed.push(x.id);
   }
   return out;
 }
@@ -157,3 +161,30 @@ const asked = (x: Item): SavedEntry => ({ mediaId: x.id, ...(x.seen ? { status: 
 
 // "Add to Planning" for shows the page showed as not on your list.
 export const addToPlanning = (ids: number[], deps?: Deps): Promise<Checked> => saveChecked(ids.map(id => ({ id, seen: undefined, change: { status: 'PLANNING' } })), deps);
+
+// ---- finding out what an unconfirmed save did ----------------------------------------------------------------
+// "Check list" after a save AniList never confirmed: one fresh lookup of `ids`, asked as the account that was signed
+// in at the click (Viewer must still be that rider), and nothing else: it never saves or resends. It waits its turn in
+// the same queue as saves, so a save still on its way is answered first, and books room for its one request (reserve(1)).
+// Resolves { list, accountChanged }: list is the entries found (Map, a show missing from it is confirmed absent), or
+// null when that couldn't be learned: AniList didn't answer, nobody is signed in, or the account changed (then
+// accountChanged is true). Nothing read as another account is ever returned.
+export interface Rechecked { list: Map<number, Entry> | null; accountChanged: boolean }
+export function checkList(ids: number[], deps: Pick<Deps, 'identity' | 'lookup' | 'room'> = {}): Promise<Rechecked> {
+  const as = (deps.identity || identity)();
+  const run = turn.then(() => recheck(ids, deps, as));
+  turn = run.catch(() => {});
+  return run;
+}
+async function recheck(ids: number[], { identity: who = identity, lookup = listedStatus, room = reserve }: Pick<Deps, 'identity' | 'lookup' | 'room'>, as: Identity | undefined): Promise<Rechecked> {
+  const out: Rechecked = { list: null, accountChanged: false };
+  if (!as) return out; // can't tell who clicked
+  const moved = () => { const now = who(); return now?.riderId !== as.riderId || now?.account !== as.account; };
+  if (moved()) return { ...out, accountChanged: true };
+  if (!ids.length) return { ...out, list: new Map() };
+  await room(1);
+  if (moved()) return { ...out, accountChanged: true };
+  const mine = await lookup({ id: as.riderId, canWrite: as.canWrite }, ids, undefined, { viewer: true, fresh: true, reserved: true }).catch(() => null);
+  if (moved()) return { ...out, accountChanged: true }; // an answer for someone who isn't signed in now
+  return { ...out, list: mine };
+}

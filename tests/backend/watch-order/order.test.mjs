@@ -45,23 +45,72 @@ test('an upcoming sequel without a format yet is still main story', () => {
   assert.equal(classify(1, graph).stops.find(s => s.id === 2).role, 'main');
 });
 
-test('Express, Rapid and Local services judge extras by how many fans watched them', () => {
+test('Express, Rapid and Local services judge extras by how many lists they are on', () => {
   const anchor = { popularity: 740000 };
   const stop = (role, popularity, extra = {}) => ({ role, popularity, format: 'MOVIE', duration: 100, ...extra });
   const now = new Date(2026, 10, 6);
   assert.equal(service(stop('main', 400000), anchor).level, 'express');
-  assert.equal(service(stop('main', 20000), anchor).level, 'local', 'a "sequel" movie almost nobody watched is a compilation');
+  assert.equal(service(stop('main', 20000), anchor).level, 'local', 'a "sequel" movie almost nobody listed is probably a compilation');
   assert.equal(service(stop('main', 20000, { format: 'TV' }), anchor).level, 'express', 'a TV season is never demoted');
-  assert.deepEqual(service(stop('side', 60000), anchor), { level: 'local', why: "on only 8% of fans' lists" });
+  assert.deepEqual(service(stop('side', 60000), anchor), { level: 'local', why: 'lists vs main show: 8%' });
   assert.equal(service(stop('side', 300000), anchor).level, 'rapid');
   assert.equal(service(stop('side', 400000, { duration: 12, format: 'SPECIAL' }), anchor).why, '12-minute extra');
   assert.equal(service(stop('side', 400000, { tags: [{ name: 'Chibi' }] }), anchor).level, 'local');
   assert.equal(service(stop('recap', 400000), anchor).level, 'local');
-  assert.equal(service(stop('side', 100), anchor).why, "on fewer than 1% of fans' lists");
+  assert.equal(service(stop('side', 100), anchor).why, 'lists vs main show: <1%');
   assert.equal(service(stop('side', 2000, { status: 'NOT_YET_RELEASED' }), anchor).level, 'rapid', 'too early to judge');
   assert.equal(service(stop('main', 20000, { startDate: { year: 2026, month: 8 } }), anchor, now).level, 'express', 'a new movie with few adds yet');
   assert.equal(service(stop('side', 20000, { startDate: { year: 2026, month: 8 } }), anchor, now).why, 'new, too early to judge');
   assert.equal(service(stop('main', 20000, { startDate: { year: 2025, month: 11 } }), anchor, now).level, 'local', 'a year out and still unwatched');
+});
+
+test('a missing list count is unknown, not zero: it never takes a main-story film off Express or Rapid', () => {
+  const old = (role, popularity, extra = {}) => ({ role, popularity, format: 'MOVIE', status: 'FINISHED', duration: 100, startDate: { year: 2012, month: 4 }, ...extra });
+  const now = new Date(2026, 10, 6);
+  for (const [popularity, anchor, why] of [
+    [undefined, { popularity: 1000 }, 'the movie\'s count left out'],
+    [null, { popularity: 1000 }, 'the movie\'s count sent as null'],
+    [80, { popularity: undefined }, 'the main show\'s count left out'],
+    [80, { popularity: null }, 'the main show\'s count sent as null'],
+    [80, { popularity: 0 }, 'nothing to divide by'],
+    [80, {}, 'an anchor without a count'],
+    [80, null, 'no anchor'],
+    [80, undefined, 'no anchor'],
+    [null, null, 'nothing known'],
+  ]) {
+    assert.deepEqual(service(old('main', popularity), anchor, now), { level: 'express' }, why);
+  }
+  // an extra is only on the Rapid with a count that shows it, so unknown stays on the Local, without a made-up share
+  for (const anchor of [{ popularity: 1000 }, null]) {
+    assert.deepEqual(service(old('side', anchor ? undefined : 80), anchor, now), { level: 'local', why: 'list count unknown' });
+  }
+  assert.deepEqual(service(old('side', NaN), { popularity: 1000 }, now), { level: 'local', why: 'list count unknown' }, 'not a number is not a count');
+  // the rules that don't need a count still hold without one
+  assert.equal(service(old('recap', null), null, now).why, 'recap of earlier episodes');
+  assert.deepEqual(service(old('side', null, { status: 'NOT_YET_RELEASED' }), null, now), { level: 'rapid', why: 'not out yet' });
+  assert.deepEqual(service(old('side', null, { startDate: { year: 2026, month: 8 } }), null, now), { level: 'rapid', why: 'new, too early to judge' });
+  assert.deepEqual(service(old('side', null, { duration: 12, format: 'SPECIAL' }), null, now), { level: 'local', why: '12-minute extra' });
+  assert.deepEqual(service(old('side', null, { tags: [{ name: 'Chibi' }] }), null, now), { level: 'local', why: 'chibi comedy short' });
+});
+
+test('a measured count is evidence, zero included: 0, 80, 750 and 1500 lists against the main show\'s 1000', () => {
+  const anchor = { popularity: 1000 };
+  const old = (role, popularity) => ({ role, popularity, format: 'MOVIE', status: 'FINISHED', duration: 100, startDate: { year: 2012, month: 4 } });
+  const now = new Date(2026, 10, 6);
+  assert.deepEqual(service(old('main', 0), anchor, now), { level: 'local', why: 'inferred compilation; lists vs main show: <1%' });
+  assert.deepEqual(service(old('main', 80), anchor, now), { level: 'local', why: 'inferred compilation; lists vs main show: 8%' });
+  assert.deepEqual(service(old('main', 750), anchor, now), { level: 'express' });
+  assert.deepEqual(service(old('side', 0), anchor, now), { level: 'local', why: 'lists vs main show: <1%' });
+  assert.deepEqual(service(old('side', 80), anchor, now), { level: 'local', why: 'lists vs main show: 8%' });
+  assert.deepEqual(service(old('side', 750), anchor, now), { level: 'rapid', why: 'lists vs main show: 75%' });
+  // more lists than the main show: the real ratio, not a capped 100%
+  assert.deepEqual(service(old('side', 1500), anchor, now), { level: 'rapid', why: 'lists vs main show: 150%' });
+  assert.deepEqual(service(old('main', 1500), anchor, now), { level: 'express' });
+  // the share compares two totals; it says nothing about who has both on their list
+  for (const p of [0, 80, 750, 1500]) for (const role of ['main', 'side']) {
+    const { why = '' } = service(old(role, p), anchor, now);
+    assert.doesNotMatch(why, /fans|viewers|audience|watched/, `${role} ${p}: ${why}`);
+  }
 });
 
 test('junctions hang spin-offs and other versions off the stop they branch from', async () => {

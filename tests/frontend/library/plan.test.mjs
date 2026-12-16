@@ -192,7 +192,9 @@ test('+ Planning: a failed lookup or save leaves the show unknown; read-only rid
   const a = r.board.add(7); await answerAdd(r, 0, null);
   assert.equal(await a, 'unknown');
   const boom = planBoard({ rider: async () => USER, token: () => 't', identity: () => ({ riderId: 42, canWrite: true, account: 't' }), lookup: async () => new Map(), save: async () => { throw new Error("AniList didn't save that."); } });
-  await assert.rejects(boom.add(8), /didn't save/);
+  // sent but never confirmed: it may have saved, so the sentence says so and offers Check list (the slot is unknown)
+  await assert.rejects(boom.add(8), /^Error: AniList didn't answer, so it may or may not have been added\. Check list to see/);
+  assert.match(boom.slot(8, true), /data-recheck="8"/);
   assert.equal(boom.state(8), 'unknown');
   const ro = rig({ rider: { id: 1, canWrite: false } });
   assert.equal(await ro.board.add(9), 'unknown');
