@@ -36,14 +36,17 @@ rider can't easily see; **low** = misleading text or stale display, with writes 
 - **Reach:** only in a browser with two tabs, when the answer is handled before the `storage` event. `session.ts:30`
   usually reloads the tab first. The Mac app has one window (`macos/Animetro.swift:180`). Nothing is written to the
   wrong account and no list data is lost.
-- **Smallest remedy:** in `gql()`, keep the token the request was sent with and log out only if it is still
-  `token()`. That is one comparison in the shared `gql.ts`, and it also covers anonymous requests. Tradeoff: if B's
-  login is really expired too, that is found on B's next request instead.
+- **Smallest remedy:** in `gql()`, keep the token put in the request's header (`gql.ts:63`, read before the
+  rate-limit wait at `gql.ts:65`). When the answer is handled (`gql.ts:79-80`), log out only if the request carried a
+  token **and** that token is still `token()`. Equality alone isn't enough: a username-only rider sends no token and
+  has none stored (`null === null`), so a 401 would still clear the saved username (`session.ts:43-44`). That is one
+  condition in the shared `gql.ts`. Tradeoff: if B's login is really expired too, that is found on B's next request
+  instead.
 
 ### A2: issue #11, a friend's private list (medium if AniList answers 401; otherwise none)
 
-- **App behaviour (reproduced):** Shared carriage asks for the friend's list with your login, because `User` makes the
-  query personal (`lists.ts:10`, `lists.ts:19-22`). If that answer carries a 401 error, `gql()` signs you out and the page reloads
+- **App behaviour (reproduced):** Shared carriage asks for the friend's list with your login, because `User` and
+  `MediaListCollection` both make the query personal (`lists.ts:10`, `lists.ts:19-22`). If that answer carries a 401 error, `gql()` signs you out and the page reloads
   logged out, instead of saying the list can't be read.
   - Node: `login-errors.test.mjs`, "a 401 error about a friend's list (simulated…)".
   - Browser: `tests/e2e/carriage.spec.mjs`, "a 401 about a friend's list (simulated) signs you out", in Chromium and
@@ -58,13 +61,18 @@ rider can't easily see; **low** = misleading text or stale display, with writes 
   people. It needs a person with a login and a known private account. No account was probed for this audit.
 - **Remedies, for the owner to choose:**
   1. Leave it until AniList's answer is known. No change; the risk stays if AniList uses 401.
-  2. An option on `gql()` that reports an auth error instead of logging out, used by `findRider`/`mapList` for a friend.
-     It's small, but each caller must remember it.
-  3. On a 401 for anything but `Viewer`, ask `Viewer{id}` fresh before logging out. This covers every caller, including
-     A1's case, at the cost of one more request when a login really expires.
+  2. An option on `gql()` that reports an auth error instead of logging out, used by `findRider` and by the friend's
+     `mapList` call (`mymap.ts:88`; your own list goes through the same function, `mymap.ts:45`). It's small, but each
+     caller must remember it.
+  3. On a 401 for a request that doesn't ask for `Viewer`, ask `Viewer{id}` fresh before logging out. This doesn't
+     cover A1 by itself: A1's late error comes from a `Viewer` request, which this leaves out. The confirming request
+     can also be answered after the login changed, because it may wait for rate-limit room (`gql.ts:65`). So it is
+     only safe together with A1's guard on every request, `Viewer` included, checked when the answer is handled,
+     after any wait. A username-only rider's confirming request carries no token, so it needs A1's "carried a
+     token" condition too. Cost: one more request on every 401 that isn't about `Viewer`, friends' lists included.
 
-  Recommended: A1's token comparison now, plus 3 or 2 once the product owner decides. All three change the shared
-  `gql.ts`, so the decision belongs to the owner.
+  Recommended: A1's guard now, plus 3 or 2 once the product owner decides. A1's guard and options 2 and 3 change the
+  shared `gql.ts`; option 1 changes nothing. The decision belongs to the owner.
 
 ### A3: Rapid rating says "not saved" for a score that may be saved (low)
 
@@ -72,8 +80,9 @@ rider can't easily see; **low** = misleading text or stale display, with writes 
   the score and the page shows "Couldn't save … AniList returned an empty response." Then it puts the show back in line.
 - **Cause:** `rating.ts:56-58` and `rate.ts:154-166` treat every error that isn't a 429 as a failure. After an account
   change, `paintStopped()` (`rate.ts:119`) lists such a score under **Not saved**.
-- **Effect:** the claim can be false. Rating the show again sends the same kind of absolute score, which is harmless.
-  Nothing is written to another account.
+- **Effect:** the claim can be false. Rating the show again sets the score to the newly pressed value with no check
+  first (`rating.ts:54`). It overwrites whatever is there, including a score changed in another tab, app or device
+  since the first write. It sends no status or progress, and nothing is written to another account.
 - **Remedy:** report it the way + Planning does since Phase 1 (sent, unconfirmed), and leave the show rated. The
   wording and the queue's behaviour are the product owner's call.
 
@@ -90,12 +99,18 @@ rider can't easily see; **low** = misleading text or stale display, with writes 
 
 - **Reproduction:** in `login-errors.test.mjs`, "a read that left before a save…". A list read is in flight, a save
   clears the cache, and then the read's older answer is stored as new.
-- **Also from reading the code:** a lost or partly confirmed save doesn't clear the cache (`gql.ts:87` clears only on
-  success).
-- **Effect:** stale progress on screen for up to 5 minutes in that tab. Every save checks the list fresh first
-  (`checked-save.ts:125`, `fresh: true`), so no stale write follows.
+- **Also from reading the code:** a save with no usable answer (lost, unreadable, or every result null with errors)
+  doesn't clear the cache. A partly confirmed save does (`gql.ts:83-87`).
+- **Effect:** stale progress on screen for up to 5 minutes in that tab (the cache is per tab, `cache.ts:3-4`).
+  - A fresh Check list doesn't change that. Its question also asks for `Viewer` (`checked-save.ts:30`), so its answer
+    is stored under its own key, and it evicts or refreshes no other cached read (`gql.ts:54`, `gql.ts:87`).
+  - After a lost save, a page or a reload can show the old state again until those 5 minutes end, even after Check
+    list has shown the new value.
+  - Every status or progress save checks the list fresh first (`checked-save.ts:125`, `fresh: true`), so no stale
+    status or progress write follows. Scores aren't checked, but Rapid rating reads its list fresh (`rating.ts:24`).
 - **Remedy:** a counter that every mutation attempt bumps (success or not). A read caches its answer only if the
-  counter is unchanged since it left. This touches `gql.ts` and `cache.ts`.
+  counter is unchanged since it left. This touches `gql.ts` and `cache.ts`. It stops late reads from being cached; it
+  doesn't evict what was cached before a lost save.
 
 ### A6: the browser resends, the app doesn't (low)
 
@@ -114,8 +129,11 @@ rider can't easily see; **low** = misleading text or stale display, with writes 
   | sends the headers and part of the body, then closes | once; the body fails to read | once; the body fails to read |
 
   This matches Phase 1's two mock writes. The page can't tell that it happened.
-- **Why it's low today:** every AniList write is absolute (`status`, `progress`, `score` set to a value), so the second
-  copy writes the same values a few milliseconds later.
+- **Why it's low today:** every AniList write is absolute (`status`, `progress`, `score` set to a value), so the
+  replay repeats the same values once the connection has closed. If nothing changed in between, the result is the
+  same. An edit made elsewhere in between is overwritten for the fields sent, and the replay skips the app's fresh
+  check. For example, a replayed + Planning could move a show completed elsewhere back to Planning. The delay between
+  the copies wasn't measured.
 - **Unknown:**
   - whether AniList records a second list activity for it;
   - what Simkl's `/sync/history` does with a repeat;
