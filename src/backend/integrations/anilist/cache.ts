@@ -4,7 +4,8 @@
 // so it's gone when the tab closes. A list change (mutation) wipes only the answers it can have changed:
 // those are stored under PREFIX + 'p.' (see LIST_BOUND), so public lookups like crawls and media pages survive.
 // Per tab only: a save made in another tab, another app or on AniList's site wipes nothing here, so this tab can show
-// what it read before that save until those 5 minutes end. Saves don't rely on it: each checks your list fresh first.
+// what it read before that save until those 5 minutes end. Status, progress and + Planning saves don't rely on it: each
+// checks your list fresh first.
 const TTL = 5 * 60_000;
 export const PREFIX = 'animetro.q.';
 export const digest = (str: string): string => { let h = 5381; for (let i = 0; i < str.length; i++) h = (h * 33) ^ str.charCodeAt(i); return (h >>> 0).toString(36); };
