@@ -8,6 +8,7 @@ All notable changes to Animetro. The format follows [Keep a Changelog](https://k
 - The app's scripts are now TypeScript (`src/`), compiled one file to one ES module into `web/js/` with `npm run build`. There's still no bundler and no runtime dependency, but running from a clone now needs `npm ci` first (`npm start`, `npm test` and `./macos/build.sh` build for you). AniList's data has types, `tsc` runs in strict mode, and ESLint checks the TypeScript with type information, all in CI. The app behaves as before.
 
 ### Fixed
+- Watch order: a story movie is no longer taken off Express and Rapid as a "probable compilation" when AniList has no list count for it or for the main show; only a measured count (0 included) can move it to Local. An extra without a count stays on Local and says "list count unknown" instead of "fewer than 1%". The reasons now compare totals ("lists vs main show: 8%", and 150% when an extra is on more lists, no longer capped at 100%) instead of claiming a share of the main show's fans, and a probable compilation is labelled as inferred.
 - A list status AniList leaves out now shows as nothing, not as "undefined", on cards, the line page and the show page.
 - Data AniList leaves incomplete (a related show, a tag statistic, a page of your list) is skipped instead of stopping the show page, For you or the watch-order line with an error.
 - A Simkl login that answers without a usable code or token now says so, instead of carrying on with a broken login.

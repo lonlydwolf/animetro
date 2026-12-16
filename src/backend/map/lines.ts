@@ -99,7 +99,7 @@ function tally(stations: Station[]): Pick<Line, 'done' | 'total' | 'complete' | 
 }
 
 // Express/Rapid/Local for each station, the same rule as the line page (backend/watch-order service()): main story is the
-// prequel/sequel chain through the line's most popular series, everything else is judged by how many of its fans watched it.
+// prequel/sequel chain through the line's most popular series, everything else by how many lists it's on next to that series.
 const SERIES = new Set<string | null | undefined>(['TV', 'TV_SHORT', 'ONA']), MAIN = new Set([...SERIES, 'MOVIE']);
 function grade(stations: Station[], now: Date): void {
   const pop = (arr: Station[]) => arr.reduce<Station | null>((a, b) => ((b.popularity || 0) > (a?.popularity ?? -1) ? b : a), null);

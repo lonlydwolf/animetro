@@ -56,3 +56,19 @@ test('getLine: crawls from the show, sorts stops from transfers, and gives each 
   const withAdult = await getLine(1, { adult: () => true });
   assert.ok(withAdult.stops.some(s => s.id === 4), 'the 18+ side story shows only with 18+ on');
 });
+
+test('getLine: a sequel movie without a list count keeps its place on Express, and one with a measured few loses it', async () => {
+  let id = 100; // new ids each time, as gql() keeps answers
+  const svc = async (series, movie) => {
+    const tv = ++id, film = ++id;
+    const db = new Map([[tv, show(tv, 'TV', 2010, { SEQUEL: [film] }, { popularity: series })], [film, show(film, 'MOVIE', 2012, { PREQUEL: [tv] }, { popularity: movie })]]);
+    answer = ({ variables }) => ({ Page: { media: variables.ids.map(id => db.get(id)).filter(Boolean) } });
+    const line = await getLine(tv);
+    return line.stops.find(s => s.id === film).svc;
+  };
+  assert.deepEqual(await svc(1000, null), { level: 'express' }, 'the movie\'s count unknown');
+  assert.deepEqual(await svc(null, 80), { level: 'express' }, 'the series\' count unknown');
+  assert.deepEqual(await svc(1000, 750), { level: 'express' });
+  assert.deepEqual(await svc(1000, 80), { level: 'local', why: 'inferred compilation; lists vs main show: 8%' });
+  assert.deepEqual(await svc(1000, 0), { level: 'local', why: 'inferred compilation; lists vs main show: <1%' });
+});
