@@ -6,17 +6,17 @@ Please report security issues privately through GitHub: **Security › Report a 
 
 ## What Animetro stores
 
-Animetro has no server and no analytics. Everything is fetched live from AniList (and Simkl, if you turn backup sync on, and AnimeThemes, if you turn Opening jingles on), straight from your browser or the Mac app.
+Animetro has no server and no analytics. Everything is fetched live from AniList (and AnimeThemes, if you turn Opening jingles on), straight from your browser or the Mac app.
 
 On your device only:
 - your AniList login token or username, and in a browser the AniList client ID you entered (the Mac app uses Animetro's own)
-- your Simkl client ID and login, only if you turned on backup sync
+- your Simkl client ID and login, only if you turned on backup sync before it was paused. While it's paused nothing is sent to Simkl, and they stay until you choose **Forget Simkl in this browser** (My pass › Backup sync)
 - your settings: 18+, blur, chimes, recaps, Opening jingles, livery, light or dark, episode view
 - for the current tab only: your profile and AniList answers from the last 5 minutes
 
 In a browser this is the site's local storage; the Mac app keeps it in `~/Library/WebKit/local.animetro` (quit the app and delete that folder to reset it). The Mac app also remembers its window colors and page zoom in its preferences.
 
-**Disconnect** on My pass clears your login, but only on this device: Animetro doesn't cancel the token with AniList, so it stays valid until it expires (AniList tokens last a year). To cancel it, revoke Animetro in AniList under **Settings › Apps**. Turning backup sync off likewise only forgets Simkl here.
+**Disconnect** on My pass clears your login, but only on this device: Animetro doesn't cancel the token with AniList, so it stays valid until it expires (AniList tokens last a year). To cancel it, revoke Animetro in AniList under **Settings › Apps**. Forgetting Simkl likewise only forgets it here.
 
 Nothing in this repository contains anyone's keys or tokens. The one ID it does contain is the Mac app's AniList client ID (56211), which is public by design: AniList's implicit-grant login, which Animetro uses, has no client secret, and none exists in this repository or the app. CI scans the whole git history for leaked secrets on every push to `main` and every pull request.
 
@@ -33,7 +33,7 @@ Nothing in this repository contains anyone's keys or tokens. The one ID it does 
 
 Every page carries the same policy (in a `<meta>` tag, checked by the tests):
 - scripts only from Animetro itself: no inline scripts, no `eval`
-- connections only to AniList, Kitsu, Simkl and AnimeThemes' GraphQL API (asked only while Opening jingles is on, sending nothing but a show's AniList ID, and never with cookies)
+- connections only to AniList, Kitsu, Simkl (still allowed for when backup sync returns; while it's paused nothing is sent to it) and AnimeThemes' GraphQL API (asked only while Opening jingles is on, sending nothing but a show's AniList ID, and never with cookies)
 - audio and video only from AnimeThemes' file servers (`a.animethemes.moe`, `v.animethemes.moe`), loaded on an anime page only when you press play, and on the quiz page for the clips of the game it is setting up
 - pictures only from Animetro itself and AniList's, Kitsu's, Crunchyroll's and YouTube's image servers
 - frames only for YouTube trailers; no plugins; forms only submit to Animetro

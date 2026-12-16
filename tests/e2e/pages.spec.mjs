@@ -17,7 +17,7 @@ const PAGES = {
   'quiz.html': ['Connect AniList', 'Turn on opening jingles'],
   'tickets.html': ['Connect AniList', '18 stubs collected'],
   'pass.html': ['Log in with AniList', 'Rider since 2018'],
-  'sync.html': ['Turn on backup sync', 'Turn on backup sync'],
+  'sync.html': ['Backup sync is paused', 'Backup sync is paused'],
   [`line.html?id=${ID.lantern}`]: ['Second Departure', 'of the line ridden'],
   [`anime.html?id=${ID.lantern}`]: ['Connect AniList to track', 'Ep 12 / 12'],
 };

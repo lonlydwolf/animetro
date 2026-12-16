@@ -5,6 +5,7 @@ All notable changes to Animetro. The format follows [Keep a Changelog](https://k
 ## [Unreleased]
 
 ### Changed
+- Backup sync to Simkl is paused. My pass no longer offers it, the Backup sync page can't set it up, and Animetro sends Simkl nothing: no login, no reading your library, no renewing a login and no writes, so the route to Bingers through Simkl's backup is paused too. If you set it up before, your Simkl client ID and login stay in this browser until you remove them: My pass shows **Backup sync · Paused**, signed in to AniList or not, and the Backup sync page has **Forget Simkl in this browser**, which works with only a client ID and sends nothing. Nothing is removed for you. The feature's code is kept behind one internal switch, off, with no setting to turn it on.
 - The app's scripts are now TypeScript (`src/`), compiled one file to one ES module into `web/js/` with `npm run build`. There's still no bundler and no runtime dependency, but running from a clone now needs `npm ci` first (`npm start`, `npm test` and `./macos/build.sh` build for you). AniList's data has types, `tsc` runs in strict mode, and ESLint checks the TypeScript with type information, all in CI. The app behaves as before.
 
 ### Fixed

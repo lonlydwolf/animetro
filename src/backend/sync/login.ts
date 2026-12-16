@@ -1,6 +1,6 @@
 // Logging in to Simkl with a short code you approve on simkl.com, and renewing that login when it's due or rejected.
 import { cancelled, sleep, exclusive, LOCK } from './turns.js';
-import { simklClient, simklDisconnect, tokens, keep, wanted, type Tokens, type TokenAnswer } from './settings.js';
+import { simklClient, simklDisconnect, tokens, keep, wanted, reach, type Tokens, type TokenAnswer } from './settings.js';
 
 export const API = 'https://api.simkl.com';
 
@@ -10,7 +10,7 @@ interface OAuthError { error?: string; error_description?: string }
 
 // json is whatever Simkl sent, so its fields may be missing (an empty or unreadable body is {}): check before trusting
 async function oauth<T>(path: string, fields: Record<string, string>, signal?: AbortSignal): Promise<{ ok: boolean; status: number; json: Partial<T> & OAuthError }> {
-  const res = await fetch(API + path, {
+  const res = await reach(API + path, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ client_id: simklClient(), ...fields }),

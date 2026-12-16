@@ -1,10 +1,11 @@
 import { me } from '../../backend/account/index.js';
 import { title } from '../../backend/integrations/anilist/media.js';
 import { header } from '../shell/header.js';
-import { $ } from '../shell/dom.js';
+import { $, $maybe } from '../shell/dom.js';
 import { esc } from '../shell/escape.js';
 import { toast, fail } from '../shell/messages.js';
 import {
+  BACKUP_SYNC, simklStored, forgetSimkl,
   syncOn, setSyncOn, simklClient, setSimklClient, simklConnected, simklDisconnect, startLogin, waitForLogin,
   backupList, simklLibrary, plan, requests, send, SIMKL_LABEL, type Change, type SimklStatus, type SyncEntry, type SyncPlan,
 } from '../../backend/sync/index.js';
@@ -17,6 +18,7 @@ const AL_LABEL: Readonly<Record<SimklStatus, string>> = { watching: 'Watching', 
 let login: AbortController | null | undefined; // AbortController for the Simkl login in progress, from asking for a code until the token is saved
 
 function boot(): void {
+  if (!BACKUP_SYNC) { paused(); return; }
   if (!syncOn()) {
     page.innerHTML = `
       <section class="fy-hero">
@@ -54,6 +56,26 @@ function boot(): void {
     <p style="margin-top:28px"><button class="btn ghost" id="off">Turn off backup sync</button> <span class="hint">Forgets your Simkl connection and client ID in this browser.</span></p>`;
   $('#off').onclick = () => { login?.abort(); setSyncOn(false); toast('Backup sync is off.'); boot(); };
   simkl();
+}
+
+// ---- paused ------------------------------------------------------------------
+// Backup sync is paused (backend/sync/switch.ts): nothing to set up and nothing that reaches Simkl or the trackers it
+// leads to. Someone who set it up before can make this browser forget it, signed in to AniList or not. Only they can:
+// opening this page never deletes anything by itself.
+function paused(): void {
+  const kept = [simklConnected() && 'your Simkl login', simklClient() && 'your Simkl client ID', syncOn() && 'backup sync switched on'].filter(Boolean);
+  page.innerHTML = `
+    <section class="fy-hero" id="paused">
+      <p class="hint" style="margin:0">Transfers</p>
+      <h1>Backup sync</h1>
+      <p class="hint" style="font-size:1rem;max-width:62ch">Backup sync is paused. Animetro doesn't copy your list to Simkl for now and sends Simkl nothing. Nothing on AniList changes, and what's already on Simkl stays there.</p>
+      ${simklStored() ? `
+      <p class="hint" style="max-width:62ch">From before, this browser still keeps ${kept.length ? kept.join(', ').replace(/, ([^,]*)$/, ' and $1') : 'Simkl details'}. Forgetting sends nothing to Simkl${simklConnected() ? ', so the login stays valid there until it runs out' : ''}.</p>
+      <button class="btn ghost" id="forget">Forget Simkl in this browser</button>`
+      : '<p class="hint">Nothing from Simkl is kept in this browser.</p>'}
+    </section>`;
+  const forget = $maybe('#forget');
+  if (forget) forget.onclick = () => { forgetSimkl(); toast('Simkl is forgotten in this browser.'); paused(); };
 }
 
 // ---- Simkl card -------------------------------------------------------------

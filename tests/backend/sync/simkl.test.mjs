@@ -1,8 +1,12 @@
 // Talking to Simkl: the login, renewing it, retries, and one write a second across tabs, against a stand-in fetch.
+// Backup sync is paused in the app; these run it switched on, as it will be when it's back (paused.test.mjs: off).
 import '../../setup.mjs';
+import '../../support/backup-sync-on.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { send, simklLibrary, simklConnected, simklDisconnect, setSyncOn, setSimklClient, startLogin, waitForLogin } from '../../../web/js/backend/sync/index.js';
+
+const { send, simklLibrary, simklConnected, simklDisconnect, setSyncOn, setSimklClient, startLogin, waitForLogin, BACKUP_SYNC } = await import('../../../web/js/backend/sync/index.js');
+assert.equal(BACKUP_SYNC, true, 'these tests need backup sync switched on');
 
 // ---- token refresh and retries, against a scripted fetch ----------------------
 const TOKEN = 'animetro.simkl.token';

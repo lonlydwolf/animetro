@@ -2,6 +2,9 @@
 import { test, expect, settled } from './fixtures.mjs';
 import { ID } from '../support/catalog.mjs';
 
+// Backup sync is paused in the app; these run it switched on, as it will be when it's back (simkl-paused.spec.mjs: off).
+test.use({ backupSync: true });
+
 const on = { 'animetro.sync': '1', 'animetro.simkl.client': 'synthetic-client' };
 const connected = { ...on, 'animetro.simkl.token': JSON.stringify({ access: 'synthetic-simkl-access', refresh: 'synthetic-simkl-refresh', expires: Date.UTC(2030, 0, 1) }) };
 const token = page => page.evaluate(() => localStorage.getItem('animetro.simkl.token'));

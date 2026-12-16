@@ -84,7 +84,7 @@ src/            the app's scripts, in TypeScript: screens, the data and rules be
                 timeline, streaks, Year on the rails, ticket stubs and the activity they're read from;
                 backend/episodes: episode lists with Kitsu's titles, what fits your time, recaps and what airs
                 when; backend/jingles: themes from AnimeThemes, the Opening jingles setting and the quiz;
-                backend/sync: the Simkl login, what a backup would change, and sending it one write a second;
+                backend/sync: backup sync's switch (paused), the Simkl login, what a backup would change, and sending it one write a second;
                 backend/library: the lists Home and the anime page read, every status and progress write to
                 your AniList list, checked first, what each list action saves, Rapid rating's buttons and
                 scores, and your chance of finishing a show; backend/account: who is riding, logging in and out;
@@ -154,15 +154,13 @@ Logging an episode plays a short two-note chime; finishing a show plays a little
 
 Anime pages can play a show's opening and ending themes, and the Name that opening quiz plays clips of your shows' openings. The themes and the music come from [AnimeThemes](https://animethemes.moe), a free, fan-run archive (no key needed; it allows 90 requests a minute). The **Turn on opening jingles** button is in an anime page's Themes panel and on the quiz page. While it's off, Animetro sends nothing to AnimeThemes and loads nothing from it. Once it's on, opening an anime page asks AnimeThemes for that show's themes, and pressing play streams the music from its servers (about 4 MB a theme). The quiz looks up only the shows a game needs, starting as soon as its page opens so the first round is ready when you press Depart. Audio only: where a browser can't play AnimeThemes' Ogg audio, Animetro plays the sound of the theme's WebM video instead, without showing the picture. Safari and the Mac app can't tell how long an Ogg file is, so there a playing theme shows only the time played so far, with no seek bar, and quiz clips come from an opening's first 30 seconds.
 
-### Backup sync (off by default)
+### Backup sync (paused)
 
-My pass › **Backup sync** turns it on. It copies your AniList list to other trackers as a backup next to MAL-Sync. It only runs when you press the button, and it shows what would change before sending anything. It never changes AniList and never removes anything from the other tracker.
+Backup sync to Simkl is paused: Animetro doesn't offer it, can't be set up for it, and sends Simkl nothing (no login, no reading your Simkl library, no renewing a login, no writes), so the route to Bingers through Simkl's backup is paused with it. Nothing on AniList or Simkl changes because of the pause.
 
-- **Simkl** (free): create an app at https://simkl.com/settings/developer (type *TV, devices & command line*), paste its client ID on the Sync page, then approve the short code Simkl shows. Statuses, episode progress and scores (if you score) are matched by AniList ID. Simkl allows one write a second, so a first sync of ~600 titles takes about 15 seconds.
-- **MyAnimeList**: not yet. MAL blocks web pages from its API, so it needs native code in the Mac app, planned for a later version.
-- **Bingers**: its API is a paid feature, so the Sync page explains the free route: Simkl's JSON backup, uploaded at https://bingers.app/import.
+If you set it up before, your Simkl client ID and login stay in this browser until you choose to remove them: My pass shows **Backup sync · Paused** (signed in to AniList or not), which leads to `sync.html` and **Forget Simkl in this browser**. That removes the switch, the client ID and the login here, and sends nothing to Simkl, so a login stays valid at Simkl until it runs out. Animetro never removes them by itself.
 
-Turning backup sync off forgets the Simkl connection and client ID.
+When it was available, backup sync copied your AniList list to Simkl when you pressed a button, as a backup next to MAL-Sync, and showed what would change before sending anything. It never changed AniList and never removed anything from Simkl. The code and its tests are kept for when it comes back; it's one switch in `src/backend/sync/switch.ts`, with no setting to turn it on.
 
 ### 18+ titles
 
@@ -193,7 +191,7 @@ There are two ways to connect, both on the **My pass** page:
 
 ## What's stored
 
-Everything is fetched live from AniList (and, on an anime's Episodes tab, episode titles and pictures from Kitsu; with Opening jingles on, themes and their music from AnimeThemes, which is never contacted while it's off). The browser keeps only your login token or username and client ID, your 18+ and blur settings, your livery and light/dark mode, whether recaps are on, whether Opening jingles is on, whether you view episodes as a list or icons, and, if you turn on backup sync, your Simkl client ID and login (`localStorage`), plus, for the current tab only (`sessionStorage`), a copy of your profile and AniList answers from the last 5 minutes, so going back and forth between pages doesn't re-ask AniList. Closing the tab clears that. **Disconnect** on My pass signs you out of AniList; turning backup sync off forgets the Simkl connection and client ID. Your AniList client ID and the 18+, blur and chime settings stay until you clear the site's data in your browser. The Mac app keeps its data in `~/Library/WebKit/local.animetro`, which deleting the app does not remove; to reset it, quit the app and delete that folder.
+Everything is fetched live from AniList (and, on an anime's Episodes tab, episode titles and pictures from Kitsu; with Opening jingles on, themes and their music from AnimeThemes, which is never contacted while it's off). The browser keeps only your login token or username and client ID, your 18+ and blur settings, your livery and light/dark mode, whether recaps are on, whether Opening jingles is on, whether you view episodes as a list or icons, and, if you turned on backup sync before it was paused, your Simkl client ID and login (`localStorage`), plus, for the current tab only (`sessionStorage`), a copy of your profile and AniList answers from the last 5 minutes, so going back and forth between pages doesn't re-ask AniList. Closing the tab clears that. **Disconnect** on My pass signs you out of AniList; **Forget Simkl in this browser** (on the Backup sync page, while it's paused) forgets the Simkl connection and client ID. Your AniList client ID and the 18+, blur and chime settings stay until you clear the site's data in your browser. The Mac app keeps its data in `~/Library/WebKit/local.animetro`, which deleting the app does not remove; to reset it, quit the app and delete that folder.
 
 AniList currently allows 30 requests a minute. Animetro batches queries, reuses answers from the last 5 minutes, and reads AniList's "requests left" counter: when it gets low, it pauses until the minute resets instead of getting refused. If you ever see "Pausing…", that's why.
 
