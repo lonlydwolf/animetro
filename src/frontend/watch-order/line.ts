@@ -26,11 +26,22 @@ interface LineData {
 
 header();
 
-// stops: express | rapid | local (old links said "all", which is local)
+// order: release | story; stops: express | rapid | local (old links said "all", which is local). Anything else a link
+// says is the default: release order, on the Rapid.
+type Order = 'release' | 'story';
 const SERVICES: readonly Level[] = ['express', 'rapid', 'local'];
 const isLevel = (s: string | null | undefined): s is Level => SERVICES.includes(s as Level);
 const asked = qs().get('stops');
-const view: { order: string; service: Level; perDay: number } = { order: qs().get('order') || 'release', service: isLevel(asked) ? asked : asked === 'all' ? 'local' : 'rapid', perDay: 3 };
+const view: { order: Order; service: Level; perDay: number } = { order: qs().get('order') === 'story' ? 'story' : 'release', service: isLevel(asked) ? asked : asked === 'all' ? 'local' : 'rapid', perDay: 3 };
+// The address says what is drawn, so a reload or Copy link gets the same line: an order or service the link asked for
+// (in `from`) is written as the one on screen, which for a value the page doesn't know is the default; one it didn't ask
+// for stays out until a button is pressed. Read when the address is written, never from a copy taken before a wait.
+function withView(p: URLSearchParams, from: URLSearchParams = p): URLSearchParams {
+  if (from.has('order')) p.set('order', view.order);
+  if (from.has('stops')) p.set('stops', view.service);
+  return p;
+}
+if (String(withView(qs())) !== String(qs())) history.replaceState(null, '', `?${withView(qs())}`);
 let data: LineData | undefined;
 let shown: { stops: LineStop[]; hereIdx: number; totalEps: number; totalMin: number; pct: number | null } | undefined; // what render() last drew, for the share card
 
@@ -208,7 +219,8 @@ async function boot(): Promise<void> {
   if (!id && q) {
     id = await findSeries(q, { adult: prefs.adult });
     if (!id) throw new Error(`No series called "${qs().get('q')}" found. Try the English or Japanese title.`);
-    history.replaceState(null, '', `line.html?id=${id}`);
+    // the search is done with: the address names the series it found, and keeps the view on screen
+    history.replaceState(null, '', `line.html?${withView(new URLSearchParams({ id: String(id) }), qs())}`);
   }
   if (!id) { location.href = 'search.html'; return; }
   const { stops, transfers, anchor, capped } = await getLine(id, { adult: prefs.adult, found: n => ($('#found').textContent = `${n} stop${n === 1 ? '' : 's'} found`) });
@@ -229,7 +241,7 @@ document.addEventListener('click', e => {
   const b = closest(e, '[data-view]');
   if (b) {
     const v = b.dataset['value'];
-    if (b.dataset['view'] === 'order') view.order = v ?? ''; else if (isLevel(v)) view.service = v;
+    if (b.dataset['view'] === 'order') view.order = v === 'story' ? 'story' : 'release'; else if (isLevel(v)) view.service = v;
     const p = qs();
     p.set('order', view.order); p.set('stops', view.service);
     history.replaceState(null, '', `?${p}`);

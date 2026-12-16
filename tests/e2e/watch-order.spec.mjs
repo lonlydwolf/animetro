@@ -20,7 +20,7 @@
 //   Express  4 stops  25 eps  676 min = 11h 16m   ridden 408 = 6h 48m, 60%   8 eps left
 //   Rapid    7 stops  28 eps  806 min = 13h 26m   ridden 408,          51%   11 eps left
 //   Local   12 stops  37 eps  997 min = 16h 37m   ridden 432 = 7h 12m, 43%   19 eps left (Tower Recap is a stop, not counted)
-import { test, expect, knownBug, settled } from './fixtures.mjs';
+import { test, expect, settled } from './fixtures.mjs';
 import { addSignalTower, addHugeFranchise, riderHistory, TOWER, HUB, HUB_SIDE } from '../support/watch-order.mjs';
 
 const T = {
@@ -316,15 +316,61 @@ test('a franchise too big to map stops at 120 stops, says so, and never asks for
   expect((await read(page)).note).toBe(`${NOTE.express} 119 stops skipped.`);
 });
 
-test('a search link draws the order and service it asks for, then drops them from the address', async ({ signIn, world, guard }) => {
-  const page = await open(signIn, world, 'guest', `q=${encodeURIComponent('Signal Tower')}&order=story&stops=local`);
-  const got = await read(page);
-  expect(got.rows).toEqual([T.zero, T.tower, ALT, T.staticSpecial, T.recap, T.tower2, T.nightShift, T.digest, T.shorts, SPIN, T.archive, T.fresh, T.upcoming, T.tower3]);
-  expect(got.pressed).toEqual(['story', 'local']);
-  const params = Object.fromEntries(new URL(page.url()).searchParams);
-  expect(params.id).toBe(String(TOWER.tower));
-  // line.ts leaves ?id= alone, so a reload or Copy link gets release order on the Rapid instead of what is on screen
-  await knownBug('line.html?q= replaces the address with ?id= alone once it finds the series, dropping the order and service on screen',
-    () => expect(params).toMatchObject({ order: 'story', stops: 'local' }));
+// The view a link asks for, as the address keeps it: a value the page doesn't know becomes the one it draws instead
+// (release order, the Rapid), stops=all from old links is the Local, and a view the link didn't ask for stays out.
+const params = page => Object.fromEntries(new URL(page.url()).searchParams);
+// The line on screen, what the address says, and that Copy link and a reload both give exactly that again.
+async function keeps(page, { order, service, address }) {
+  const view = `${order} ${service}`, want = { ...only(LINES[view], ['rows']), pressed: [order, service] };
+  const drawn = async () => { const got = await read(page); return { rows: got.rows, pressed: got.pressed }; };
+  expect(await drawn()).toEqual(want);
+  expect(params(page)).toEqual(address);
+  await page.evaluate(() => { window.__test.clipboard.length = 0; });
+  await page.locator('#share').click();
+  await expect(page.locator('.toast')).toHaveText('Link copied. Send it to a friend who keeps asking.');
+  const copied = await page.evaluate(() => window.__test.clipboard);
+  expect(copied).toEqual([{ type: 'text/plain', text: page.url() }]);
+  await page.reload();
+  await settled(page);
+  expect(await drawn()).toEqual(want);
+  expect(params(page)).toEqual(address);
+}
+
+test('a search link keeps the order and service it draws when the address becomes ?id=: reload and Copy link get the same line', async ({ signIn, world, guard }) => {
+  riderHistory(world.accounts.rider, addSignalTower(world.shows));
+  const page = await signIn('rider');
+  // the line is still being read after the series is found: the address already says what will be drawn
+  const crawl = world.hold('anilist', { match: r => r.variables?.ids?.includes(TOWER.tower), times: 1 });
+  await page.goto(`/line.html?q=${encodeURIComponent('Signal Tower')}&order=story&stops=local`);
+  await crawl.arrived();
+  await expect.poll(() => params(page)).toEqual({ id: String(TOWER.tower), order: 'story', stops: 'local' });
+  crawl.release();
+  await settled(page);
+  await keeps(page, { order: 'story', service: 'local', address: { id: String(TOWER.tower), order: 'story', stops: 'local' } });
   nothingWritten(world, guard);
 });
+
+const LINKS = [
+  // [what the link asks, the view drawn, the address it settles on]
+  ['q=Signal%20Tower', 'release rapid', {}], // a link without a view stays one
+  ['q=Signal%20Tower&stops=express', 'release express', { stops: 'express' }], // only what it asked for
+  ['q=Signal%20Tower&order=story', 'story rapid', { order: 'story' }],
+  ['q=Signal%20Tower&stops=all', 'release local', { stops: 'local' }], // old links said all
+  ['q=Signal%20Tower&order=sideways&stops=everything', 'release rapid', { order: 'release', stops: 'rapid' }],
+  ['q=Signal%20Tower&order=Story&stops=LOCAL', 'release rapid', { order: 'release', stops: 'rapid' }], // values are exact
+  [`id=${TOWER.tower}&order=story&stops=nope`, 'story rapid', { order: 'story', stops: 'rapid' }], // the valid one stays
+  [`id=${TOWER.tower}&order=&stops=all`, 'release local', { order: 'release', stops: 'local' }],
+  [`id=${TOWER.tower}&order=1&stops=`, 'release rapid', { order: 'release', stops: 'rapid' }],
+];
+for (const [link, view, address] of LINKS) {
+  test(`line.html?${decodeURIComponent(link)} draws ${view} and keeps it in the address, a reload and Copy link`, async ({ signIn, world, guard }) => {
+    const page = await open(signIn, world, 'rider', link, { history: true });
+    const [order, service] = view.split(' ');
+    await keeps(page, { order, service, address: { id: String(TOWER.tower), ...address } });
+    // the buttons go on from there, and write both
+    await page.getByRole('button', { name: 'Express' }).click();
+    expect(params(page)).toEqual({ id: String(TOWER.tower), order, stops: 'express' });
+    expect((await read(page)).pressed).toEqual([order, 'express']);
+    nothingWritten(world, guard);
+  });
+}
