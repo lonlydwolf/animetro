@@ -1,6 +1,6 @@
 // Rapid rating: scores go out one at a time and in order, an undo takes one back, a failed one returns to the line, and
 // none of them can land on another account.
-import { test, expect, settled } from './fixtures.mjs';
+import { test, expect, knownBug, settled } from './fixtures.mjs';
 
 const saves = r => r.mutation;
 const open = async page => { await page.goto('/rate.html'); await settled(page); return page; };
@@ -45,6 +45,18 @@ test('a score AniList refuses puts the show back and keeps the rest', async ({ s
   await expect(current(page)).toHaveText(refused);
   await expect(page.locator('.rate-count')).toContainText('3 to rate · 1 rated now');
   await expect.poll(() => scores(world)).toEqual([[9509, 7]]);
+});
+
+test('a score AniList saved but whose answer was lost is sent once, and reported as not saved', async ({ signIn, world, guard }) => {
+  const page = await open(await signIn('rider'));
+  world.lose('anilist', { match: saves, times: 1 }); // saved, then the answer is cut off after its headers
+  const show = await current(page).innerText();
+  await page.keyboard.press('9');
+  await expect(page.getByText(`Couldn't save ${show}: AniList returned an empty response.`)).toBeVisible();
+  expect(scores(world)).toEqual([[9508, 9]]); // AniList has the score
+  expect(guard.requests('anilist', saves)).toHaveLength(1);
+  await knownBug('a score whose answer was lost is put back in line as not saved, though AniList may have it (+ Planning calls this unconfirmed)',
+    async () => expect(await current(page).innerText()).not.toBe(show));
 });
 
 test('rating everything reaches the end of the line', async ({ signIn, world }) => {
