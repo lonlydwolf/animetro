@@ -4,7 +4,7 @@ import type { MediaList } from '../../backend/integrations/anilist/types.js';
 import { me, token, identity, type Identity } from '../../backend/account/index.js';
 import { esc } from '../shell/escape.js';
 import { STATUS } from '../shell/labels.js';
-import { listedStatus, slotState, isListStatus, saveChecked, type Checked, type Entry, type Lookup, type LookupOptions, type Save, type SlotState, type Who } from '../../backend/library/index.js';
+import { listedStatus, slotState, isListStatus, saveChecked, type Checked, type Entry, type Lookup, type LookupOptions, type Rechecked, type Save, type SavedEntry, type SlotState, type Who } from '../../backend/library/index.js';
 
 // The list slot on a gacha result: the status a show already has on your list, or "+ Planning" only when the show is
 // confirmed absent. Unknown gets no add, only a button to check again. `busy` greys the buttons while a check runs.
@@ -31,19 +31,91 @@ export function notSaved(r: Checked): string {
   return "Couldn't check your list just now, so nothing was saved. Try again in a moment.";
 }
 
+// What a + Planning did to each show it asked about:
+//   saved: AniList confirmed it is in Planning now;
+//   unchanged: it was already in Planning, so nothing was sent for it;
+//   conflict: it is on your list with another status (or changed since the page showed it), so it was left alone;
+//   unavailable: nothing was sent: the list couldn't be checked, AniList was busy, the account changed, nobody who can
+//     write is signed in, or the page no longer wanted the answer;
+//   unconfirmed: it was sent and AniList never confirmed it (its answer was lost, or it failed that show): it may or
+//     may not be in Planning. Only Check list (checkList()) finds out; nothing resends it.
+export type PlanOutcome = 'saved' | 'unchanged' | 'conflict' | 'unavailable' | 'unconfirmed';
+export function planOutcomes(r: Checked, ids: number[]): Map<number, PlanOutcome> {
+  const lost = new Set(r.unconfirmed);
+  return new Map(ids.map((id): [number, PlanOutcome] => {
+    if (r.saved.has(id)) return [id, 'saved'];
+    if (lost.has(id)) return [id, 'unconfirmed'];
+    if (r.changed.has(id)) return [id, r.changed.get(id)?.status === 'PLANNING' ? 'unchanged' : 'conflict'];
+    return [id, 'unavailable'];
+  }));
+}
+
+const CHECK = 'Check list to see; nothing is sent again by itself.';
+const was = (n: number) => (n === 1 ? 'was' : 'were');
 // What happened, in a sentence: "Added 3 to Planning; 2 were already on your list."
 export function planReport(r: Checked, asked: number): string {
   if (r.accountChanged) return ACCOUNT_CHANGED;
   if (r.rateLimited) return 'AniList is busy right now, so nothing was added. Try again in a moment.';
   if (r.readOnly) return 'Log in with AniList on My pass to add shows to your list.';
-  const added = r.saved.size, listed = r.changed.size, missed = r.unknown.length;
-  if (!added && !listed && missed && !r.error) return "Couldn't check your list, so nothing was added. Try again in a moment.";
-  if (!added && listed && !missed) return listed === 1 && asked === 1 ? "It's already on your list, so nothing was changed." : `${listed !== asked ? listed : listed === 2 ? 'Both' : `All ${listed}`} ${listed === 1 ? 'was' : 'were'} already on your list, so nothing was added.`;
+  const n = { saved: 0, unchanged: 0, conflict: 0, unavailable: 0, unconfirmed: 0 };
+  // every show the save was asked about, in whichever result it landed
+  const ids = [...new Set([...r.saved.keys(), ...r.changed.keys(), ...r.unknown, ...r.unconfirmed])];
+  for (const o of planOutcomes(r, ids).values()) n[o]++;
+  if (!ids.length) return 'Nothing was added.';
+  const listed = n.unchanged + n.conflict;
+  if (!n.saved && !listed && !n.unconfirmed && n.unavailable) return "Couldn't check your list, so nothing was added. Try again in a moment.";
+  if (!n.saved && !n.unavailable && !n.unconfirmed && listed) {
+    const where = n.conflict ? 'on your list' : 'in Planning';
+    return listed === 1 && asked === 1 ? `It's already ${where}, so nothing was changed.` : `${listed !== asked ? listed : listed === 2 ? 'Both' : `All ${listed}`} ${was(listed)} already ${where}, so nothing was added.`;
+  }
+  if (n.unconfirmed && n.unconfirmed === ids.length) return `AniList didn't answer, so ${n.unconfirmed === 1 ? 'it' : `the ${n.unconfirmed}`} may or may not have been added. ${CHECK}`;
   const parts: string[] = [];
-  if (added) parts.push(added === 1 && asked === 1 ? 'Added to Planning' : `Added ${added} to Planning`);
-  if (listed) parts.push(`${listed} ${listed === 1 ? 'was' : 'were'} already on your list`);
-  if (missed) parts.push(`${missed} didn't go through${r.error ? ` (${String(r.error.message).replace(/\.$/, '')})` : ''}; try again`);
-  return parts.join('; ') + '.';
+  if (n.saved) parts.push(n.saved === 1 && asked === 1 ? 'Added to Planning' : `Added ${n.saved} to Planning`);
+  if (n.unchanged) parts.push(`${n.unchanged} ${was(n.unchanged)} already in Planning`);
+  if (n.conflict) parts.push(`${n.conflict} ${was(n.conflict)} already on your list`);
+  if (n.unavailable) parts.push(`${n.unavailable} couldn't be checked, so ${n.unavailable === 1 ? 'it was' : 'they were'} not added; try again`);
+  if (n.unconfirmed) parts.push(`${n.unconfirmed} may or may not have been added (AniList didn't confirm ${n.unconfirmed === 1 ? 'it' : 'them'})`);
+  return parts.join('; ') + '.' + (n.unconfirmed ? ` ${CHECK}` : '');
+}
+
+// A page that offers + Planning from your list (Line): `list` is your entries as it knows them, `uncertain` the shows
+// a save may or may not have added. An uncertain show offers Check list, never + Planning, until a check settles it.
+export interface PlanView { list: Map<number, Entry | SavedEntry>; uncertain: Set<number> }
+// What a + Planning's result tells the page: saved and found entries go on the list, unconfirmed shows become uncertain.
+export function afterPlan(view: PlanView, r: Checked): void {
+  r.saved.forEach((e, id) => { view.list.set(id, e); view.uncertain.delete(id); });
+  r.changed.forEach((e, id) => { if (e) view.list.set(id, e); else view.list.delete(id); view.uncertain.delete(id); });
+  for (const id of r.unconfirmed) { view.list.delete(id); view.uncertain.add(id); }
+}
+// What a Check list of `ids` tells the page, and the sentence that says so. A check that couldn't read the list, or
+// read it as someone else, settles nothing: the shows stay uncertain. One whose entry came back with a status we
+// can't read is on your list, but as what is unknown, so it stays uncertain too.
+export function afterCheck(view: PlanView, ids: number[], r: Rechecked): string {
+  const one = ids.length === 1;
+  if (r.accountChanged) return 'You signed in as a different AniList account since that click, so your list wasn\'t checked.';
+  if (!r.list) return `Still couldn't check your list, so ${one ? 'it' : 'they'} may or may not have been added. Check again in a moment.`;
+  let added = 0, other = 0, absent = 0, odd = 0;
+  for (const id of ids) {
+    const e = r.list.get(id);
+    if (e && !isListStatus(e.status)) { odd++; continue; }
+    view.uncertain.delete(id);
+    if (!e) { view.list.delete(id); absent++; continue; }
+    view.list.set(id, e);
+    if (e.status === 'PLANNING') added++; else other++;
+  }
+  if (one) {
+    if (added) return 'Checked: it was added to Planning.';
+    if (other) return "Checked: it's on your list, so nothing more was changed.";
+    if (absent) return "Checked: it wasn't added, so you can add it now.";
+    return "Checked, but AniList didn't say what it is on your list. Check again in a moment.";
+  }
+  const parts = [
+    added && `${added} ${was(added)} added to Planning`,
+    other && `${other} ${other === 1 ? 'is' : 'are'} on your list`,
+    absent && `${absent} ${absent === 1 ? "wasn't" : "weren't"} added, so you can add ${absent === 1 ? 'it' : 'them'} now`,
+    odd && `${odd} couldn't be read; check again in a moment`,
+  ].filter(Boolean);
+  return `Checked: ${parts.join('; ')}.`;
 }
 
 // Everything gacha knows about your list, one record per show, so every card of a show shows the same thing.
@@ -92,7 +164,8 @@ export function planBoard({ rider = me, token: tok = token, identity: ident = id
     },
 
     // "+ Planning": 'added' once saved; 'rate-limited' if AniList refused it for now (nothing saved); otherwise the
-    // show's state now ('busy' if a save for it is already running)
+    // show's state now ('busy' if a save for it is already running). Rejects, with the sentence to show, when AniList
+    // never confirmed the save: the show is then unknown, so its card offers Check list.
     async add(id) {
       if (busy.has(id)) return 'busy';
       busy.add(id);
@@ -103,11 +176,12 @@ export function planBoard({ rider = me, token: tok = token, identity: ident = id
         if (r.stale || r.readOnly) return state(id);
         if (r.changed.has(id)) { info.set(id, { entry: r.changed.get(id), known: true }); return state(id); } // never overwrite it
         if (r.accountChanged) { record(id, null, false); return 'account-changed'; }
-        if (r.unknown.length && !r.error) { record(id, null, false); return 'unknown'; } // couldn't check
+        if (r.unknown.length) { record(id, null, false); return 'unknown'; } // couldn't check
         next(id); // a save was attempted: anything asked before it is out of date now
         // refused: nothing was done, so + Planning again; the next click runs the whole check again
         if (r.rateLimited) { info.set(id, { known: true }); return 'rate-limited'; }
-        if (r.error) { record(id, null, false); throw r.error; } // it may or may not have saved
+        // sent, never confirmed: it may or may not have saved. Only Check list now, never another + Planning by itself
+        if (r.unconfirmed.length || r.error) { record(id, null, false); throw new Error(planReport(r, 1)); }
         info.set(id, { entry: r.saved.get(id), known: true });
         return 'added';
       } finally { busy.delete(id); }

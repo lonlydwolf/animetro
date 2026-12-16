@@ -52,7 +52,7 @@ The tests' browsers, and the Mac driver, have one way out: the *guard* ([tests/s
 
 **Data is invented.** The shows and accounts are in [catalog.mjs](tests/support/catalog.mjs): `guest`, `rider` (can write), `other` (a second one), `reader` (a username, read only), `empty`, `large`, `private`. Never put a real profile, token or client ID in a fixture. It is always 12 May 2026, 10:00 UTC.
 
-**Things going wrong** are a call on the test's `world` ([world.mjs](tests/support/world.mjs)): `offline('anilist')`, `rateLimit('anilist', { seconds: 2 })`, `fail('simkl', { status: 500, match })`, `expired.add(token)`, and `hold('anilist', { match })`, which keeps an answer back until you `release()` it. Use `hold` for races; never sleep and hope. `world.writes` has every save that went through.
+**Things going wrong** are a call on the test's `world` ([world.mjs](tests/support/world.mjs)): `offline('anilist')`, `rateLimit('anilist', { seconds: 2 })`, `fail('simkl', { status: 500, match })`, `expired.add(token)`, `hold('anilist', { match })`, which keeps an answer back until you `release()` it, and `lose('anilist', { match })`, which lets the service do its part (a save is saved) and then cuts its answer off halfway, so the page can't read it. Use `hold` for races; never sleep and hope. `world.writes` has every save that went through.
 
 **Secrets are hidden** in everything a run writes: its output, reports, logs and recordings ([redact.mjs](tests/support/redact.mjs)). `[redacted]` in a failure stands for whatever followed a name like `token`, `client_id` or `code`, and it hides too much rather than too little. Playwright's own files for a failed test (trace, pictures, the page as text) hold the made-up logins as they are; a real one has no way in.
 

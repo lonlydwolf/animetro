@@ -101,12 +101,24 @@ test("who you are can't be read, or can't write: no lookup and no save", async (
   assert.deepEqual([gone.asks.length, gone.saves.length, ro.asks.length, ro.saves.length], [0, 0, 0, 0]);
 });
 
-test('a batch AniList only partly saves: report what went in and what did not', async () => {
+test('a batch AniList only partly saves: what it confirmed is saved, the rest unconfirmed (sent, maybe saved), never resent', async () => {
   const err = Object.assign(new Error('Saved 2 of 3. The rest didn\'t go through; try again.'), { saved: [1, 3] });
-  const r = rig(new Map(), { save: async () => { throw err; } });
+  let sent = 0;
+  const r = rig(new Map(), { save: async () => { sent++; throw err; } });
   const out = await addToPlanning([1, 2, 3], r.deps);
-  assert.deepEqual([[...out.saved.keys()], out.unknown], [[1, 3], [2]]);
-  assert.equal(planReport(out, 3), "Added 2 to Planning; 1 didn't go through (Saved 2 of 3. The rest didn't go through; try again); try again.");
+  assert.deepEqual([[...out.saved.keys()], out.unconfirmed, out.unknown], [[1, 3], [2], []]);
+  assert.equal(sent, 1);
+  assert.equal(planReport(out, 3), "Added 2 to Planning; 1 may or may not have been added (AniList didn't confirm it). Check list to see; nothing is sent again by itself.");
+});
+
+test('a save that fails after it was sent (no answer) is unconfirmed, not unknown; one refused before it went out is not', async () => {
+  let sent = 0;
+  const lost = rig(new Map(), { save: async () => { sent++; throw new Error("Couldn't reach AniList. Check your connection and try again."); } });
+  const out = await addToPlanning([1, 2], lost.deps);
+  assert.deepEqual([out.saved.size, out.unconfirmed, out.unknown, sent], [0, [1, 2], [], 1]);
+  assert.match(out.error.message, /Couldn't reach AniList/, 'progress saves still show what went wrong (notSaved)');
+  const busy = await addToPlanning([1], rig(new Map(), { save: async () => { throw new RateLimited(); } }).deps);
+  assert.deepEqual([busy.rateLimited, busy.unconfirmed, busy.unknown], [true, [], []]);
 });
 
 test('a save AniList confirms without saying what it saved keeps the status it was saved under', async () => {
@@ -118,7 +130,7 @@ test('a save AniList confirms without saying what it saved keeps the status it w
   const err = Object.assign(new Error('Saved 1 of 2.'), { saved: [1] });
   const r2 = rig(new Map([[1, entry(1, 'PAUSED', 3)], [2, entry(2, 'CURRENT', 0)]]), { save: async () => { throw err; } });
   const out2 = await saveChecked([{ id: 1, seen: entry(1, 'PAUSED', 3), change: { progress: 4 } }, { id: 2, seen: entry(2, 'CURRENT', 0), change: { progress: 1 } }], r2.deps);
-  assert.deepEqual([out2.saved.get(1), out2.unknown], [{ mediaId: 1, status: 'PAUSED', progress: 4 }, [2]]);
+  assert.deepEqual([out2.saved.get(1), out2.unconfirmed], [{ mediaId: 1, status: 'PAUSED', progress: 4 }, [2]]);
 });
 
 test('current() false after the lookup: dropped without saving', async () => {
