@@ -76,3 +76,26 @@ test('junctions: the spin-off moves back to the nearest shown stop before its ow
   assert.deepEqual(at(express, story), { tower: ['alt alt earlier'], tower2: ['spin spin'] });
   assert.deepEqual(at(rapid, story), { tower: ['alt alt earlier'], nightShift: ['spin spin'] });
 });
+
+test('a side story that names its parent only on its own side still comes after it in story order', async () => {
+  // Tower Prologue (9816) is an OVA released in October 2017, before anything else on the line. Its own relations say
+  // PARENT -> Signal Tower II; Signal Tower II has no SIDE_STORY back to it, so that one-way link is all that puts it
+  // after its parent. A line opened from Signal Tower never finds it: only a crawl from the prologue does.
+  const own = makeShows(), s = addSignalTower(own);
+  const prologue = {
+    ...s.staticSpecial, id: 9816, title: { english: 'Tower Prologue', romaji: 'Tower Prologue', native: '試験線 9816' },
+    season: 'FALL', seasonYear: 2017, startDate: { year: 2017, month: 10, day: 5 }, endDate: { year: 2017, month: 12, day: 24 },
+    relations: [{ relationType: 'PARENT', node: s.tower2 }],
+  };
+  own.set(prologue.id, prologue);
+  assert.ok(!s.tower2.relations.some(r => r.node.id === prologue.id), 'no link back from Signal Tower II');
+  const name = id => (id === prologue.id ? 'prologue' : NAME[id]);
+  const graph = await crawl(prologue.id, async ids => ids.map(id => asAnswer(own.get(id))).filter(Boolean));
+  const { stops, anchor } = classify(prologue.id, graph);
+  assert.equal(name(anchor.id), 'tower');
+  assert.equal(stops.find(m => m.id === prologue.id).role, 'side');
+  assert.deepEqual([...stops].sort(byDate).map(m => name(m.id)),
+    ['prologue', 'tower', 'staticSpecial', 'nightShift', 'recap', 'tower2', 'digest', 'shorts', 'zero', 'archive', 'fresh', 'upcoming', 'tower3']);
+  assert.deepEqual(storyOrder(stops).map(m => name(m.id)),
+    ['zero', 'tower', 'staticSpecial', 'recap', 'tower2', 'prologue', 'nightShift', 'digest', 'shorts', 'archive', 'fresh', 'upcoming', 'tower3']);
+});
