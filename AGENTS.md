@@ -56,7 +56,7 @@ The tests' browsers, and the Mac driver, have one way out: the *guard* ([tests/s
 
 **Secrets are hidden** in everything a run writes: its output, reports, logs and recordings ([redact.mjs](tests/support/redact.mjs)). `[redacted]` in a failure stands for whatever followed a name like `token`, `client_id` or `code`, and it hides too much rather than too little. Playwright's own files for a failed test (trace, pictures, the page as text) hold the made-up logins as they are; a real one has no way in.
 
-**A bug you find but shouldn't fix** goes in as `knownBug(why, check)`: the suite stays green, the summary lists it, and it fails once the bug is gone.
+**A bug you find but shouldn't fix** goes in as `knownBug(why, check)`: the suite stays green, the summary lists it, and it fails once the bug is gone (browser tests: from [fixtures.mjs](tests/e2e/fixtures.mjs); plain Node tests: `knownBug(t, why, check)` from [known-bug.mjs](tests/support/known-bug.mjs)).
 
 ### Asking the real services
 
