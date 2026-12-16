@@ -1,7 +1,7 @@
 // Every request to AniList goes through gql(): what it may answer from the cache, when it waits, whose token it carries,
 // and what an error means. Only backend features call it.
 import type { GqlError } from './types.js';
-import { cache, digest, PREFIX } from './cache.js';
+import { cache, digest, saves } from './cache.js';
 import { gate, track, waitUntil } from './rate-limit.js';
 import { account, logout, session, token, username } from '../../account/session.js';
 
@@ -68,19 +68,28 @@ export async function gql<T>(query: string, variables: Variables = {}, { fresh =
   if (sent) headers['Authorization'] = 'Bearer ' + sent;
   if (!retry && Date.now() < waitUntil(!reserved)) throw new RateLimited();
   await gate(!reserved); // with retry: false there's nothing to wait for by now
+  // A save may change your list from here on, whatever becomes of its answer (see saves in cache.ts). An answer about
+  // your list is kept only if no save overlapped its question.
+  if (mutation) saves.sent();
+  const asked = saves.mark();
   let res: Response;
+  let json: GqlResponse<T> = {};
   try {
-    res = await fetch(API, { method: 'POST', headers, body: JSON.stringify({ query, variables }) });
-  } catch {
-    throw new Error("Couldn't reach AniList. Check your connection and try again.");
+    try {
+      res = await fetch(API, { method: 'POST', headers, body: JSON.stringify({ query, variables }) });
+    } catch {
+      throw new Error("Couldn't reach AniList. Check your connection and try again.");
+    }
+    track(res);
+    if (res.status !== 429) json = await (res.json() as Promise<GqlResponse<T>>).catch((): GqlResponse<T> => ({}));
+  } finally {
+    if (mutation) saves.ended();
   }
-  track(res);
   if (res.status === 429) { // track() set the pause; the retry's own gate() waits it out, so waits never stack
     if (!retry) throw new RateLimited();
     if (tries > 0) return gql<T>(query, variables, { fresh, remember, reserved, foreign, tries: tries - 1 });
     throw new Error('AniList is turning requests away right now. Wait a minute and try again.');
   }
-  const json = await (res.json() as Promise<GqlResponse<T>>).catch((): GqlResponse<T> => ({}));
   const refused = json.errors?.find(e => e.status === 401 || /invalid token/i.test(e.message));
   if (refused && foreign) throw new AniListError(refused.message, refused.status);
   // A refusal can only be about the login this request carried. Sign out only if it carried one, and that exact login is
@@ -94,6 +103,6 @@ export async function gql<T>(query: string, variables: Variables = {}, { fresh =
   const first = json.errors?.[0];
   if (first && empty) throw new AniListError(first.message, first.status);
   if (!json.data) throw new Error('AniList returned an empty response.');
-  if (mutation) cache.clear(PREFIX + 'p.'); else if (!json.errors && remember) cache.set(key, json.data);
+  if (!mutation && !json.errors && remember && (!listBound || saves.quiet(asked))) cache.set(key, json.data);
   return json.data;
 }
