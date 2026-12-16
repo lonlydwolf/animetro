@@ -2,7 +2,8 @@
 // on Simkl is removed.
 // Docs: https://api.simkl.org (rules we follow: 1 write per second, batched, one request at a time).
 import { sleep, exclusive, LOCK } from './turns.js';
-import { KEY, get, put, syncOn, simklClient, tokens, held } from './settings.js';
+import { KEY, get, put, syncOn, simklClient, tokens, held, reach, paused } from './settings.js';
+import { BACKUP_SYNC } from './switch.js';
 import { API, access } from './login.js';
 import { requests, type LibraryRow, type SimklIds, type SyncPlan } from './plan.js';
 
@@ -25,6 +26,7 @@ const wrote = () => { lastWrite = Date.now(); put(KEY.wrote, String(lastWrite));
 interface CallState { renewed?: boolean; waited?: boolean; stale?: string; hold?: boolean }
 // Simkl's answer, or null when its body can't be read as JSON
 async function call<T>(path: string, body?: unknown, { renewed = false, waited = false, stale, hold = false }: CallState = {}): Promise<T | null> {
+  if (!BACKUP_SYNC) throw paused(); // before taking a turn, renewing or recording a write: paused sends and keeps nothing
   const attempt = async () => {
     // 1. credentials, renewing if due (may wait for the renewal lock and the network)
     const token = hold ? held() : await access(stale);
@@ -35,7 +37,7 @@ async function call<T>(path: string, body?: unknown, { renewed = false, waited =
     const client = simklClient();
     if (!syncOn() || !client || tokens()?.access !== token) throw new Error('Connect Simkl first.');
     if (body) wrote();
-    const res = await fetch(`${API}${path}${path.includes('?') ? '&' : '?'}client_id=${encodeURIComponent(client)}&${APP}`, {
+    const res = await reach(`${API}${path}${path.includes('?') ? '&' : '?'}client_id=${encodeURIComponent(client)}&${APP}`, {
       method: body ? 'POST' : 'GET',
       headers: { Authorization: 'Bearer ' + token, ...(body ? { 'Content-Type': 'application/json' } : {}) },
       body: body ? JSON.stringify(body) : undefined,
