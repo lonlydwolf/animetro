@@ -7,8 +7,8 @@ import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { gql } from '../../../../web/js/backend/integrations/anilist/gql.js';
 import { saveEntries } from '../../../../web/js/backend/library/save-entries.js';
-import { logout } from '../../../../web/js/backend/account/index.js';
-import { mapList } from '../../../../web/js/backend/map/index.js';
+import { logout, useUsername } from '../../../../web/js/backend/account/index.js';
+import { mapList, showCards } from '../../../../web/js/backend/map/index.js';
 import { knownBug } from '../../../support/known-bug.mjs';
 
 let reloads = 0, sent = [];
@@ -23,11 +23,18 @@ function held() {
   return { asked, reply: () => new Promise(r => { release = r; out(); }), release: res => release(res) };
 }
 const signedIn = () => localStorage.getItem('animetro.token');
+const savedName = () => localStorage.getItem('animetro.user');
 const INVALID = { errors: [{ message: 'Invalid token', status: 400 }], data: null }; // the fixtures' answer for an expired login
 const UNAUTHORIZED = { errors: [{ message: 'Unauthorized.', status: 401 }], data: null };
+const REFUSALS = [[INVALID, 400], [UNAUTHORIZED, 401]];
 // Shared carriage's question about a friend (backend/map/lists.ts): it carries your login, as `User` makes it personal
 const FRIEND = 106;
 const friendList = (errors, status) => json({ errors, data: { User: { mediaListOptions: { scoreFormat: 'POINT_10' } }, MediaListCollection: null } }, status);
+// A username-only rider: no login stored, so nothing goes out with a token
+const readOnly = () => { useUsername('test_reader'); reloads = 0; };
+// A 429 asking for a one-second break: the resend waits it out in gate(), which announces the wait before it starts
+const busy = () => new Response(JSON.stringify({ errors: [{ message: 'Too Many Requests.', status: 429 }], data: null }), { status: 429, headers: { 'Retry-After': '1' } });
+const duringWait = fn => { const on = () => { removeEventListener('ratelimit', on); fn(); }; addEventListener('ratelimit', on); };
 
 beforeEach(() => { logout(); localStorage.setItem('animetro.token', 'tok-a'); reloads = 0; sent = []; });
 
@@ -38,6 +45,17 @@ test('control: AniList refusing your own login (Invalid token, or a 401 error) s
     localStorage.setItem('animetro.token', 'tok-a'); reloads = 0;
     answer(() => json(body, status));
     await assert.rejects(gql('{Viewer{id}}', {}, { fresh: true }));
+    assert.equal(signedIn(), null);
+    assert.equal(reloads, 1);
+  }
+});
+
+test('control: your own list refused with your login, as My map asks for it, signs you out', async () => {
+  for (const [body, status] of REFUSALS) {
+    localStorage.setItem('animetro.token', 'tok-a'); reloads = 0; sent = [];
+    answer(() => json(body, status));
+    await assert.rejects(mapList(1));
+    assert.deepEqual(sent, ['Bearer tok-a']);
     assert.equal(signedIn(), null);
     assert.equal(reloads, 1);
   }
@@ -70,19 +88,81 @@ test("a 401 error about a friend's list (simulated: AniList's real answer is unk
     () => { assert.equal(signedIn(), 'tok-a'); assert.equal(reloads, 0); });
 });
 
+test('a 401 for a question sent without your login (the shows you would ride together) leaves you signed in', async () => {
+  answer(() => json(UNAUTHORIZED, 401));
+  await assert.rejects(showCards([7]), e => e.status === 401);
+  assert.deepEqual(sent, [null]);
+  assert.equal(signedIn(), 'tok-a');
+  assert.equal(reloads, 0);
+});
+
+// ---- a username-only rider has no login to lose ----------------------------------------------------------------------
+
+test('a username-only rider keeps the saved username whatever refusal comes back: none of their questions carried a login', async () => {
+  for (const [body, status] of REFUSALS) {
+    readOnly(); sent = [];
+    answer(() => json(body, status));
+    await assert.rejects(gql('query($n:String){User(name:$n){id}}', { n: 'test_reader' }, { fresh: true })); // who they are
+    await assert.rejects(mapList(7)); // their own list
+    await assert.rejects(mapList(FRIEND, { remember: false })); // a friend's
+    assert.deepEqual(sent, [null, null, null]);
+    assert.equal(savedName(), 'test_reader');
+    assert.equal(reloads, 0);
+  }
+});
+
 // ---- late answers: sent as account A, answered after B signed in -------------------------------------------------
 
-test("a late 'Invalid token' for A, answered after B signed in in another tab, signs B out", async t => {
+test("a late 'Invalid token' for A, answered after B signed in in another tab, leaves B signed in", async () => {
   const slow = held();
   answer(slow.reply);
   const late = gql('{Viewer{id}}', {}, { fresh: true }).catch(e => e);
   await slow.asked;
   localStorage.setItem('animetro.token', 'tok-b'); // another tab signs in as B, before this tab's storage event arrives
   slow.release(json(INVALID, 400));
-  await late;
+  assert.ok((await late) instanceof Error); // A's question still fails
   assert.deepEqual(sent, ['Bearer tok-a']); // the refusal was about A's login
-  await knownBug(t, "an error about A's expired login that arrives after B signed in clears B's login (gql() logs out whoever is signed in now)",
-    () => assert.equal(signedIn(), 'tok-b'));
+  assert.equal(signedIn(), 'tok-b');
+  assert.equal(reloads, 0); // B's own next request finds out whether B's login works
+});
+
+test('a late refusal for A, answered after this tab switched to a username or signed out, clears nothing', async () => {
+  for (const [body, status] of REFUSALS) {
+    for (const then of [() => useUsername('test_reader'), logout]) {
+      logout(); localStorage.setItem('animetro.token', 'tok-a'); reloads = 0; sent = [];
+      const slow = held();
+      answer(slow.reply);
+      const late = gql('{Viewer{id}}', {}, { fresh: true }).catch(e => e);
+      await slow.asked;
+      then();
+      const name = savedName();
+      slow.release(json(body, status));
+      await late;
+      assert.deepEqual(sent, ['Bearer tok-a']);
+      assert.equal(savedName(), name); // the username chosen meanwhile, if any, is kept
+      assert.equal(signedIn(), null);
+      assert.equal(reloads, 0);
+    }
+  }
+});
+
+test('a refusal is weighed once its answer is in, after any rate-limit wait: B, signed in during the wait, stays', async () => {
+  let n = 0;
+  answer(() => (n++ ? json(INVALID, 400) : busy()));
+  duringWait(() => localStorage.setItem('animetro.token', 'tok-b')); // B signs in while A's resend waits for its turn
+  await assert.rejects(gql('{Viewer{id}}', {}, { fresh: true }));
+  assert.deepEqual(sent, ['Bearer tok-a', 'Bearer tok-a']); // the resend left as A: its header was written before the wait
+  assert.equal(signedIn(), 'tok-b');
+  assert.equal(reloads, 0);
+});
+
+test('control: your own login refused after a rate-limit wait, still signed in as you, signs you out', async () => {
+  let n = 0;
+  answer(() => (n++ ? json(INVALID, 400) : busy()));
+  await assert.rejects(mapList(1));
+  assert.deepEqual(sent, ['Bearer tok-a', 'Bearer tok-a']);
+  assert.equal(signedIn(), null);
+  assert.equal(reloads, 1);
 });
 
 test("a late answer for A, arriving after B signed in, is never served to B from the cache", async () => {

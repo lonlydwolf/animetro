@@ -60,7 +60,8 @@ export async function gql<T>(query: string, variables: Variables = {}, { fresh =
   }
 
   const headers: Record<string, string> = { 'Content-Type': 'application/json', Accept: 'application/json' };
-  if (token() && personal) headers['Authorization'] = 'Bearer ' + token();
+  const sent = personal ? token() : null; // the login this request carries, if any
+  if (sent) headers['Authorization'] = 'Bearer ' + sent;
   if (!retry && Date.now() < waitUntil(!reserved)) throw new RateLimited();
   await gate(!reserved); // with retry: false there's nothing to wait for by now
   let res: Response;
@@ -76,7 +77,11 @@ export async function gql<T>(query: string, variables: Variables = {}, { fresh =
     throw new Error('AniList is turning requests away right now. Wait a minute and try again.');
   }
   const json = await (res.json() as Promise<GqlResponse<T>>).catch((): GqlResponse<T> => ({}));
-  if (json.errors?.some(e => e.status === 401 || /invalid token/i.test(e.message))) {
+  const refused = json.errors?.find(e => e.status === 401 || /invalid token/i.test(e.message));
+  // A refusal can only be about the login this request carried. Sign out only if it carried one, and that exact login is
+  // still the one signed in now that the answer is here, after every wait: one sent before another account (or a
+  // username) took over, or with no login at all, must not clear what is saved now.
+  if (refused && sent && sent === token()) {
     logout();
     location.reload();
   }
