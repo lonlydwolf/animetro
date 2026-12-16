@@ -8,7 +8,7 @@ import { esc, safeUrl, safeColor } from '../shell/escape.js';
 import { cover, tint, nsfw } from '../shell/cards.js';
 import { message, toast } from '../shell/messages.js';
 import { getProfile, pickPlanned, TIERS, type Current, type Ride } from '../../backend/profile/index.js';
-import { syncOn, simklConnected } from '../../backend/sync/index.js';
+import { BACKUP_SYNC, syncOn, simklConnected, simklStored } from '../../backend/sync/index.js';
 import { chime } from '../shell/chime.js';
 import { passCard, showCard } from '../sharing/share.js';
 import { picker } from '../shell/themes.js';
@@ -110,11 +110,11 @@ async function boot(): Promise<void> {
         <div><b>Ticket stubs</b><p class="hint" style="margin:0">Every show you've completed as a ticket stub, by the year you finished it. Share any one as a picture.</p></div>
         <span class="btn ghost">Open the album</span>
       </a>
-      <a class="tonight fy-link" href="sync.html" style="margin-top:12px">
+      ${BACKUP_SYNC ? `<a class="tonight fy-link" href="sync.html" style="margin-top:12px">
         <div><b>Backup sync <span class="tag${syncOn() ? ' s-COMPLETED' : ''}" style="font:700 .72rem var(--body);vertical-align:middle">${syncOn() ? (simklConnected() ? 'On, Simkl connected' : 'On') : 'Off'}</span></b>
           <p class="hint" style="margin:0">Copy your AniList list to Simkl when you press a button, as a backup next to MAL-Sync. Off until you turn it on.</p></div>
         <span class="btn ghost">${syncOn() ? 'Open' : 'Set up'}</span>
-      </a>
+      </a>` : ''}
     </section>`;
 
   $('#logout').onclick = () => { logout(); location.reload(); };
@@ -281,6 +281,19 @@ function connect(): void {
 const input = (f: HTMLFormElement, name: string) => f.elements.namedItem(name) as HTMLInputElement;
 
 if (loginRejected) toast("Ignored a login link this app didn't start. Log in from this page instead.");
+// Backup sync is paused, so My pass doesn't offer it. Someone who set it up before still finds the way to make this
+// browser forget their Simkl details, logged in or not, and even when AniList can't be reached.
+function simklLeftover(): void {
+  if (BACKUP_SYNC || !simklStored()) return;
+  const el = document.createElement('section');
+  el.innerHTML = `
+    <a class="tonight fy-link" href="sync.html">
+      <div><b>Backup sync <span class="tag" style="font:700 .72rem var(--body);vertical-align:middle">Paused</span></b>
+        <p class="hint" style="margin:0">Backup sync is paused, and Animetro sends Simkl nothing. This browser still keeps your Simkl details from before.</p></div>
+      <span class="btn ghost">Forget Simkl</span>
+    </a>`;
+  page.append(el);
+}
 // The livery picker sits at the bottom of My pass, logged in or not.
 function livery(): void {
   const el = document.createElement('section');
@@ -297,4 +310,4 @@ function stuck(err: unknown): void {
   $('#retry').onclick = () => location.reload();
   $('#logout').onclick = () => { logout(); location.reload(); };
 }
-boot().catch(stuck).finally(livery);
+boot().catch(stuck).finally(() => { simklLeftover(); livery(); });

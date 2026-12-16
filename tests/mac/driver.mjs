@@ -36,7 +36,7 @@ export function buildDriver(env = process.env) {
 }
 
 // Loaded is not ready: what each page shows once it has its data, or its reason for having none.
-const READY = { index: 'html[data-ready]', pass: '#uname, .ic-who, #page .btn', sync: '#on, #off', rate: '.rate-card, .rate-done, .fy-hero', explore: '#results a, #results p', departures: '#rows > *' };
+const READY = { index: 'html[data-ready]', pass: '#uname, .ic-who, #page .btn', sync: '#on, #off, #paused', rate: '.rate-card, .rate-done, .fy-hero', explore: '#results a, #results p', departures: '#rows > *' };
 
 // Runs in the page. Finds exactly one visible element, the way a person would have to.
 const FIND = `
