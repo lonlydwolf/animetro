@@ -39,12 +39,14 @@ export function notSaved(r: Checked): string {
 //     write is signed in, or the page no longer wanted the answer;
 //   unconfirmed: it was sent and AniList never confirmed it (its answer was lost, or it failed that show): it may or
 //     may not be in Planning. Only Check list (checkList()) finds out; nothing resends it.
-export type PlanOutcome = 'saved' | 'unchanged' | 'conflict' | 'unavailable' | 'unconfirmed';
+//   refused: it was sent and AniList answered that it didn't add it (r.error says why). Nothing was saved.
+export type PlanOutcome = 'saved' | 'unchanged' | 'conflict' | 'unavailable' | 'unconfirmed' | 'refused';
 export function planOutcomes(r: Checked, ids: number[]): Map<number, PlanOutcome> {
-  const lost = new Set(r.unconfirmed);
+  const lost = new Set(r.unconfirmed), refused = new Set(r.refused);
   return new Map(ids.map((id): [number, PlanOutcome] => {
     if (r.saved.has(id)) return [id, 'saved'];
     if (lost.has(id)) return [id, 'unconfirmed'];
+    if (refused.has(id)) return [id, 'refused'];
     if (r.changed.has(id)) return [id, r.changed.get(id)?.status === 'PLANNING' ? 'unchanged' : 'conflict'];
     return [id, 'unavailable'];
   }));
@@ -57,9 +59,9 @@ export function planReport(r: Checked, asked: number): string {
   if (r.accountChanged) return ACCOUNT_CHANGED;
   if (r.rateLimited) return 'AniList is busy right now, so nothing was added. Try again in a moment.';
   if (r.readOnly) return 'Log in with AniList on My pass to add shows to your list.';
-  const n = { saved: 0, unchanged: 0, conflict: 0, unavailable: 0, unconfirmed: 0 };
+  const n = { saved: 0, unchanged: 0, conflict: 0, unavailable: 0, unconfirmed: 0, refused: 0 };
   // every show the save was asked about, in whichever result it landed
-  const ids = [...new Set([...r.saved.keys(), ...r.changed.keys(), ...r.unknown, ...r.unconfirmed])];
+  const ids = [...new Set([...r.saved.keys(), ...r.changed.keys(), ...r.unknown, ...r.unconfirmed, ...r.refused])];
   for (const o of planOutcomes(r, ids).values()) n[o]++;
   if (!ids.length) return 'Nothing was added.';
   const listed = n.unchanged + n.conflict;
@@ -69,12 +71,15 @@ export function planReport(r: Checked, asked: number): string {
     return listed === 1 && asked === 1 ? `It's already ${where}, so nothing was changed.` : `${listed !== asked ? listed : listed === 2 ? 'Both' : `All ${listed}`} ${was(listed)} already ${where}, so nothing was added.`;
   }
   if (n.unconfirmed && n.unconfirmed === ids.length) return `AniList didn't answer, so ${n.unconfirmed === 1 ? 'it' : `the ${n.unconfirmed}`} may or may not have been added. ${CHECK}`;
+  const why = r.error?.message.replace(/\.$/, '') ?? 'no reason given';
+  if (n.refused && n.refused === ids.length) return `AniList didn't add ${n.refused === 1 ? 'it' : `the ${n.refused}`}: ${why}.`;
   const parts: string[] = [];
   if (n.saved) parts.push(n.saved === 1 && asked === 1 ? 'Added to Planning' : `Added ${n.saved} to Planning`);
   if (n.unchanged) parts.push(`${n.unchanged} ${was(n.unchanged)} already in Planning`);
   if (n.conflict) parts.push(`${n.conflict} ${was(n.conflict)} already on your list`);
   if (n.unavailable) parts.push(`${n.unavailable} couldn't be checked, so ${n.unavailable === 1 ? 'it was' : 'they were'} not added; try again`);
   if (n.unconfirmed) parts.push(`${n.unconfirmed} may or may not have been added (AniList didn't confirm ${n.unconfirmed === 1 ? 'it' : 'them'})`);
+  if (n.refused) parts.push(`AniList didn't add ${n.refused} (${why})`);
   return parts.join('; ') + '.' + (n.unconfirmed ? ` ${CHECK}` : '');
 }
 

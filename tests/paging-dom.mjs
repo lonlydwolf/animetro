@@ -8,7 +8,9 @@ export const supported = typeof mod.registerHooks === 'function';
 
 const GQL = `
 export const gql = (...a) => globalThis.__gql(...a);
-export class RateLimited extends Error {}`;
+export class RateLimited extends Error {}
+export class AniListError extends Error {}
+export class NotSent extends Error {}`;
 const ACCOUNT = `
 export const me = async () => globalThis.__me;
 export const identity = () => undefined;
