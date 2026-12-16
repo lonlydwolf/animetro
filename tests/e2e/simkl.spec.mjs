@@ -62,3 +62,30 @@ test('a renewed login and one Too Many Requests do not stop a backup', async ({ 
   expect(JSON.parse(await token(page)).access).toBe('synthetic-simkl-access');
   expect(world.simkl.writes.filter(w => w.path === '/sync/history')).toHaveLength(1);
 });
+
+// A backup that stops partway leaves Simkl with what was sent before the stop. Nothing resends by itself; Check reads
+// Simkl again and plans from what it has (the fixture's library doesn't take the writes in, so only the stop is shown).
+const writes = (guard, path) => guard.requests('simkl', r => r.method === 'POST' && r.url.includes(path));
+
+test('a backup Simkl fails partway stops there: what came before is kept, nothing after is sent, Check is offered', async ({ signIn, world, guard }) => {
+  const page = await open(await signIn('rider', connected));
+  world.fail('simkl', { status: 500, body: '{"error":"server_error"}', match: r => r.url.pathname === '/sync/add-to-list' });
+  await page.locator('#check').click();
+  await page.locator('#send').click();
+  await expect(page.locator('#progress')).toContainText('Simkl answered 500. Nothing after this point was sent. Press "Check what would change" again to pick up where it stopped.', { timeout: 15_000 });
+  expect(world.simkl.writes.map(w => w.path)).toEqual(['/sync/history']);
+  expect(writes(guard, '/sync/add-to-list')).toHaveLength(1); // sent once, not again
+  expect(writes(guard, '/sync/ratings')).toHaveLength(0);
+  await expect(page.locator('#check')).toBeEnabled();
+  expect(world.writes).toEqual([]); // AniList is never changed
+});
+
+test('a write whose answer is cut off after Simkl took it counts as sent: the backup goes on, nothing twice', async ({ signIn, world, guard }) => {
+  const page = await open(await signIn('rider', connected));
+  world.lose('simkl', { times: 1, match: r => r.url.pathname === '/sync/history' });
+  await page.locator('#check').click();
+  await page.locator('#send').click();
+  await expect(page.locator('#progress')).toContainText('Done.', { timeout: 15_000 });
+  expect(world.simkl.writes.map(w => w.path)).toEqual(['/sync/history', '/sync/add-to-list', '/sync/ratings']);
+  expect(writes(guard, '/sync/history')).toHaveLength(1);
+});
