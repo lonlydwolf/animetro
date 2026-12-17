@@ -4,7 +4,7 @@ import type { MediaList } from '../../backend/integrations/anilist/types.js';
 import { me, token, identity, type Identity } from '../../backend/account/index.js';
 import { esc } from '../shell/escape.js';
 import { STATUS } from '../shell/labels.js';
-import { listedStatus, slotState, isListStatus, saveChecked, type Checked, type Entry, type Lookup, type LookupOptions, type Rechecked, type Save, type SavedEntry, type SlotState, type Who } from '../../backend/library/index.js';
+import { checkList, listedStatus, setsEntry, slotState, isListStatus, saveChecked, type Checked, type Entry, type Fields, type Lookup, type LookupOptions, type Rechecked, type Save, type SavedEntry, type Settled, type SlotState, type Who } from '../../backend/library/index.js';
 
 // The list slot on a gacha result: the status a show already has on your list, or "+ Planning" only when the show is
 // confirmed absent. Unknown gets no add, only a button to check again. `busy` greys the buttons while a check runs.
@@ -23,12 +23,53 @@ export const describeEntry = (e: Pick<MediaList, 'status' | 'progress'> | null |
 
 // Why a single checked save didn't happen (when it wasn't saved and the entry hadn't changed).
 export const ACCOUNT_CHANGED = 'You signed in as a different AniList account since that click, so nothing was saved.';
-export function notSaved(r: Checked): string {
+// `sent` is the change that was asked for. One AniList never confirmed isn't "not saved": it may be.
+export function notSaved(r: Checked, sent: Fields): string {
   if (r.accountChanged) return ACCOUNT_CHANGED;
   if (r.rateLimited) return 'AniList is busy right now, so nothing was saved. Try again in a moment.';
-  if (r.error) return r.error.message;
+  if (r.unconfirmed.length) return `AniList didn't confirm ${sent.status ? 'the change to ' : ''}${intended(sent)}, so it may or may not be saved. ${CHECK}`;
+  if (r.refused.length) return `AniList didn't save that: ${why(r)}. Nothing was changed.`;
   if (r.readOnly) return 'Log in with AniList on My pass to change your list.';
   return "Couldn't check your list just now, so nothing was saved. Try again in a moment.";
+}
+
+const CHECK = 'Check list to see; nothing is sent again by itself.';
+const why = (r: Checked): string => r.error?.message.replace(/\.$/, '') ?? 'no reason given';
+
+// ---- a change AniList never confirmed (backend/library/unconfirmed.ts) -------------------------------------------
+/** A score as the page writes it, in the rider's own format. */
+export type ScoreWords = (score: number) => string | number;
+// What a change set, in words: "episode 5", "Completed, ep 12", "Paused", "a score of 9", "no score".
+export const intended = (sent: Fields, score: ScoreWords = String): string => [
+  sent.status ? `${STATUS[sent.status]}${sent.progress != null ? `, ep ${sent.progress}` : ''}` : sent.progress != null ? `episode ${sent.progress}` : '',
+  sent.score != null ? (sent.score ? `a score of ${score(sent.score)}` : 'no score') : '',
+].filter(Boolean).join(' and ');
+// The same as something a page offers to check: "Episode 5 may or may not be saved."
+export const mayBe = (sent: Fields): string => { const w = intended(sent); return `${w.charAt(0).toUpperCase()}${w.slice(1)} may or may not be saved.`; };
+// What AniList has for the show, of what the change was about: its entry, or its score.
+const has = (sent: Fields, now: Fields, score: ScoreWords): string => (setsEntry({ sent })
+  ? now.status === 'PLANNING' && !now.progress ? 'Planning' : describeEntry({ status: now.status ?? null, progress: now.progress ?? 0 })
+  : now.score ? `a score of ${score(now.score)}` : 'no score');
+// What a fresh read of your list found out about it: what AniList has, and if that isn't what you set, what you set.
+export function foundOut({ change: { sent }, outcome, now }: { change: Pick<Settled['change'], 'sent'> } & Pick<Settled, 'outcome' | 'now'>, score: ScoreWords = String): string {
+  if (outcome === 'saved') return `Saved: AniList has ${now ? has(sent, now, score) : intended(sent, score)}.`;
+  if (outcome === 'not-saved') return now && !setsEntry({ sent }) && !now.score ? 'Not saved: AniList still has no score for it.' : now ? `Not saved: AniList still has ${has(sent, now, score)}, not ${intended(sent, score)}.` : "Not saved: it still isn't on your list.";
+  return now ? `AniList has ${has(sent, now, score)} now, not your ${intended(sent, score).replace(/^an? /, '')}. It was left as it is.`
+    : `It isn't on your list any more, so AniList doesn't have your ${intended(sent, score).replace(/^an? /, '')}. Nothing was changed.`;
+}
+// Check list for one show a page shows: one fresh read, as the account that clicked, that sends nothing (checkList()).
+// entry: what your list has now (null: it isn't on it), or undefined if that couldn't be learned, and then the change
+// stays unconfirmed. settled: what became of the change, if this read settled it.
+export async function checkEntry(id: number): Promise<{ said: string; entry?: Entry | null; settled?: Settled }> {
+  const r = await checkList([id]);
+  if (r.accountChanged) return { said: NOT_CHECKED };
+  if (!r.list) return { said: "Still couldn't check your list, so it may or may not be saved. Check again in a moment." };
+  const entry = r.list.get(id) ?? null, settled = r.settled.filter(s => setsEntry(s.change)).at(-1);
+  const readable = !entry || (isListStatus(entry.status) && Number.isInteger(entry.progress));
+  return {
+    said: settled ? foundOut(settled) : readable ? `Checked: ${entry ? `AniList has ${has({ progress: 0 }, entry, String)}` : "it isn't on your list"}.` : "Checked, but AniList didn't say what it is on your list. Check again in a moment.",
+    ...(readable ? { entry } : {}), ...(settled ? { settled } : {}),
+  };
 }
 
 // What a + Planning did to each show it asked about:
@@ -52,7 +93,6 @@ export function planOutcomes(r: Checked, ids: number[]): Map<number, PlanOutcome
   }));
 }
 
-const CHECK = 'Check list to see; nothing is sent again by itself.';
 const was = (n: number) => (n === 1 ? 'was' : 'were');
 // What happened, in a sentence: "Added 3 to Planning; 2 were already on your list."
 export function planReport(r: Checked, asked: number): string {
@@ -71,20 +111,20 @@ export function planReport(r: Checked, asked: number): string {
     return listed === 1 && asked === 1 ? `It's already ${where}, so nothing was changed.` : `${listed !== asked ? listed : listed === 2 ? 'Both' : `All ${listed}`} ${was(listed)} already ${where}, so nothing was added.`;
   }
   if (n.unconfirmed && n.unconfirmed === ids.length) return `AniList didn't answer, so ${n.unconfirmed === 1 ? 'it' : `the ${n.unconfirmed}`} may or may not have been added. ${CHECK}`;
-  const why = r.error?.message.replace(/\.$/, '') ?? 'no reason given';
-  if (n.refused && n.refused === ids.length) return `AniList didn't add ${n.refused === 1 ? 'it' : `the ${n.refused}`}: ${why}.`;
+  if (n.refused && n.refused === ids.length) return `AniList didn't add ${n.refused === 1 ? 'it' : `the ${n.refused}`}: ${why(r)}.`;
   const parts: string[] = [];
   if (n.saved) parts.push(n.saved === 1 && asked === 1 ? 'Added to Planning' : `Added ${n.saved} to Planning`);
   if (n.unchanged) parts.push(`${n.unchanged} ${was(n.unchanged)} already in Planning`);
   if (n.conflict) parts.push(`${n.conflict} ${was(n.conflict)} already on your list`);
   if (n.unavailable) parts.push(`${n.unavailable} couldn't be checked, so ${n.unavailable === 1 ? 'it was' : 'they were'} not added; try again`);
   if (n.unconfirmed) parts.push(`${n.unconfirmed} may or may not have been added (AniList didn't confirm ${n.unconfirmed === 1 ? 'it' : 'them'})`);
-  if (n.refused) parts.push(`AniList didn't add ${n.refused} (${why})`);
+  if (n.refused) parts.push(`AniList didn't add ${n.refused} (${why(r)})`);
   return parts.join('; ') + '.' + (n.unconfirmed ? ` ${CHECK}` : '');
 }
 
 // A page that offers + Planning from your list (Line): `list` is your entries as it knows them, `uncertain` the shows
 // a save may or may not have added. An uncertain show offers Check list, never + Planning, until a check settles it.
+const NOT_CHECKED = "You signed in as a different AniList account since that click, so your list wasn't checked.";
 export interface PlanView { list: Map<number, Entry | SavedEntry>; uncertain: Set<number> }
 // What a + Planning's result tells the page: saved and found entries go on the list, unconfirmed shows become uncertain.
 export function afterPlan(view: PlanView, r: Checked): void {
@@ -97,7 +137,7 @@ export function afterPlan(view: PlanView, r: Checked): void {
 // can't read is on your list, but as what is unknown, so it stays uncertain too.
 export function afterCheck(view: PlanView, ids: number[], r: Rechecked): string {
   const one = ids.length === 1;
-  if (r.accountChanged) return 'You signed in as a different AniList account since that click, so your list wasn\'t checked.';
+  if (r.accountChanged) return NOT_CHECKED;
   if (!r.list) return `Still couldn't check your list, so ${one ? 'it' : 'they'} may or may not have been added. Check again in a moment.`;
   let added = 0, other = 0, absent = 0, odd = 0;
   for (const id of ids) {
@@ -185,6 +225,7 @@ export function planBoard({ rider = me, token: tok = token, identity: ident = id
         next(id); // a save was attempted: anything asked before it is out of date now
         // refused: nothing was done, so + Planning again; the next click runs the whole check again
         if (r.rateLimited) { info.set(id, { known: true }); return 'rate-limited'; }
+        if (r.refused.length) { info.set(id, { known: true }); throw new Error(planReport(r, 1)); } // and it says why
         // sent, never confirmed: it may or may not have saved. Only Check list now, never another + Planning by itself
         if (r.unconfirmed.length || r.error) { record(id, null, false); throw new Error(planReport(r, 1)); }
         info.set(id, { entry: r.saved.get(id), known: true });

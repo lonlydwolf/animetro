@@ -393,6 +393,21 @@ test('what one tab settles, the other open tabs hear too, if they are signed in 
   assert.equal(same.heard.length, 1, 'anything else is dropped');
 });
 
+test('every tab can tell what the one automatic check found out from what someone asked for', async () => {
+  const w = world(), hears = [], heard = [];
+  for (const i of [0, 1]) {
+    const tabs = { post: d => hears.forEach((f, j) => { if (j !== i) f(structuredClone(d)); }), hear: f => { hears[i] = f; } };
+    const t = unconfirmedStore({ storage: () => w.storage, now: () => w.clock.t, random: () => `r${++ids}`, locks: null, tabs, identity: () => A });
+    t.on({ settled: s => heard.push([i, s.change.media, s.auto]) });
+    if (i) { t.sending(A, [plus(1)]).settle(1, 'unconfirmed'); t.sending(A, [plus(2)]).settle(2, 'unconfirmed'); hears.tab = t; }
+  }
+  const there = { status: 'CURRENT', progress: 7 };
+  hears.tab.observe(101, T0, entries({ 1: there }), [], undefined, true);
+  hears.tab.observe(101, T0, entries({ 2: there }), []);
+  await Promise.resolve();
+  assert.deepEqual(heard.sort(), [[0, 1, true], [0, 2, undefined], [1, 1, true], [1, 2, undefined]]);
+});
+
 test('what a save\'s error says about AniList having done it', () => {
   assert.equal(fateOf(new RateLimited()), 'refused');
   assert.equal(fateOf(new NotSent('reloading')), 'unsent');

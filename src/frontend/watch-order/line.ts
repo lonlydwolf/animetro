@@ -10,8 +10,9 @@ import { nsfw, cover, tint } from '../shell/cards.js';
 import { toast, fail, listNote } from '../shell/messages.js';
 import { findSeries, getLine, buildItinerary, ROLE, type Itinerary, type Junction, type Level, type LineStop, type Order, type Stop } from '../../backend/watch-order/index.js';
 import { lineCard, showCard } from '../sharing/share.js';
-import { addToPlanning, checkList, riderList, type Entry, type SavedEntry } from '../../backend/library/index.js';
+import { addToPlanning, changes, checkList, openChanges, riderList, type Entry, type SavedEntry } from '../../backend/library/index.js';
 import { planReport, planSlot, afterPlan, afterCheck } from '../library/plan.js';
+import { toldHere } from '../library/notice.js';
 
 interface LineData {
   stops: LineStop[];
@@ -171,6 +172,19 @@ async function check(): Promise<void> {
   toast(said);
 }
 
+// A fresh read found out about one of them somewhere else: the one automatic check, here or in another tab. A check of
+// this page's own that is on its way says it itself.
+changes.on({ settled: s => {
+  const d = data, { change: c, now } = s;
+  if (!d || c.rider !== d.user?.id || !d.uncertain.has(c.media)) return;
+  toldHere(s);
+  if (planning) return;
+  const m = [...d.stops, ...d.transfers].find(x => x.id === c.media);
+  const said = afterCheck(d, [c.media], { list: new Map(now ? [[c.media, { mediaId: c.media, updatedAt: null, status: now.status ?? null, progress: now.progress ?? 0 }]] : []), accountChanged: false, settled: [] });
+  render();
+  toast(`${title(m)}: ${said}`);
+} });
+
 function shareCard(): void {
   if (!data || !shown) return;
   const { anchor, user } = data;
@@ -199,7 +213,10 @@ async function boot(): Promise<void> {
   const { stops, transfers, anchor, capped } = await getLine(id, { adult: prefs.adult, found: n => ($('#found').textContent = `${n} stop${n === 1 ? '' : 's'} found`) });
   // who you are or your list couldn't be read (error): the line still shows, without your progress or save buttons
   const { user, list, error: listError } = await riderList([...stops, ...transfers].map(m => m.id));
-  data = { stops, transfers, anchor, list, uncertain: new Set(), user, listError, capped };
+  // a + Planning AniList never confirmed, from before this page was opened, is still uncertain unless your list has the show
+  const open = user?.canWrite ? openChanges() : new Map<number, never>();
+  const uncertain = new Set([...stops, ...transfers].map(m => m.id).filter(m => open.get(m)?.before === null && !list.has(m)));
+  data = { stops, transfers, anchor, list, uncertain, user, listError, capped };
 
   if (tint(anchor, '')) document.documentElement.style.setProperty('--cover', tint(anchor, ''));
   document.title = `${title(anchor)} watch order · Animetro`;

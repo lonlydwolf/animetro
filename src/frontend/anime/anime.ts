@@ -15,10 +15,12 @@ import { adultGate } from '../shell/adult-gate.js';
 import { chime } from '../shell/chime.js';
 import { kitsuId, kitsuRange, rows, epState, episodeTotal, airedCount, recapMode, PAGE, type EpisodeRow, type EpState, type KitsuEpisode } from '../../backend/episodes/index.js';
 import { recapOn, recapPanel } from '../episodes/recap.js';
+import { holdFocus, refocus } from '../home/focus.js';
 import { memo } from './memo.js';
-import { saveChecked, riderList, nextEpisode, watchedUpTo, chooseStatus, listHistory, finishOdds, type Change, type Entry, type SavedEntry } from '../../backend/library/index.js';
+import { changes, openChanges, saveChecked, setsEntry, watchPending, riderList, nextEpisode, watchedUpTo, chooseStatus, listHistory, finishOdds, type Change, type Entry, type SavedEntry } from '../../backend/library/index.js';
 import { getAnime, streamingEpisodes, siteLinks, youtubeId, type AnimeMedia, type SiteLink } from '../../backend/anime/index.js';
-import { notSaved, describeEntry } from '../library/plan.js';
+import { checkEntry, foundOut, mayBe, notSaved, describeEntry } from '../library/plan.js';
+import { toldHere } from '../library/notice.js';
 import { jinglesOn, setJingles, onJinglesChange, findThemes, pickSource, withoutOgg, unplayable, lengthTrusted, type CanPlay, type Source, type Theme, type Themes } from '../../backend/jingles/index.js';
 
 header();
@@ -33,6 +35,9 @@ const LINE_RELATIONS: ReadonlySet<string> = new Set(['PREQUEL', 'SEQUEL', 'SIDE_
 const isStatus = (s: string): s is MediaListStatus => Object.hasOwn(STATUS, s);
 
 let media: AnimeMedia | undefined, entry: Entry | SavedEntry | undefined, user: Rider | null = null;
+// What was found out about a change AniList never confirmed, if it wasn't saved as you set it: said beside the controls
+// until you change the show again.
+let note = '';
 let listError: unknown; // who you are or your list couldn't be read, so the page is read-only
 
 async function boot(): Promise<void> {
@@ -154,6 +159,13 @@ async function boot(): Promise<void> {
   renderListControls();
   void jingles();
   recap(qs().get('recap') === '1');
+  let was = openChanges().get(id)?.id; // it can open or go without being settled here: in another tab, or after its 7 days
+  watchPending(() => {
+    const now = openChanges().get(id)?.id;
+    if (now === was) return;
+    was = now;
+    if (!saving) redrawEntry();
+  });
   if (hasEps) tab(qs().get('tab') === 'episodes' && qs().get('recap') !== '1' ? 'episodes' : 'overview', false); // a recap link opens Overview
   odds().catch(() => {}); // a nice-to-have: stay quiet if it fails
 }
@@ -206,12 +218,17 @@ function renderListControls(): void {
   if (!user.canWrite) { el.innerHTML = entry ? `<span class="tag s-${esc(entry.status)}">${statusLabel(entry.status)}, ep ${entry.progress}</span>` : ''; return; }
   // total = episodes out so far, for the stepper; only a known final count completes the show (backend/library)
   const total = m.episodes || (m.nextAiringEpisode ? m.nextAiringEpisode.episode - 1 : 0);
+  // a change AniList never confirmed: what your list has isn't known, so there's Check list and nothing to change yet
+  const unsure = openChanges().get(id), off = unsure || saving ? ' disabled' : '';
   el.innerHTML = `
-    <select id="status" aria-label="List status">
+    <select id="status" aria-label="List status"${off}>
       <option value="">Add to list…</option>
       ${Object.entries(STATUS).map(([k, v]) => `<option value="${k}"${entry?.status === k ? ' selected' : ''}>${v}</option>`).join('')}
     </select>
-    ${entry ? `<span class="stepper">Ep ${entry.progress}${total ? ` / ${total}` : ''}${entry.progress !== undefined && (entry.progress ?? 0) < Math.min(total || Infinity, airedCount(m) ?? Infinity) ? ' <button id="plus" aria-label="Watched one more episode">+1</button>' : ''}</span>` : ''}`;
+    ${entry ? `<span class="stepper">Ep ${entry.progress}${total ? ` / ${total}` : ''}${entry.progress !== undefined && (entry.progress ?? 0) < Math.min(total || Infinity, airedCount(m) ?? Infinity) && !unsure ? ` <button id="plus" aria-label="Watched one more episode"${off}>+1</button>` : ''}</span>` : ''}
+    ${unsure ? `<span class="unsure">${esc(mayBe(unsure.sent))} <button class="tag" id="check"${saving ? ' disabled' : ''}>↻ Check list</button></span>` : note ? `<span class="unsure">${esc(note)}</span>` : ''}`;
+  const check = $maybe<HTMLButtonElement>('#check');
+  if (check) check.onclick = () => void recheck();
   $<HTMLSelectElement>('#status').onchange = e => {
     const v = (e.target as HTMLSelectElement).value;
     if (isStatus(v)) void save(chooseStatus(v, m));
@@ -232,7 +249,8 @@ let saving = false;
 async function save(change: Change): Promise<void> {
   if (saving) return;
   saving = true;
-  document.querySelectorAll<HTMLButtonElement | HTMLSelectElement>('#status, #plus, [data-upto]').forEach(b => (b.disabled = true));
+  note = '';
+  const back = lockControls(document.activeElement);
   const r = await saveChecked([{ id, seen: entry, change }]);
   const now = r.saved.get(id);
   if (now) {
@@ -242,12 +260,47 @@ async function save(change: Change): Promise<void> {
   } else if (r.changed.has(id)) {
     entry = r.changed.get(id) || undefined;
     toast(`Your list changed somewhere else: this show is ${describeEntry(entry)} now. Nothing was changed here.`);
-  } else toast(notSaved(r));
+  } else toast(notSaved(r, change));
   saving = false;
+  redrawEntry();
+  if (r.unconfirmed.length) back(); // the control you used is off now: go to Check list, not to the top of the page
+}
+// The controls go off while a save or a check is on its way. Returns what puts focus back on them after the redraw, if
+// it was on `from` and you haven't moved it since.
+const CONTROLS = '#status, #plus, #check, [data-upto]';
+function lockControls(from: Element | null): () => void {
+  const hold = from?.matches(CONTROLS) ? holdFocus(document, $('#page'), from) : null;
+  document.querySelectorAll<HTMLButtonElement | HTMLSelectElement>(CONTROLS).forEach(b => (b.disabled = true));
+  return () => refocus(document, hold?.settle(() => null, ['#check', '#status']) ?? []);
+}
+function redrawEntry(): void {
   renderListControls();
   recap();
   if (eps.rows) drawEps();
 }
+// Check list: one fresh read of the show, which sends nothing (checkEntry()); the controls show what it found.
+async function recheck(): Promise<void> {
+  if (saving) return;
+  saving = true;
+  const back = lockControls(document.activeElement);
+  const r = await checkEntry(id);
+  if (r.entry !== undefined) entry = r.entry ?? undefined;
+  if (r.settled) note = r.settled.outcome === 'saved' ? '' : r.said;
+  toast(r.said);
+  saving = false;
+  redrawEntry();
+  back();
+}
+// A fresh read found out about the change somewhere else: the one automatic check, here or in another tab.
+changes.on({ settled: s => {
+  if (s.change.media !== id || s.change.rider !== user?.id || !setsEntry(s.change)) return;
+  toldHere(s);
+  if (saving) return; // the save or check on its way says what there is
+  entry = s.now ? { ...entry, mediaId: id, updatedAt: entry?.updatedAt ?? null, status: s.now.status ?? null, progress: s.now.progress ?? 0 } : undefined;
+  note = s.outcome === 'saved' ? '' : foundOut(s);
+  toast(foundOut(s));
+  redrawEntry();
+} });
 
 // ---- Welcome Back Carriage (frontend/episodes/recap.ts) ---------------------------------------
 // Paused shows (or watched ones, if you opted in) open it; otherwise a "Need a recap?" button does. ?recap=1 opens it.
@@ -485,7 +538,7 @@ type Row = EpisodeRow & { state: EpState };
 function drawEps(): void {
   const m = media, shown = eps.rows;
   if (!m || !shown) return; // drawn once a range has loaded
-  const progress = entry?.progress || 0, canMark = user?.canWrite;
+  const progress = entry?.progress || 0, canMark = user?.canWrite && !openChanges().has(id);
   const list = shown.map((r): Row => ({ ...r, state: epState(r, progress) }));
   const when = ({ state, at, unknown }: Row) => (state === 'upcoming' ? (at !== null && at > Date.now() ? `airs in <span data-at="${at / 1000}">${countdown(at / 1000 - Date.now() / 1000)}</span>` : unknown ? 'air date unknown' : 'not aired yet')
     : at ? new Date(at).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : '');

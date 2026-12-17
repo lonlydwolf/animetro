@@ -217,6 +217,6 @@ async function recheck(ids: number[], { identity: who = identity, lookup = liste
   // the automatic check is one request: one AniList turns away (429) isn't sent again, and the changes stay open
   const mine = await lookup({ id: as.riderId, canWrite: as.canWrite }, ask, undefined, { viewer: true, fresh: true, reserved: true, ...(claim ? { retry: false } : {}) }).catch(() => null);
   if (moved()) return { ...out, accountChanged: true }; // an answer for someone who isn't signed in now
-  const settled = mine && as.canWrite && as.riderId != null ? changes.observe(as.riderId, asked, mine, ask.filter(id => !mine.has(id))) : [];
+  const settled = mine && as.canWrite && as.riderId != null ? changes.observe(as.riderId, asked, mine, ask.filter(id => !mine.has(id)), undefined, !!claim) : [];
   return { ...out, list: mine, settled };
 }

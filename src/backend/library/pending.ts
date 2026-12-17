@@ -21,9 +21,11 @@ export function pendingChanges({ changes = kept, identity: who = identity, now =
 }
 /** The fields of an entry that show pages and cards change: what they say about a show is never about its score. */
 export const ENTRY: readonly Field[] = ['status', 'progress'];
-/** The latest change of a show's status or progress that AniList never confirmed and a read can find out about. */
-export const openChange = (media: number, deps?: Deps): Unconfirmed | undefined =>
-  pendingChanges(deps).filter(p => p.stage === 'open' && p.change.media === media && ENTRY.some(k => p.change.sent[k] != null)).at(-1)?.change;
+/** Whether a change set a show's status or progress (and not only its score). */
+export const setsEntry = (c: Pick<Unconfirmed, 'sent'>): boolean => ENTRY.some(k => c.sent[k] != null);
+/** By show, its latest change of status or progress that AniList never confirmed and a read can find out about. */
+export const openChanges = (deps?: Deps): Map<number, Unconfirmed> =>
+  new Map(pendingChanges(deps).filter(p => p.stage === 'open' && setsEntry(p.change)).map(p => [p.change.media, p.change]));
 
 const timeouts: Timer = { set: (fn, ms) => setTimeout(fn, ms), clear: t => clearTimeout(t as ReturnType<typeof setTimeout>) };
 /**

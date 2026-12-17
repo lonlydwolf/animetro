@@ -3,7 +3,7 @@
 import '../../setup.mjs';
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { pendingChanges, openChange, watchPending, showNames, unconfirmedStore, KEEP } from '../../../web/js/backend/library/index.js';
+import { pendingChanges, openChanges, watchPending, showNames, unconfirmedStore, KEEP } from '../../../web/js/backend/library/index.js';
 import { FLIGHT, SETTLE } from '../../../web/js/backend/library/unconfirmed-rules.js';
 
 const T0 = Date.UTC(2026, 4, 12, 10);
@@ -39,15 +39,14 @@ test('a change is open once its request is over; one on its way isn\'t; one whos
   assert.deepEqual(await stages(), [], 'nor for a username');
 });
 
-test('openChange: a show\'s latest open change of status or progress, not its score', () => {
+test('openChanges: a show\'s latest open change of status or progress, not its score', () => {
   const b = browser(), t = b.tab(), d = b.deps(t);
   t.sending(A, [{ media: 1, sent: { score: 8 }, before: { score: 0 } }]).settle(1, 'unconfirmed');
-  assert.equal(openChange(1, d), undefined);
+  assert.equal(openChanges(d).size, 0);
   t.sending(A, [plus(1)]).settle(1, 'unconfirmed');
   b.t++;
   t.sending(A, [{ media: 1, sent: { status: 'PAUSED' }, before: { status: 'CURRENT', progress: 4 } }]).settle(1, 'unconfirmed');
-  assert.deepEqual(openChange(1, d)?.sent, { status: 'PAUSED' });
-  assert.equal(openChange(2, d), undefined);
+  assert.deepEqual([...openChanges(d)].map(([id, c]) => [id, c.sent]), [[1, { status: 'PAUSED' }]]);
 });
 
 test('watchPending: told when a change comes, can be checked, is settled in another tab, or is forgotten; then it rests', async () => {
@@ -78,24 +77,30 @@ test('watchPending: told when a change comes, can be checked, is settled in anot
   assert.equal(seen.length, n);
 });
 
-test('showNames: every show in one public request, 50 at most in each; what can\'t be read is left out', async () => {
+test('showNames: the names this tab lacks, 50 at most in each public request; never waited for or sent again', async () => {
   const asked = [];
-  let down = false;
+  let status = 200;
   globalThis.fetch = async (_, o) => {
     const { variables: v } = JSON.parse(o.body);
-    asked.push([v.ids.length, o.headers.Authorization]);
-    if (down) return new Response('{}', { status: 500 });
+    asked.push([v.ids, o.headers.Authorization]);
+    if (status !== 200) return new Response('{}', { status, headers: { 'Retry-After': '30' } });
     return new Response(JSON.stringify({ data: { Page: { media: v.ids.filter(id => id !== 2).map(id => ({ id, title: { english: `Show ${id}` }, isAdult: false })) } } }));
   };
   localStorage.setItem('animetro.token', 'secret');
-  const names = await showNames([3, 1, 2, 3]);
-  assert.deepEqual([...names.keys()], [1, 3]);
-  await showNames([1, 2, 3]);
-  assert.deepEqual(asked, [[3, undefined]], 'one request, without the login, and the same question is not asked twice');
-  await showNames(Array.from({ length: 60 }, (_, i) => i + 10));
-  assert.deepEqual(asked.slice(1).map(a => a[0]), [50, 10]);
-  down = true;
-  assert.equal((await showNames([999])).size, 0);
+  assert.deepEqual([...(await showNames([3, 1, 2, 3])).keys()], [3, 1], 'one AniList has no name for is left out');
+  assert.deepEqual(asked, [[[3, 1, 2], undefined]], 'one request, without the login');
+  assert.deepEqual([...(await showNames([1, 3])).keys()], [1, 3]);
+  assert.equal(asked.length, 1, 'names the tab has are not asked for');
+  await showNames([1, ...Array.from({ length: 60 }, (_, i) => i + 10)]);
+  assert.deepEqual(asked.slice(1).map(a => a[0].length), [50, 10]);
   assert.equal((await showNames([])).size, 0);
+  status = 500;
+  assert.equal((await showNames([999])).size, 0);
+  assert.equal(asked.length, 4, 'a failed one is not sent again');
+  status = 429;
+  assert.equal((await showNames([999, 1])).size, 1, 'rate-limited: it has what it had');
+  assert.equal(asked.length, 5, 'and is not sent again');
+  await showNames([999]);
+  assert.equal(asked.length, 5, 'nor sent at all while AniList asks for a pause');
   localStorage.removeItem('animetro.token');
 });

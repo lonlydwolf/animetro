@@ -54,8 +54,11 @@ export function fateOf(err: unknown): Exclude<Fate, 'saved'> {
   return 'unconfirmed';
 }
 
-/** A change a read settled: what it did, and the entry the read found (null: not on the list). */
-export interface Settled { change: Unconfirmed; outcome: Outcome; now: Fields | null }
+/**
+ * A change a read settled: what it did, and the entry the read found (null: not on the list). auto: the one automatic
+ * check found out, so nobody was waiting for it.
+ */
+export interface Settled { change: Unconfirmed; outcome: Outcome; now: Fields | null; auto?: true }
 /** The changes one save is sending, until each one's fate is known. */
 export interface Flight {
   /** How the save ended for `media`. Anything but unconfirmed crosses its change off. */
@@ -68,9 +71,9 @@ export interface Changes {
   /**
    * A fresh read of `rider`'s list, asked at `askedAt` as that account with a confirmed login: `read` is the entries it
    * found, `absent` the shows it confirms aren't on the list, `fields` what it asked for. Settles the changes it shows
-   * the outcome of (any that were over before it was asked), and returns them.
+   * the outcome of (any that were over before it was asked), and returns them. auto: it was the one automatic check.
    */
-  observe(rider: number, askedAt: number, read: ReadonlyMap<number, Fields>, absent: readonly number[], fields?: readonly Field[]): Settled[];
+  observe(rider: number, askedAt: number, read: ReadonlyMap<number, Fields>, absent: readonly number[], fields?: readonly Field[], auto?: boolean): Settled[];
   /** The signed-in account's unconfirmed changes, oldest first: none unless it is signed in with a confirmed login. */
   list(who?: Identity): Unconfirmed[];
   /** Marks the automatic check of these changes as used (once each, ever); returns the ones this claimed. */
@@ -148,7 +151,7 @@ function settledThere(x: unknown): Settled | null {
   const s = x as Partial<Settled> | null | undefined, c = s?.change, outcome = s?.outcome;
   const change = c && parse(keyOf(c.rider, c.id), JSON.stringify(c)), now = s?.now === null ? null : fields(s?.now);
   if (!change || (s?.now !== null && !now) || (outcome !== 'saved' && outcome !== 'not-saved' && outcome !== 'differs')) return null;
-  return { change, outcome, now };
+  return { change, outcome, now, ...(s?.auto === true ? { auto: true } : {}) };
 }
 const pick = (f: Fields | null | undefined): Fields | null => (f ? Object.fromEntries(FIELDS.filter(k => f[k] !== undefined).map(k => [k, f[k]])) : null);
 
@@ -275,7 +278,7 @@ export function unconfirmedStore({ storage = () => localStorage, now = Date.now,
       };
     },
 
-    observe(rider, askedAt, entries, absent, fields = FIELDS) {
+    observe(rider, askedAt, entries, absent, fields = FIELDS, auto = false) {
       const gone = new Set(absent), out: Settled[] = [];
       for (const c of all()) {
         if (c.rider !== rider || away(c) || !provable(c, askedAt) || (landedBy.get(keyOf(c.rider, c.id)) ?? 0) > askedAt) continue;
@@ -286,7 +289,7 @@ export function unconfirmedStore({ storage = () => localStorage, now = Date.now,
         remove(keyOf(c.rider, c.id));
         // settled for good: if the page that sent it writes it back late (it hadn't seen this yet), it doesn't count
         put(doneKey(c.rider, c.id), { at: now(), until: c.until });
-        out.push({ change: c, outcome, now: entry && pick(Object.fromEntries(fields.map(k => [k, entry[k]]))) });
+        out.push({ change: c, outcome, now: entry && pick(Object.fromEntries(fields.map(k => [k, entry[k]]))), ...(auto ? { auto: true } : {}) });
       }
       if (out.length) { tell(out); tabs?.post(out); }
       return out;

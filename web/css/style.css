@@ -185,6 +185,11 @@ html { scroll-padding-top: calc(var(--header-h) + 13px); }
 /* a list change waiting its turn or being checked (plan.js saves one at a time) */
 button.tag:disabled, #status:disabled { opacity: .5; cursor: progress; }
 button.tag.add:disabled:hover { background: transparent; color: var(--platform); }
+/* a list change AniList never confirmed: what it was, next to Check list */
+button[data-check], button[data-recheck] { cursor: pointer; }
+button[data-check].tag:hover:not(:disabled, [aria-disabled=true]) { box-shadow: inset 0 0 0 1px var(--platform); }
+[aria-disabled=true] { opacity: .5; cursor: progress; }
+.unsure { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 6px 0 0; color: var(--dim); font-size: .85rem; line-height: 1.5; overflow-wrap: anywhere; }
 .s-COMPLETED { background: #00a65033 !important; color: color-mix(in srgb, #00a650 55%, var(--ink)) !important; }
 .s-CURRENT, .s-REPEATING { background: #00a7db33 !important; color: color-mix(in srgb, #00a7db 55%, var(--ink)) !important; }
 .s-PLANNING { background: #9b7cb633 !important; color: color-mix(in srgb, #9b7cb6 55%, var(--ink)) !important; }
@@ -196,10 +201,19 @@ button.tag.add:disabled:hover { background: transparent; color: var(--platform);
 
 .toast {
   position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 20px); opacity: 0; z-index: 100;
-  background: var(--platform); color: var(--night); font-weight: 700; padding: 10px 20px; border-radius: 99px;
-  transition: .25s; pointer-events: none; max-width: calc(100vw - 32px); text-align: center;
+  background: var(--platform); color: var(--night); font-weight: 700; padding: 10px 20px; border-radius: 24px;
+  transition: .25s; pointer-events: none; width: max-content; max-width: min(100vw - 32px, 640px); text-align: center;
 }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
+/* what the automatic check found out about a change this page doesn't show: stays until dismissed, under the toast */
+.notice { position: fixed; right: 16px; bottom: 16px; z-index: 90; width: min(380px, 100vw - 32px); margin: 0; }
+.notice > div { padding: 14px 16px; border-radius: 16px; background: var(--tunnel); color: var(--ink); box-shadow: inset 0 0 0 1px var(--rail), 0 18px 40px #0006; }
+.notice ul { list-style: none; margin: 0 0 12px; padding: 0; max-height: 40vh; overflow-y: auto; }
+.notice li { overflow-wrap: anywhere; font-size: .92rem; line-height: 1.5; }
+.notice li + li { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--rail); }
+.notice b { display: block; }
+.notice li a { display: inline-block; color: var(--platform); font-weight: 700; }
+.notice .btn { padding: 7px 16px; font-size: .9rem; }
 
 /* ---------- poster cards ---------- */
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 26px 18px; }
@@ -253,6 +267,22 @@ button.tag.add:disabled:hover { background: transparent; color: var(--platform);
 .journey div { flex: 1; min-width: 0; }
 .journey b { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .journey small { color: var(--dim); }
+.journey .unsure { display: block; margin: 2px 0 0; }
+.journey .unsure:empty { display: none; }
+/* My pass: changes AniList never confirmed. One list, a row each, its button under the text on a phone */
+.pending .section-head { margin-bottom: 6px; }
+.pending .section-head .tag { font: 700 .85rem var(--body); vertical-align: middle; }
+.pending ul, .rate-confirm ul { list-style: none; margin: 0; padding: 4px 16px; border-radius: 14px; background: var(--tunnel); }
+.pending li, .rate-confirm li { display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 12px 0; }
+.pending li + li, .rate-confirm li + li { border-top: 1px solid var(--rail); }
+.pending li > div, .rate-confirm li > span { min-width: 0; overflow-wrap: anywhere; }
+.pending li a, .rate-confirm li a { color: var(--ink); text-decoration: none; }
+.pending li a:hover, .rate-confirm li a:hover { color: var(--platform); }
+.pending li small, .rate-confirm li small { display: block; color: var(--dim); font-size: .88rem; }
+.pending li p { margin: 4px 0 0; font-size: .92rem; }
+.pending li .tag, .rate-confirm li .tag { flex: none; padding: 6px 14px; }
+.pending-said { margin: 10px 0 0; min-height: 1.5em; color: var(--dim); font-size: .92rem; }
+@media (max-width: 480px) { .pending li, .rate-confirm li { flex-direction: column; align-items: flex-start; } }
 .bar { height: 8px; border-radius: 99px; background: var(--rail); overflow: hidden; margin: 6px 0; }
 .bar i { display: block; height: 100%; background: var(--c, var(--platform)); border-radius: 99px; }
 
@@ -1089,6 +1119,11 @@ kbd { font: 700 .7rem var(--body); color: var(--dim); padding: 0 6px; border-rad
 @media (hover: none) { kbd, .rate-keys { display: none; } }
 .rate-next h3, .rate-log h3 { font-size: 1rem; color: var(--dim); margin-bottom: 12px; }
 .rate-next, .rate-log { margin-top: 32px; }
+.rate-confirm { margin-top: 32px; }
+.rate-confirm .section-head { margin-bottom: 6px; align-items: center; }
+.rate-confirm h3 { font-size: 1rem; color: var(--dim); }
+.rate-has { margin: 0 0 6px; font-weight: 700; }
+#rate-has:empty { display: none; }
 .rate-next div, .rate-log div { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
 .rate-next button { padding: 0; border: 0; background: none; cursor: pointer; border-radius: 8px; transition: transform .15s; }
 .rate-next button:hover { transform: translateY(-4px); }

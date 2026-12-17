@@ -13,14 +13,19 @@ import { chime, soundOn, setSound } from '../shell/chime.js';
 import { recapOn, setRecap } from '../episodes/recap.js';
 import { holdFocus, refocus } from './focus.js';
 import { refreshes } from './refresh.js';
-import { saveChecked, nextEpisode, markCompleted, watchingLists, type WatchEntry, type WatchLists } from '../../backend/library/index.js';
-import { describeEntry, notSaved } from '../library/plan.js';
+import { changes, openChanges, saveChecked, setsEntry, nextEpisode, markCompleted, watchingLists, watchPending, type Fields, type Unconfirmed, type WatchEntry, type WatchLists } from '../../backend/library/index.js';
+import { checkEntry, describeEntry, foundOut, mayBe, notSaved } from '../library/plan.js';
+import { toldHere } from '../library/notice.js';
 
 header();
 const page = $('#page');
 let user: Rider | null = null, riding: WatchEntry[] = [], planning: WatchEntry[] = [], paused: WatchEntry[] = [], budget = 0;
 const pending = new Set<number>(); // shows with a save on its way; their buttons stay off across redraws
-let saves = 0; // +1 saves started; a refresh that overlaps one is dropped, its data may predate the save
+let saves = 0; // +1 saves (and checks) started; a refresh that overlaps one is dropped, its data may predate it
+// Changes AniList never confirmed: the shows with one open as the page last drew them, and what was found out about
+// those that weren't saved as you set them (kept on the card until you change the show again).
+let open = new Map<number, Unconfirmed>(), drawn = false, outdated = false;
+const notes = new Map<number, string>();
 
 // 18+ titles stay hidden unless 18+ is on
 const shown = (list: WatchEntry[]): WatchEntry[] => list.filter(e => !e.media.isAdult || prefs.adult());
@@ -65,9 +70,34 @@ window.addEventListener('blur', away);
 window.addEventListener('focus', back);
 // done typing: show what arrived meanwhile. Wait a tick: leaving a field fires change and focusout before focus lands
 // on the next control, and redrawing then would replace the control focus is moving to.
-const settle = () => setTimeout(live.settle);
+const settle = () => setTimeout(() => { live.settle(); if (outdated) refreshCards(); });
 page.addEventListener('focusout', settle);
 page.addEventListener('change', settle);
+
+// What AniList has for a show on the platform now (null: not on your list): its card shows it, or leaves.
+function learn(id: number, now: Fields | null | undefined): void {
+  const e = riding.find(x => x.media.id === id);
+  if (!e) return;
+  if (now?.status === 'CURRENT' || now?.status === 'REPEATING') Object.assign(e, { status: now.status, progress: now.progress ?? 0 });
+  else riding = riding.filter(x => x !== e);
+}
+// Redraws for a change that was settled, or is open, since the page was drawn; once you're done typing.
+function refreshCards(): void {
+  outdated = editing();
+  if (!outdated && drawn) redraw();
+}
+// A fresh read found out about one of your changes: this page's own lists, or the one automatic check, here or in
+// another tab. A show with a save or a check of its own on its way says it itself.
+changes.on({ settled: s => {
+  const id = s.change.media, m = riding.find(x => x.media.id === id)?.media;
+  if (s.change.rider !== user?.id || !setsEntry(s.change)) return;
+  if (pending.has(id)) { toldHere(s); return; }
+  if (s.outcome === 'saved') notes.delete(id); else notes.set(id, foundOut(s));
+  if (!m) return;
+  learn(id, s.now);
+  if (drawn) { toldHere(s); toast(`${title(m)}: ${foundOut(s)}`); }
+  refreshCards();
+} });
 
 function greeting() {
   const h = new Date().getHours();
@@ -78,6 +108,8 @@ type Row = { e: WatchEntry; r: Remaining };
 function render(): void {
   const u = user;
   if (!u) return; // nobody signed in: welcome() drew the page
+  open = openChanges();
+  drawn = true;
   const rows = riding.map((e): Row => ({ e, r: remaining(e) }));
   const ready = rows.filter(x => x.r.left > 0 || !x.r.airing)
     .sort((a, b) => Number(b.r.last) - Number(a.r.last) || a.r.minutes - b.r.minutes);
@@ -154,7 +186,8 @@ function ride({ e, r }: Row): string {
     : m.status === 'NOT_YET_RELEASED' ? 'Not aired yet'
     : r.airing ? 'Caught up'
     : 'Every episode watched';
-  const canPlus = canWrite && (r.more || (!r.airing && total && progress < total));
+  const unsure = canWrite ? open.get(m.id) : undefined, note = notes.get(m.id), off = pending.has(m.id) ? ' disabled' : '';
+  const canPlus = canWrite && !unsure && (r.more || (!r.airing && total && progress < total));
   return `
     <div class="ride${r.last ? ' is-last' : ''}${nsfw(m)}" style="--c:${tint(m, 'var(--platform)')}" data-id="${m.id}">
       <a class="ride-cover" href="anime.html?id=${m.id}"><img src="${cover(m)}" alt="" loading="lazy"></a>
@@ -163,10 +196,11 @@ function ride({ e, r }: Row): string {
         <div class="bar"><i style="width:${pct}%"></i></div>
         <p class="ride-status">Ep ${e.progress}${total ? ` / ${total}` : ''} · ${status}</p>
         ${next ? `<p class="ride-next">Ep ${next.episode} airs in <b data-at="${next.airingAt}">${countdown(next.airingAt - Date.now() / 1000)}</b></p>` : ''}
-        ${!r.left && !r.airing && canWrite && e.status !== 'COMPLETED' ? `<button class="tag add" data-complete${pending.has(m.id) ? ' disabled' : ''}>Mark completed</button>` : ''}
+        ${unsure ? `<p class="unsure">${esc(mayBe(unsure.sent))} <button class="tag" data-check${off}>↻ Check list</button></p>` : note ? `<p class="unsure">${esc(note)}</p>` : ''}
+        ${!r.left && !r.airing && canWrite && !unsure && e.status !== 'COMPLETED' ? `<button class="tag add" data-complete${off}>Mark completed</button>` : ''}
         ${recapOn() && progress > 0 ? `<a class="ride-recap" href="anime.html?id=${m.id}&recap=1">Recap ↩</a>` : ''}
       </div>
-      ${canPlus ? `<button class="ride-plus" data-plus aria-label="Watched episode ${progress + 1}"${pending.has(m.id) ? ' disabled' : ''}>+1</button>` : ''}
+      ${canPlus ? `<button class="ride-plus" data-plus aria-label="Watched episode ${progress + 1}"${off}>+1</button>` : ''}
     </div>`;
 }
 
@@ -175,7 +209,7 @@ function focusKey(el: Element): string | null {
   if (el.id) return `#${CSS.escape(el.id)}`;
   const card = el.closest<HTMLElement>('.ride');
   const box = card ? `.ride[data-id="${card.dataset['id']}"] ` : el.closest('.fit-list') ? '.fit-list ' : el.closest('.paused') ? '.paused ' : '';
-  const attr = ['data-plus', 'data-complete', 'data-fit'].find(a => el.hasAttribute(a));
+  const attr = ['data-plus', 'data-complete', 'data-check', 'data-fit'].find(a => el.hasAttribute(a));
   const value = attr && el.getAttribute(attr);
   if (attr) return `${box}[${attr}${value ? `="${CSS.escape(value)}"` : ''}]`;
   if (el.matches('a[href]')) return `${box}a[href="${CSS.escape(el.getAttribute('href') ?? '')}"]`;
@@ -183,11 +217,30 @@ function focusKey(el: Element): string | null {
 }
 
 page.addEventListener('click', ev => void clicked(ev));
+// Check list on a card: one fresh read of the show, which sends nothing (checkEntry()).
+async function check(id: number, button: HTMLButtonElement): Promise<void> {
+  const m = riding.find(x => x.media.id === id)?.media;
+  if (!m || pending.has(id)) return;
+  pending.add(id);
+  saves++;
+  const hold = holdFocus(document, page, button);
+  button.disabled = true;
+  const r = await checkEntry(id);
+  if (r.entry !== undefined) learn(id, r.entry);
+  if (r.settled && r.settled.outcome !== 'saved') notes.set(id, r.said);
+  toast(`${title(m)}: ${r.said}`);
+  const at = `.ride[data-id="${id}"]`, to = hold.settle(focusKey, ['[data-check]', '[data-plus]', '[data-complete]', '.ride-title'].map(s => `${at} ${s}`));
+  pending.delete(id);
+  redraw();
+  refocus(page, to);
+}
 // +1, Complete, and the time-budget chips
 async function clicked(ev: Event): Promise<void> {
   const card = closest(ev, '.ride');
   const plus = closest<HTMLButtonElement>(ev, '[data-plus]'), done = closest<HTMLButtonElement>(ev, '[data-complete]');
   const button = plus || done;
+  const again = closest<HTMLButtonElement>(ev, '[data-check]');
+  if (card && again) { await check(Number(card.dataset['id']), again); return; }
   if (card && button) {
     const e = riding.find(x => x.media.id === Number(card.dataset['id'])), m = e?.media;
     if (!e || !m || pending.has(m.id)) return;
@@ -195,8 +248,9 @@ async function clicked(ev: Event): Promise<void> {
     if (!change) return; // +1 past the final episode
     pending.add(m.id);
     saves++;
+    notes.delete(m.id);
     const { progress } = change, finished = change.status === 'COMPLETED', hold = holdFocus(document, page, button);
-    let saved = false;
+    let saved: boolean;
     button.disabled = true;
     // the card shows your entry as it was when the page loaded: saved only if AniList still has it like that
     const r = await saveChecked([{ id: m.id, seen: e, change }]);
@@ -217,15 +271,17 @@ async function clicked(ev: Event): Promise<void> {
     } else if (r.changed.has(m.id)) {
       // logged somewhere else meanwhile: show it as it is now, and log nothing
       const now = r.changed.get(m.id);
-      if (now?.status === 'CURRENT' || now?.status === 'REPEATING') Object.assign(e, { status: now.status, progress: now.progress ?? 0 });
-      else riding = riding.filter(x => x !== e);
+      learn(m.id, now);
       toast(`${title(m)} changed somewhere else: ${describeEntry(now)} now. Nothing was logged.`);
       saved = true; // redraw from it
-    } else toast(notSaved(r));
+    } else {
+      toast(notSaved(r, change));
+      saved = r.unconfirmed.length > 0; // the card offers Check list instead
+    }
     // read focus just before the redraw; the clicked control falls back to the nearest one left on its card
     // (an airing show that just caught up loses its +1)
     const at = `.ride[data-id="${m.id}"]`;
-    const to = hold.settle(focusKey, [`${at} ${plus ? '[data-plus]' : '[data-complete]'}`, `${at} [data-plus]`, `${at} [data-complete]`, `${at} .ride-title`]);
+    const to = hold.settle(focusKey, [`${at} ${plus ? '[data-plus]' : '[data-complete]'}`, `${at} [data-plus]`, `${at} [data-complete]`, `${at} [data-check]`, `${at} .ride-title`]);
     pending.delete(m.id);
     if (saved) render();
     else document.querySelectorAll(`${at} [data-plus], ${at} [data-complete]`).forEach(b => b.removeAttribute('disabled'));
@@ -273,6 +329,11 @@ setInterval(() => {
   document.querySelectorAll<HTMLElement>('[data-at]').forEach(el => (el.textContent = countdown(Number(el.dataset['at']) - Date.now() / 1000)));
   if (!document.hidden) live.tick();
 }, 1000);
+// a change can open or go without being settled here: made in another tab, or forgotten after its 7 days
+watchPending(() => {
+  const now = openChanges(), same = now.size === open.size && [...now].every(([id, c]) => open.get(id)?.id === c.id);
+  if (!same && riding.some(e => now.has(e.media.id) !== open.has(e.media.id) || now.get(e.media.id)?.id !== open.get(e.media.id)?.id)) refreshCards();
+});
 // data-ready tells the Mac app's self-test whether the page really loaded
 boot().then(() => (document.documentElement.dataset['ready'] = 'ok'))
   .catch((e: unknown) => { fail(page, e); document.documentElement.dataset['ready'] = 'error'; });
