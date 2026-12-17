@@ -159,7 +159,8 @@ function send(e: Entry, v: number): void {
       // what AniList had for it as far as the page knows: nothing, or what it last confirmed (not known after a lost answer)
       const before = e.unsure === undefined ? e.saved ?? 0 : undefined;
       await saveScore(e.media.id, v, owner, before === undefined ? {} : { before })
-        .then(() => { e.saved = v; if (e.seq === job.n) e.unsure = undefined; }, err => failed(job, err));
+        // confirmed: what AniList has now, whatever an earlier change left unsure (scores go out one at a time)
+        .then(() => { e.saved = v; e.unsure = undefined; }, err => failed(job, err));
     } finally { pending--; busy(); if (stopped) draw(); }
   });
 }
@@ -168,9 +169,10 @@ function send(e: Entry, v: number): void {
 // true to send the undo (AniList has that score); otherwise nothing is sent and the screen shows what AniList has.
 async function sendUndo(job: Job): Promise<boolean> {
   const { e } = job, id = e.media.id, sent = e.unsure;
+  if (e.seq !== job.n) return false; // a newer change for this show is next, and decides what it ends up as
   const r = await checkList([id]);
   if (r.accountChanged || changed()) { stop(job); return false; }
-  if (stopped || e.seq !== job.n) return false; // a newer change for this show is next, and decides what it ends up as
+  if (stopped || e.seq !== job.n) return false;
   const score = r.list?.get(id)?.score;
   if (!r.list || typeof score !== 'number') { // not known: the show stays rated, its score still unsure
     queue = queue.filter(x => x !== e);

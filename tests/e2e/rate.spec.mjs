@@ -175,6 +175,26 @@ test('an undo given while its score is on its way, whose answer is then lost, is
   await expect.poll(() => kept(page)).toEqual([]);
 });
 
+test('score, undo, score again and undo while the first answer is lost: the later score decides, nothing is checked', async ({ signIn, world, guard }) => {
+  const page = await open(await signIn('rider'));
+  world.lose('anilist', { match: saves, times: 1 });
+  const held = world.hold('anilist', { match: saves, times: 1 });
+  const show = await current(page).innerText();
+  await page.keyboard.press('9');
+  await held.arrived();
+  await page.keyboard.press('u');
+  await page.keyboard.press('8'); // the same show again
+  await page.keyboard.press('u');
+  await expect(current(page)).toHaveText(show);
+  held.release();
+  // the first undo is moot (the 8 after it sets the score either way); the 8 is confirmed, so its undo needs no check
+  await expect.poll(() => scores(world)).toEqual([[9508, 9], [9508, 8], [9508, 0]]);
+  await expect(current(page)).toHaveText(show);
+  await expect(page.locator('.rate-count')).toContainText('4 to rate');
+  expect(guard.requests('anilist', checks)).toHaveLength(0);
+  await expect.poll(() => kept(page)).toEqual([]); // the confirmed 8 made the lost 9 moot, and the undo was confirmed
+});
+
 test('rating everything reaches the end of the line', async ({ signIn, world }) => {
   const page = await open(await signIn('rider'));
   for (const key of ['1', '2', '3', '0']) await page.keyboard.press(key);
