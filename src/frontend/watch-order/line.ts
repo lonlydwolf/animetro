@@ -10,8 +10,9 @@ import { nsfw, cover, tint } from '../shell/cards.js';
 import { toast, fail, listNote } from '../shell/messages.js';
 import { findSeries, getLine, buildItinerary, ROLE, type Itinerary, type Junction, type Level, type LineStop, type Order, type Stop } from '../../backend/watch-order/index.js';
 import { lineCard, showCard } from '../sharing/share.js';
-import { addToPlanning, checkList, riderList, type Entry, type SavedEntry } from '../../backend/library/index.js';
-import { planReport, planSlot, afterPlan, afterCheck } from '../library/plan.js';
+import { addToPlanning, changes, checkList, openChanges, riderList, setsEntry, type Entry, type SavedEntry, type Settled } from '../../backend/library/index.js';
+import { planReport, planSlot, afterPlan, afterCheck, alsoFound, inDoubt } from '../library/plan.js';
+import { toldHere } from '../library/notice.js';
 
 interface LineData {
   stops: LineStop[];
@@ -144,6 +145,8 @@ function render(): void {
 // (its answer was lost) offers Check list instead of + Planning: checkList() reads the list again, as the same
 // account, and sends nothing. One save or check at a time.
 let planning = false;
+let odd = new Set<number>(); // which check saw these last isn't known, so only this page's next one can tell
+let late: Settled[] = []; // found out about meanwhile by another read: used if this page's own didn't find out
 const lock = () => document.querySelectorAll<HTMLButtonElement>('[data-plan], [data-recheck], #plan-all').forEach(b => (b.disabled = true));
 async function plan(ids: number[]): Promise<void> {
   const d = data;
@@ -152,10 +155,13 @@ async function plan(ids: number[]): Promise<void> {
   lock();
   const r = await addToPlanning(ids);
   afterPlan(d, r);
+  for (const id of r.held) odd.add(id);
+  late = late.filter(s => !odd.has(s.change.media));
   planning = false;
+  const more = catchUp(d);
   render();
   $<HTMLButtonElement>('#plan-all').disabled = false;
-  toast(planReport(r, ids.length));
+  toast([planReport(r, ids.length), ...more].join(' '));
 }
 // Check list: every uncertain show on the line in one read, whichever one was clicked
 async function check(): Promise<void> {
@@ -164,12 +170,38 @@ async function check(): Promise<void> {
   planning = true;
   lock();
   const ids = [...d.uncertain];
-  const said = afterCheck(d, ids, await checkList(ids));
+  const r = await checkList(ids);
+  // another tab changed or checked these meanwhile, and didn't find the same (as far as this page heard)
+  odd = new Set(r.list ? ids.filter(id => inDoubt(r, id, late.findLast(s => s.change.media === id))) : []);
+  late = late.filter(s => !odd.has(s.change.media));
+  const plain = ids.filter(id => !odd.has(id));
+  const said = [plain.length && afterCheck(d, plain, r), odd.size && `Another tab changed or checked ${odd.size === 1 ? nameOf(d, [...odd][0]!) : `${odd.size} shows`} during that check, so it can't say for ${odd.size === 1 ? 'it' : 'them'}. Check list again to see.`].filter(Boolean).join(' ');
   planning = false;
+  const more = catchUp(d);
   render();
   $<HTMLButtonElement>('#plan-all').disabled = false;
-  toast(said);
+  // a check that got no answer has nothing to add to what the other read found out
+  toast(more.length && !d.uncertain.size ? more.join(' ') : [said, ...more].join(' '));
 }
+const nameOf = (d: LineData, id: number): string => title([...d.stops, ...d.transfers].find(x => x.id === id));
+// What a fresh read somewhere else found out about a show that is still uncertain here, and the sentence that says so.
+function hear(d: LineData, { change: { media: id }, now }: Settled): string {
+  return `${nameOf(d, id)}: ${afterCheck(d, [id], { list: new Map(now ? [[id, { mediaId: id, updatedAt: null, status: now.status ?? null, progress: now.progress ?? 0 }]] : []), accountChanged: false })}`;
+}
+const catchUp = (d: LineData): string[] => { const l = late; late = []; return l.filter(s => d.uncertain.has(s.change.media)).map(s => hear(d, s)); };
+
+// A fresh read found out about one of them somewhere else: the one automatic check, here or in another tab. While a
+// save or check of this page's own is on its way, it waits for that (catchUp()).
+changes.on({ settled: s => {
+  const d = data, c = s.change;
+  if (!d || c.rider !== d.user?.id || !setsEntry(c) || !d.uncertain.has(c.media)) return; // a score isn't shown here: the notice says it
+  toldHere(s);
+  if (planning) { late.push(s); return; }
+  if (odd.has(c.media)) { toast(`${nameOf(d, c.media)}: ${alsoFound(s)}`); return; }
+  const said = hear(d, s);
+  render();
+  toast(said);
+} });
 
 function shareCard(): void {
   if (!data || !shown) return;
@@ -199,7 +231,10 @@ async function boot(): Promise<void> {
   const { stops, transfers, anchor, capped } = await getLine(id, { adult: prefs.adult, found: n => ($('#found').textContent = `${n} stop${n === 1 ? '' : 's'} found`) });
   // who you are or your list couldn't be read (error): the line still shows, without your progress or save buttons
   const { user, list, error: listError } = await riderList([...stops, ...transfers].map(m => m.id));
-  data = { stops, transfers, anchor, list, uncertain: new Set(), user, listError, capped };
+  // a + Planning AniList never confirmed, from before this page was opened, is still uncertain unless your list has the show
+  const open = user?.canWrite ? openChanges() : new Map<number, never>();
+  const uncertain = new Set([...stops, ...transfers].map(m => m.id).filter(m => open.get(m)?.before === null && !list.has(m)));
+  data = { stops, transfers, anchor, list, uncertain, user, listError, capped };
 
   if (tint(anchor, '')) document.documentElement.style.setProperty('--cover', tint(anchor, ''));
   document.title = `${title(anchor)} watch order · Animetro`;

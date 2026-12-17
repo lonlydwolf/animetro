@@ -1,6 +1,7 @@
 // The header on every page: logo roundel, nav, quick search, the light/dark and 18+ switches, and your pass.
 import { me } from '../../backend/account/index.js';
 import { watchUnconfirmed } from '../../backend/library/index.js';
+import { watchOutcomes } from '../library/notice.js';
 import { prefs } from './prefs.js';
 import { adultGate } from './adult-gate.js';
 import { $, $maybe } from './dom.js';
@@ -61,7 +62,8 @@ export function header(): void {
     $('.pass-avatar', el).classList.add('on');
     $('.pass-name', el).textContent = u.name;
     // list changes AniList never confirmed get their one automatic check from whichever tab does them (reconcile.ts)
-    if (u.canWrite) watchUnconfirmed();
+    // and what that finds out is said on the page you're on if nothing there shows it (notice.ts)
+    if (u.canWrite) { watchUnconfirmed(); watchOutcomes(); }
   }, () => {}); // who you are couldn't be read: the badge stays plain "My pass"; the page itself says why
   addEventListener('ratelimit', e => toast(`Pausing ${e.detail}s to stay under AniList's rate limit…`));
 }

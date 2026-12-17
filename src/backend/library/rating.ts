@@ -7,6 +7,7 @@ import type { Media, MediaList, MediaListCollection, ScoreFormat } from '../inte
 import { gql, RateLimited, type GqlOptions, type Variables } from '../integrations/anilist/gql.js';
 import { reserve } from '../integrations/anilist/rate-limit.js';
 import { identity, type Identity } from '../account/index.js';
+import { meet } from './show-names.js';
 import { changes as kept, fateOf, type Changes } from './unconfirmed.js';
 
 /** A finished show with no score yet. */
@@ -29,9 +30,10 @@ export async function unscored<E extends Unscored = Unscored>(riderId: number, {
       media{ id title{english romaji} format seasonYear episodes averageScore genres isAdult coverImage{extraLarge large color} } } } } }`,
   { u: riderId }, { fresh: true });
   const entries = d.list.lists.flatMap(l => l.entries);
+  meet(entries.map(e => e.media));
   // settles only as the account it was asked as, still signed in when it answered
   const still = who();
-  if (d.Viewer.id === riderId && as?.canWrite && as.riderId === riderId && still?.account === as.account && still.riderId === riderId) changes.observe(riderId, asked, new Map(entries.map(e => [e.media.id, { score: e.score }])), [], ['score']);
+  if (d.Viewer.id === riderId && as?.canWrite && as.riderId === riderId && still?.account === as.account && still.riderId === riderId) changes.observe(riderId, asked, new Map(entries.map(e => [e.media.id, { score: e.score }])), [], ['score'], true);
   const shows = [...new Map(entries.map(e => [e.media.id, e])).values()]
     .filter(e => !e.score).sort((a, b) => finishedOn(b).getTime() - finishedOn(a).getTime()); // freshest memories first
   return { scoreFormat: d.Viewer.mediaListOptions?.scoreFormat, shows };

@@ -119,3 +119,12 @@ export async function settled(page) {
   await expect(page.locator('.loading:visible, .skeleton:visible')).toHaveCount(0);
   await page.evaluate(() => document.fonts.ready.then(() => null));
 }
+
+// What other tabs tell this one waits until deliver(), as if this tab were slow to hear it.
+export const deaf = page => page.addInitScript(() => {
+  const set = Object.getOwnPropertyDescriptor(BroadcastChannel.prototype, 'onmessage').set, kept = [];
+  let open = false;
+  Object.defineProperty(BroadcastChannel.prototype, 'onmessage', { set(f) { set.call(this, ev => (open ? f.call(this, ev) : kept.push(() => f.call(this, ev)))); } });
+  globalThis.heard = () => kept.length;
+  globalThis.deliver = () => { open = true; kept.splice(0).forEach(f => f()); };
+});

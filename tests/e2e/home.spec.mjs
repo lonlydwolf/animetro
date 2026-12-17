@@ -70,18 +70,19 @@ test('another account signing in mid-save gets none of it', async ({ signIn, con
   expect(world.accounts.other.entries.get(ID.harbor).progress).toBe(9);
 });
 
-test("+1 whose answer is lost after AniList saved it: pressing again checks first and logs no second episode", async ({ signIn, world, guard }) => {
+test('+1 whose answer is lost after AniList saved it: the card offers Check list, which finds it, and no second episode can be logged', async ({ signIn, world, guard }) => {
   const page = await open(await signIn('rider'));
   world.lose('anilist', { match: saves, times: 1 }); // saved, then the answer is cut off after its headers
-  const plus = card(page, ID.harbor).locator('[data-plus]');
-  await plus.click();
-  await expect(page.getByText('AniList returned an empty response.')).toBeVisible(); // what the page can say: not "saved", not "not saved"
-  await expect(plus).toBeEnabled();
-  await expect(card(page, ID.harbor)).toContainText('Ep 4 / 12');
+  await card(page, ID.harbor).locator('[data-plus]').click();
+  await expect(page.locator('.toast')).toHaveText("AniList didn't confirm episode 5, so it may or may not be saved. Check list to see; nothing is sent again by itself.");
+  await expect(card(page, ID.harbor)).toContainText('Episode 5 may or may not be saved.');
+  await expect(card(page, ID.harbor)).toContainText('Ep 4 / 12'); // not taken for saved
+  await expect(card(page, ID.harbor).locator('[data-plus]')).toHaveCount(0); // nor for not saved
   expect(world.writes).toEqual([{ account: 'test_rider', mediaId: ID.harbor, progress: 5 }]);
-  await plus.click(); // the card still shows episode 4
-  await expect(page.getByText(/Harbor of Small Gods changed somewhere else: .*Nothing was logged/)).toBeVisible();
+  await card(page, ID.harbor).getByRole('button', { name: 'Check list' }).click();
+  await expect(page.locator('.toast')).toHaveText('Harbor of Small Gods: Saved: AniList has Watching, ep 5.');
   await expect(card(page, ID.harbor)).toContainText('Ep 5 / 12');
+  await expect(card(page, ID.harbor).locator('[data-plus]')).toBeVisible();
   expect(world.writes).toHaveLength(1);
   expect(guard.requests('anilist', saves)).toHaveLength(1); // the app never resent it
 });

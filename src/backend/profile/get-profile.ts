@@ -1,6 +1,6 @@
 // My pass's data: who is riding, their AniList statistics with the rider rank worked out from them, and what they
 // are watching now. One identity lookup (me(), cached per tab), then one query.
-import type { Media, Rider, UserAnimeStatistics, With } from '../integrations/anilist/types.js';
+import type { Media, Rider, ScoreFormat, UserAnimeStatistics, With } from '../integrations/anilist/types.js';
 import { gql } from '../integrations/anilist/gql.js';
 import { me, UnknownUser } from '../account/index.js';
 import { ride, type Ride } from './rider-tier.js';
@@ -15,6 +15,7 @@ export interface Profile {
   since: number; // the year the rider joined AniList, in local time
   stats: ProfileStats;
   planned: number; // shows on the Planning list
+  scoreFormat: ScoreFormat | null | undefined; // how the rider's scores are written
   rank: Ride;
   // up to 12 Watching entries, most recently updated first, as AniList sent them: 18+ ones included, since
   // whether to show those is the viewer's setting
@@ -27,7 +28,7 @@ export type ProfileResult =
   | { kind: 'rider'; profile: Profile };
 
 interface ProfileData {
-  User: { createdAt: number; statistics: { anime: ProfileStats } };
+  User: { createdAt: number; mediaListOptions?: { scoreFormat?: ScoreFormat | null } | null; statistics: { anime: ProfileStats } };
   current: { mediaList: Current[] };
 }
 
@@ -41,7 +42,7 @@ export async function getProfile(): Promise<ProfileResult> {
   }
   if (!rider) return { kind: 'signed-out' };
   const d = await gql<ProfileData>(`query($u:Int){
-    User(id:$u){ createdAt statistics{anime{ count episodesWatched minutesWatched meanScore statuses{ status count }
+    User(id:$u){ createdAt mediaListOptions{ scoreFormat } statistics{anime{ count episodesWatched minutesWatched meanScore statuses{ status count }
       genres(limit:30,sort:COUNT_DESC){ genre count } formats{ format count } releaseYears(limit:200){ releaseYear count } lengths{ length count }
       countries{ country count } studios(limit:1,sort:COUNT_DESC){ count } voiceActors(limit:1,sort:COUNT_DESC){ count }
       staff(limit:1,sort:COUNT_DESC){ count } scores{ count } startYears{ startYear count } }} }
@@ -55,6 +56,7 @@ export async function getProfile(): Promise<ProfileResult> {
       since: new Date(d.User.createdAt * 1000).getFullYear(),
       stats,
       planned: stats.statuses.find(x => x.status === 'PLANNING')?.count || 0,
+      scoreFormat: d.User.mediaListOptions?.scoreFormat,
       rank: ride(stats),
       current: d.current.mediaList,
     },

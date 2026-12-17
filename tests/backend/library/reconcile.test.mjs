@@ -241,3 +241,35 @@ test('Check list for every unconfirmed change: as the signed-in account, in batc
   assert.deepEqual(await checkUnconfirmed(t.deps), { settled: [], read: false });
   assert.equal(b.asked.length, 2);
 });
+
+test('Check list for all of them: a batch AniList doesn\'t answer keeps its changes open, and the rest are settled', async () => {
+  const all = Array.from({ length: BATCH_SIZE + 1 }, (_, i) => 1 + i), b = browser({ list: new Map(all.map(planning)) }), t = b.tab();
+  t.stop();
+  lost(t.changes, A, ...all);
+  const lookup = b.lookup;
+  b.lookup = async (user, ids) => { const r = await lookup(user, ids); return ids.length === BATCH_SIZE ? null : r; };
+  const r = await checkUnconfirmed(t.deps);
+  assert.deepEqual([r.read, r.settled.map(s => s.outcome)], [false, ['saved']]);
+  assert.equal(t.changes.list(A).length, BATCH_SIZE);
+  assert.equal(b.asked.length, 2, 'asked once each');
+});
+
+test('Check list for all of them stops when another account signs in between two lookups: nothing is asked as it', async () => {
+  const b = browser(), t = b.tab();
+  t.stop();
+  lost(t.changes, A, ...Array.from({ length: BATCH_SIZE + 1 }, (_, i) => 1 + i));
+  const check = async (ids, d) => { const r = await t.deps.check(ids, d); b.who = B; return r; };
+  assert.deepEqual(await checkUnconfirmed({ ...t.deps, check }).then(r => [r.read, r.accountChanged]), [false, true]);
+  assert.deepEqual(b.asked.map(a => a.as), [101]);
+});
+
+test('Check list for all of them leaves out a save still on its way, and asks nothing if that is all there is', async () => {
+  const b = browser(), t = b.tab();
+  t.stop();
+  t.changes.sending(A, [{ media: 9, sent: { status: 'PLANNING' }, before: null }]);
+  assert.deepEqual(await checkUnconfirmed(t.deps), { settled: [], read: true });
+  assert.equal(b.asked.length, 0);
+  lost(t.changes, A, 1);
+  await checkUnconfirmed(t.deps);
+  assert.deepEqual(b.asked.map(a => a.ids), [[1]]);
+});

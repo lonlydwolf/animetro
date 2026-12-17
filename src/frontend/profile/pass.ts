@@ -13,8 +13,11 @@ import { chime } from '../shell/chime.js';
 import { passCard, showCard } from '../sharing/share.js';
 import { picker } from '../shell/themes.js';
 import { lock } from './lock.js';
-import { saveChecked, nextEpisode, changes } from '../../backend/library/index.js';
-import { describeEntry, notSaved } from '../library/plan.js';
+import { saveChecked, nextEpisode, changes, openChanges, setsEntry, watchPending, type Fields, type Settled } from '../../backend/library/index.js';
+import { scoreText } from '../../backend/history/index.js';
+import { checkEntry, describeEntry, mayBe, notSaved, alsoFound, overtaken } from '../library/plan.js';
+import { holdFocus, refocus } from '../home/focus.js';
+import { pendingSection } from './pending.js';
 
 header();
 const page = $('#page');
@@ -54,7 +57,7 @@ async function boot(): Promise<void> {
     connect();
     return;
   }
-  const { rider: user, since, stats: s, planned, rank, current } = r.profile;
+  const { rider: user, since, stats: s, planned, scoreFormat, rank, current } = r.profile;
   const genres = s.genres.slice(0, 6);
   const top = genres[0]?.genre;
   const [persona, blurb] = (top && PERSONA[top]) || ['The Commuter', 'Keep riding and your anime personality will show up here.'];
@@ -88,6 +91,8 @@ async function boot(): Promise<void> {
         </p>
       </div>
     </div>
+
+    <section id="pending" hidden></section>
 
     ${rankHTML(rank)}
 
@@ -127,6 +132,7 @@ async function boot(): Promise<void> {
     stampList: rank.stamps.map((x, i) => ({ ...x, c: INK[i % INK.length]! })), // i % length is always an index of INK
   }), `${user.name}-animetro-pass.png`);
   $('#pick').onclick = () => void pick(user, planned);
+  pendingSection($('#pending'), { known: current.map(x => x.media), score: v => scoreText(v, scoreFormat)?.label ?? v });
   renderCurrent(user, current.filter(x => !x.media.isAdult || prefs.adult())); // 18+ hidden unless switched on
 }
 
@@ -159,63 +165,116 @@ function rankHTML({ points, parts, stamps, i, tier, next, pct }: Ride): string {
     </section>`;
 }
 
+// episodes out so far, for the bar and +1; only a known final count can complete the show
+const outSoFar = (m: Current['media']): number => m.episodes || (m.nextAiringEpisode ? m.nextAiringEpisode.episode - 1 : 0);
 function renderCurrent(user: Rider, list: Current[]): void {
   const el = $maybe('#current');
   if (!el) return;
   el.innerHTML = list.map(({ progress, media: m }) => {
-    // total = episodes out so far (for the bar); only a known final count can complete the show
-    const total = m.episodes || (m.nextAiringEpisode ? m.nextAiringEpisode.episode - 1 : 0);
+    const total = outSoFar(m);
     return `
-      <div class="journey${nsfw(m)}" style="--c:${tint(m, 'var(--platform)')}">
+      <div class="journey${nsfw(m)}" data-id="${m.id}" style="--c:${tint(m, 'var(--platform)')}">
         <a href="line.html?id=${m.id}"><img src="${cover(m, 'medium')}" alt=""></a>
         <div><a href="anime.html?id=${m.id}" style="text-decoration:none"><b>${esc(title(m))}</b></a>
           <div class="bar"><i style="width:${total ? Math.min(100, (progress / total) * 100) : 0}%"></i></div>
-          <small>Episode <span data-progress>${progress}</span>${total ? ` of ${total}` : ''}</small></div>
-        ${user.canWrite && (!total || progress < total) ? `<button class="tag add" data-plus="${m.id}" data-total="${total}">+1</button>` : ''}
+          <small>Episode <span data-progress>${progress}</span>${total ? ` of ${total}` : ''}</small><small class="unsure" data-unsure></small></div>
+        <span data-do></span>
       </div>`;
   }).join('');
   // What each card shows (these are your Watching entries). A +1 is saved only if AniList still has the entry like
-  // that (saveChecked), and AniList's answer, saved or changed elsewhere, is what the card shows next.
+  // that (saveChecked), and AniList's answer, saved or changed elsewhere, is what the card shows next. One AniList never
+  // confirmed offers Check list instead of another +1, until a read finds out (as Pending changes above does).
   type Shown = Pick<MediaList, 'status' | 'progress'>;
   const shown = new Map(list.map(({ progress, media: m }): [number, Shown] => [m.id, { status: 'CURRENT', progress }]));
   const shows = new Map(list.map(({ media: m }) => [m.id, m]));
-  const once = lock<number>(); // one save per show at a time
-  const draw = (b: HTMLElement, p: number, total: number) => {
-    const journey = b.closest('.journey');
-    if (!journey) return; // the card was redrawn meanwhile
-    $('[data-progress]', journey).textContent = String(p);
-    $('.bar i', journey).style.width = `${total ? Math.min(100, (p / total) * 100) : 0}%`;
-    if (total && p >= total) b.remove(); // caught up with what's out
+  const saving = new Set<number>(), once = lock<number>(); // one save or check per show at a time
+  const late = new Map<number, Settled>(); // found out about by another read while a card's own job was on its way
+  const odd = new Map<number, string>(); // what two reads disagreed about, or why a save was held back: the card offers Check list until one can say
+  const buttons = new Map<number, string>(); // what each card's button was last drawn as
+  const card = (id: number) => $maybe(`.journey[data-id="${id}"]`, el);
+  const draw = (id: number, unsure = openChanges().get(id)): void => {
+    const c = card(id), e = shown.get(id), m = shows.get(id);
+    if (!c || !e || !m) return;
+    const p = e.progress ?? 0, total = outSoFar(m), off = saving.has(id) ? ' disabled' : '';
+    $('[data-progress]', c).textContent = String(p);
+    $('.bar i', c).style.width = `${total ? Math.min(100, (p / total) * 100) : 0}%`;
+    $('[data-unsure]', c).textContent = unsure ? mayBe(unsure.sent) : odd.get(id) ?? '';
+    // no +1 once you've caught up with what's out, or the show was finished, paused or removed elsewhere
+    const html = !user.canWrite ? '' : unsure || odd.has(id) ? `<button class="tag" data-check aria-label="Check list for ${esc(title(m))}"${off}>↻ Check list</button>`
+      : e.status === 'CURRENT' && (!total || p < total) ? `<button class="tag add" data-plus="${id}"${off}>+1</button>` : '';
+    if (buttons.get(id) === html) return; // the same button stays, and keeps keyboard focus
+    buttons.set(id, html);
+    const slot = $('[data-do]', c), had = slot.contains(document.activeElement);
+    slot.innerHTML = html;
+    if (had) refocus(c, ['[data-do] button:enabled', 'a[href^="anime.html"]']);
   };
+  list.forEach(({ media: m }) => draw(m.id));
+  const learn = (id: number, now: Fields | null | undefined): void => { late.delete(id); odd.delete(id); shown.set(id, now ? { status: now.status ?? null, progress: now.progress ?? 0 } : { status: null, progress: shown.get(id)?.progress ?? 0 }); };
+  // A card's one job: its button is off while it runs, and focus comes back to the button that takes its place.
+  const run = (id: number, b: HTMLButtonElement, job: () => Promise<void>) => once(id, async () => {
+    const hold = holdFocus(document, el, b);
+    saving.add(id);
+    late.delete(id);
+    b.disabled = true;
+    buttons.delete(id); // not as drawn any more
+    try { await job(); } finally { saving.delete(id); }
+    const other = late.get(id);
+    if (other) learn(id, other.now); // the job itself didn't find out
+    const to = hold.settle(() => null, [`.journey[data-id="${id}"] button`, `.journey[data-id="${id}"] a`]);
+    draw(id);
+    refocus(el, to);
+  });
   el.addEventListener('click', e => {
-    const b = closest<HTMLButtonElement>(e, '[data-plus]');
-    if (!b) return;
-    const id = Number(b.dataset['plus']);
-    void once(id, async () => {
-      b.disabled = true;
-      const total = Number(b.dataset['total']), seen = shown.get(id);
-      // the show itself, not the bar's total: only a known final count completes it, never the episodes aired so far
-      const change = nextEpisode(seen, shows.get(id));
-      if (!change) { b.remove(); return; } // already at the final episode: nothing to log
-      const r = await saveChecked([{ id, seen, change }]);
-      const now = r.saved.get(id);
+    const b = closest<HTMLButtonElement>(e, 'button'), id = Number(closest<HTMLElement>(e, '.journey')?.dataset['id']);
+    if (!b || !id) return;
+    if ('check' in b.dataset) {
+      void run(id, b, async () => {
+        const r = await checkEntry(id, () => late.get(id));
+        late.delete(id);
+        if (r.entry !== undefined) learn(id, r.entry);
+        if (r.again) odd.set(id, r.said);
+        toast(r.said);
+      });
+      return;
+    }
+    // the show itself, not the bar's total: only a known final count completes it, never the episodes aired so far
+    const seen = shown.get(id), change = nextEpisode(seen, shows.get(id));
+    if (!change) { b.remove(); return; } // already at the final episode: nothing to log
+    void run(id, b, async () => {
+      const r = await saveChecked([{ id, seen, change }]), now = r.saved.get(id);
       if (now) {
         const p = now.progress ?? change.progress, finished = now.status === 'COMPLETED';
-        shown.set(id, { status: now.status, progress: p });
-        draw(b, p, total);
-        // moved off Watching elsewhere just before the save (it saved only the episode): no +1 here, as below
-        if (now.status && now.status !== 'CURRENT') b.remove();
+        late.delete(id);
+        shown.set(id, { status: now.status ?? 'CURRENT', progress: p });
         chime(finished ? 'done' : 'tick');
         toast(finished ? 'Completed. End of the line!' : `Episode ${p} logged`);
       } else if (r.changed.has(id)) {
         // logged somewhere else meanwhile: show it as it is now, and log nothing
         const now = r.changed.get(id) ?? null;
-        if (now) { shown.set(id, now); draw(b, now.progress ?? 0, total); }
-        if (!now || now.status !== 'CURRENT') b.remove(); // finished, paused or removed elsewhere: no +1 here
+        learn(id, now);
         toast(`Changed somewhere else: ${describeEntry(now)} now. Nothing was logged.`);
-      } else toast(notSaved(r));
-      b.disabled = false;
+      } else if (r.held.length) { // another tab changed or checked it meanwhile
+        const said = overtaken(late.get(id), seen);
+        late.delete(id);
+        odd.set(id, said);
+        toast(said);
+      } else toast(notSaved(r, change));
     });
+  });
+  // found out about somewhere else: Pending changes says what, the card shows what AniList has
+  changes.on({ settled: s => {
+    const id = s.change.media;
+    if (s.change.rider !== user.id || !shown.has(id) || !setsEntry(s.change)) return;
+    if (saving.has(id)) { late.set(id, s); return; }
+    if (odd.has(id)) odd.set(id, alsoFound(s)); // which check saw the list last isn't known: only the card's next one can tell
+    else learn(id, s.now);
+    draw(id);
+  } });
+  let open = openChanges();
+  watchPending(() => {
+    const now = openChanges();
+    for (const id of new Set([...open.keys(), ...now.keys()])) if (open.get(id)?.id !== now.get(id)?.id && !saving.has(id)) draw(id, now.get(id));
+    open = now;
   });
 }
 

@@ -14,6 +14,7 @@ export class NotSent extends Error {}`;
 const ACCOUNT = `
 export const me = async () => globalThis.__me;
 export const identity = () => undefined;
+export const token = () => null;
 export class UnknownUser extends Error {}`;
 const MY_LIST = `
 export const listStatus = ids => globalThis.__listStatus(ids);
