@@ -56,9 +56,9 @@ test('as an account that can write, it settles the unconfirmed changes of the sh
   await ask(A, { riderId: 77, canWrite: true, account: 't:b' });
   assert.deepEqual(open(), [1, 3, 4, 9], 'someone else\'s login, then or by now, settles nothing');
   const heard = [];
-  changes.on({ settled: s => heard.push([s.change.media, s.outcome, s.now]) });
+  changes.on({ settled: s => heard.push([s.change.media, s.outcome, s.now, s.auto]) });
   await ask(A);
   assert.deepEqual(open(), [9], 'a show it leaves out says nothing');
   await Promise.resolve();
-  assert.deepEqual(heard, [[1, 'saved', { status: 'CURRENT', progress: 1 }], [3, 'not-saved', { status: 'PLANNING', progress: 1 }], [4, 'differs', { status: 'PAUSED', progress: 1 }]]);
+  assert.deepEqual(heard, [[1, 'saved', { status: 'CURRENT', progress: 1 }, true], [3, 'not-saved', { status: 'PLANNING', progress: 1 }, true], [4, 'differs', { status: 'PAUSED', progress: 1 }, true]], 'nobody asked for it: told as such');
 });

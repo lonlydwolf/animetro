@@ -5,6 +5,7 @@ import { gql } from '../integrations/anilist/gql.js';
 import { identity, type Identity } from '../account/index.js';
 import { changes as kept, type Changes } from './unconfirmed.js';
 import { ENTRY } from './pending.js';
+import { meet } from './show-names.js';
 import type { Fields } from './unconfirmed-rules.js';
 
 const M = 'id title{english romaji} episodes duration format status averageScore isAdult coverImage{large color} nextAiringEpisode{episode airingAt}';
@@ -29,11 +30,12 @@ export async function watchingLists(riderId: number | undefined, { changes = kep
     paused: MediaListCollection(userId:$u,type:ANIME,status:PAUSED,sort:UPDATED_TIME_DESC){ lists{ entries{ progress updatedAt media{ ${M} } } } }
   }`, { u: riderId }, { fresh: true });
   const riding = once(d.riding), planning = once(d.planning), paused = once(d.paused);
+  meet([...riding, ...planning, ...paused].map(e => e.media));
   // settles only as the account it was asked as, still signed in now that it answered
   const still = who();
   if (mine && d.Viewer?.id === riderId && still?.account === as.account && still.riderId === riderId) {
     const entry = (e: WatchEntry, status = e.status): [number, Fields] => [e.media.id, { status, progress: e.progress }];
-    changes.observe(as.riderId, asked, new Map([...riding.map(e => entry(e)), ...planning.map(e => entry(e, 'PLANNING')), ...paused.map(e => entry(e, 'PAUSED'))]), [], ENTRY);
+    changes.observe(as.riderId, asked, new Map([...riding.map(e => entry(e)), ...planning.map(e => entry(e, 'PLANNING')), ...paused.map(e => entry(e, 'PAUSED'))]), [], ENTRY, true);
   }
   return { riding, planning, paused: paused.sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0)) };
 }

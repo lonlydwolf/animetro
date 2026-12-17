@@ -293,7 +293,7 @@ async function recheck(): Promise<void> {
 }
 // A fresh read found out about the change somewhere else: the one automatic check, here or in another tab.
 changes.on({ settled: s => {
-  if (s.change.media !== id || s.change.rider !== user?.id || !setsEntry(s.change)) return;
+  if (s.change.media !== id || s.change.rider !== user?.id || !setsEntry(s.change) || listError) return; // no controls to say it by
   toldHere(s);
   if (saving) return; // the save or check on its way says what there is
   entry = s.now ? { ...entry, mediaId: id, updatedAt: entry?.updatedAt ?? null, status: s.now.status ?? null, progress: s.now.progress ?? 0 } : undefined;

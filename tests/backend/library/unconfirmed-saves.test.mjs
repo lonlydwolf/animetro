@@ -197,9 +197,13 @@ test('Rapid rating\'s list settles the scores it shows, as you; one asked as som
   await unscored(101, { changes: page, now: () => Date.now() + clock, identity: () => A });
   assert.equal(page.list(A).length, 3);
   al.viewer = 101;
+  const heard = [];
+  page.on({ settled: s => heard.push([s.change.media, s.outcome, s.auto]) });
   const { shows } = await unscored(101, { changes: page, now: () => Date.now() + clock, identity: () => A });
   assert.deepEqual(shows.map(e => e.media.id), [6]);
   assert.deepEqual(page.list(A).map(c => c.media), [4], '5 saved, 6 not saved; 4 is not on Completed, so the list says nothing about it');
+  await Promise.resolve();
+  assert.deepEqual(heard.sort((a, b) => a[0] - b[0]), [[5, 'saved', true], [6, 'not-saved', true]], 'nobody asked for it: told as such');
   assert.equal(al.reads, 2);
   clock = 0;
 });

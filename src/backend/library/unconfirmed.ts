@@ -55,8 +55,8 @@ export function fateOf(err: unknown): Exclude<Fate, 'saved'> {
 }
 
 /**
- * A change a read settled: what it did, and the entry the read found (null: not on the list). auto: the one automatic
- * check found out, so nobody was waiting for it.
+ * A change a read settled: what it did, and the entry the read found (null: not on the list). auto: nobody
+ * asked: the one automatic check found out, or a list a page loads anyway, which spares that check its request.
  */
 export interface Settled { change: Unconfirmed; outcome: Outcome; now: Fields | null; auto?: true }
 /** The changes one save is sending, until each one's fate is known. */
@@ -71,7 +71,7 @@ export interface Changes {
   /**
    * A fresh read of `rider`'s list, asked at `askedAt` as that account with a confirmed login: `read` is the entries it
    * found, `absent` the shows it confirms aren't on the list, `fields` what it asked for. Settles the changes it shows
-   * the outcome of (any that were over before it was asked), and returns them. auto: it was the one automatic check.
+   * the outcome of (any that were over before it was asked), and returns them. auto: nobody asked for it (Settled).
    */
   observe(rider: number, askedAt: number, read: ReadonlyMap<number, Fields>, absent: readonly number[], fields?: readonly Field[], auto?: boolean): Settled[];
   /** The signed-in account's unconfirmed changes, oldest first: none unless it is signed in with a confirmed login. */

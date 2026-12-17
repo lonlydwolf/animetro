@@ -51,9 +51,9 @@ const has = (sent: Fields, now: Fields, score: ScoreWords): string => (setsEntry
   ? now.status === 'PLANNING' && !now.progress ? 'Planning' : describeEntry({ status: now.status ?? null, progress: now.progress ?? 0 })
   : now.score ? `a score of ${score(now.score)}` : 'no score');
 // What a fresh read of your list found out about it: what AniList has, and if that isn't what you set, what you set.
-export function foundOut({ change: { sent }, outcome, now }: { change: Pick<Settled['change'], 'sent'> } & Pick<Settled, 'outcome' | 'now'>, score: ScoreWords = String): string {
+export function foundOut({ change: { sent, before }, outcome, now }: { change: Pick<Settled['change'], 'sent'> & Partial<Pick<Settled['change'], 'before'>> } & Pick<Settled, 'outcome' | 'now'>, score: ScoreWords = String): string {
   if (outcome === 'saved') return `Saved: AniList has ${now ? has(sent, now, score) : intended(sent, score)}.`;
-  if (outcome === 'not-saved') return now && !setsEntry({ sent }) && !now.score ? 'Not saved: AniList still has no score for it.' : now ? `Not saved: AniList still has ${has(sent, now, score)}, not ${intended(sent, score)}.` : "Not saved: it still isn't on your list.";
+  if (outcome === 'not-saved') return now && !setsEntry({ sent }) && !now.score ? 'Not saved: AniList still has no score for it.' : now ? `Not saved: AniList ${before?.status && now.status && before.status !== now.status ? 'has' : 'still has'} ${has(sent, now, score)}, not ${intended(sent, score)}.` : "Not saved: it still isn't on your list.";
   return now ? `AniList has ${has(sent, now, score)} now, not your ${intended(sent, score).replace(/^an? /, '')}. It was left as it is.`
     : `It isn't on your list any more, so AniList doesn't have your ${intended(sent, score).replace(/^an? /, '')}. Nothing was changed.`;
 }

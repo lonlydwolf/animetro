@@ -1,16 +1,21 @@
-// The notice for a change the one automatic check found out wasn't saved (or that AniList has something else for), on a
-// page that doesn't show it itself: in the tab in use, for the same account, once, and with nothing asked or sent for it.
+// The notice for a change found out, without you asking, not to be saved (or that AniList has something else for): by the
+// one automatic check, or by the list a page loads anyway. On a page that doesn't show it itself, in the tab in use, for
+// the same account, once, and with nothing asked or sent for it.
 import { test, expect, settled, NOW } from './fixtures.mjs';
 import { ID } from '../support/catalog.mjs';
 
 const saves = r => r.mutation;
 const checks = r => !r.mutation && r.fields?.includes('Page') && r.fields.includes('Viewer');
+const lists = r => !r.mutation && !!r.fields?.includes('MediaListCollection');
 const HOUR = 3600_000, DAY = 24 * HOUR;
 const kept = page => page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('animetro.unconfirmed.')).length);
 // a change an earlier visit left an hour ago, as the app keeps it, whose automatic check is due
 const left = (...items) => Object.fromEntries(items.map(([media, sent, before], i) => [`animetro.unconfirmed.101.seed${i}`,
   JSON.stringify({ id: `seed${i}`, rider: 101, media, sent, before, at: NOW - HOUR, end: NOW - HOUR + 1000, until: NOW - HOUR + 7 * DAY })]));
 const PLUS = [ID.harbor, { progress: 5 }, { status: 'CURRENT', progress: 4 }]; // AniList still has 4: not saved
+// the same, its automatic check already used: only a list a page loads anyway can find out
+const spent = (...items) => { const x = left(...items); return { ...x, ...Object.fromEntries(Object.keys(x).map(k => [k.replace('unconfirmed.', 'unconfirmed-checked.'), JSON.stringify({ at: NOW, until: NOW + DAY })])) }; };
+const keep = (page, x) => page.evaluate(x => { for (const [k, v] of Object.entries(x)) localStorage.setItem(k, v); }, x);
 const notice = page => page.locator('.notice li');
 const open = async (page, path = '/gacha.html') => { await page.goto(path); await settled(page); return page; };
 // A headless page always says it is in front and in use. This one says it isn't, until front().
@@ -157,9 +162,203 @@ test('Home and Rapid rating show their own: no notice there; one for a show they
   await expect(notice(rate)).toContainText("Not saved: it still isn't on your list.");
 });
 
+// ---- found out by the list a page loads anyway ----
+const total = guard => guard.requests('anilist').length;
+// Opens `path` and counts what AniList is asked: once with nothing open, then with `changes` left from an earlier visit.
+async function reopened({ signIn, guard }, path, changes) {
+  const page = await open(await signIn('rider'), path), plain = total(guard);
+  // another page first, so the changes are there before `path` loads
+  await page.goto('/favicon.svg');
+  await page.evaluate(x => { sessionStorage.clear(); for (const [k, v] of Object.entries(x)) localStorage.setItem(k, v); }, changes);
+  const before = total(guard);
+  await open(page, path);
+  return { page, plain, asked: () => total(guard) - before };
+}
+const SCORE = [9508, { score: 9 }, { score: 0 }];
+
+test('Rapid rating reopened after an uncertain 9: its list finds 7, and the notice says so though the show is gone from it', async ({ signIn, world, guard }) => {
+  const page = await open(await signIn('rider'), '/rate.html'), plain = total(guard);
+  const show = await page.locator('.rate-card h2').innerText();
+  world.fail('anilist', { status: 500, body: '{"errors":[{"message":"Internal Server Error","status":500}],"data":null}', match: saves, times: 1 });
+  await page.keyboard.press('9');
+  await expect(page.locator('.rate-confirm li')).toBeVisible();
+  expect(await kept(page)).toBe(1);
+  world.accounts.rider.entries.get(9508).score = 7; // set in another app
+  const before = total(guard);
+  await page.reload();
+  await settled(page);
+  await expect(notice(page)).toHaveCount(1);
+  await expect(notice(page)).toContainText(`${show} AniList has a score of 7 now, not your score of 9. It was left as it is.`);
+  await expect(page.locator('.rate-card h2')).not.toHaveText(show);
+  await expect(page.locator('.rate-confirm')).toHaveCount(0);
+  expect(await kept(page)).toBe(0);
+  await page.clock.fastForward(30_000);
+  await page.waitForTimeout(200);
+  expect(guard.requests('anilist', checks)).toHaveLength(0); // the list spared it
+  expect(total(guard) - before).toBeLessThanOrEqual(plain);
+  expect(guard.requests('anilist', saves)).toHaveLength(1);
+  expect(world.accounts.rider.entries.get(9508).score).toBe(7);
+  await expect(notice(page)).toHaveCount(1); // once
+});
+
+test('Rapid rating reopened after a score that never got there: the notice says so, and the show is back in line', async ({ signIn, guard }) => {
+  const r = await reopened({ signIn, guard }, '/rate.html', spent(SCORE)), { page } = r;
+  await expect(notice(page)).toContainText(`${await page.locator('.rate-card h2').innerText()} Not saved: AniList still has no score for it.`);
+  await page.clock.fastForward(30_000);
+  await page.waitForTimeout(200);
+  expect(r.asked()).toBe(r.plain);
+  await page.locator('.rate-card').click(); // the page under it keeps working
+  await page.keyboard.press('8');
+  await expect.poll(() => guard.requests('anilist', saves).length).toBe(1);
+});
+
+test('Home opened with one of its shows\' +1 not saved: the card says it from the first draw, and no notice does', async ({ signIn, guard }) => {
+  const r = await reopened({ signIn, guard }, '/index.html', spent(PLUS)), { page } = r;
+  await expect(page.locator(`.ride[data-id="${ID.harbor}"] .unsure`)).toHaveText('Not saved: AniList still has Watching, ep 4, not episode 5.');
+  await page.clock.fastForward(30_000);
+  await page.waitForTimeout(200);
+  await expect(notice(page)).toHaveCount(0);
+  expect(await kept(page)).toBe(0);
+  expect(r.asked()).toBe(r.plain);
+});
+
+test('Home opened with one for a show that has no card there: the notice says it, by name', async ({ signIn, world, guard }) => {
+  Object.assign(world.accounts.rider.entries.get(ID.harbor), { status: 'PAUSED', progress: 2 });
+  const r = await reopened({ signIn, guard }, '/index.html', spent(PLUS, [ID.planned, { status: 'CURRENT', progress: 1 }, { status: 'PLANNING', progress: 0 }])), { page } = r;
+  await expect(notice(page)).toHaveCount(2);
+  await expect(page.locator('.notice')).toContainText('Harbor of Small Gods AniList has Paused, ep 2 now, not your episode 5.');
+  await expect(page.locator('.notice')).toContainText('A Kettle for the Conductor Not saved: AniList still has Planning');
+  await page.clock.fastForward(30_000);
+  await page.waitForTimeout(200);
+  expect(r.asked()).toBe(r.plain);
+  expect(guard.requests('anilist', saves)).toHaveLength(0);
+});
+
+test('Home asking again after you were away: a show still there says it on its card, one that left says it in the notice', async ({ signIn, world, guard }) => {
+  const page = await open(await signIn('rider'), '/index.html');
+  // changes another tab left, that this page's next look at the lists finds out about; their automatic check is used
+  await keep(page, spent(PLUS, [ID.last, { progress: 12 }, { status: 'CURRENT', progress: 11 }]));
+  world.accounts.rider.entries.get(ID.last).status = 'PAUSED';
+  const before = total(guard);
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+  await page.clock.fastForward(61_000);
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(notice(page)).toHaveText(['One Stop Before Dawn Not saved: AniList has Paused, ep 11, not episode 12. Review show']);
+  await expect(page.locator(`.ride[data-id="${ID.harbor}"] .unsure`)).toContainText('Not saved: AniList still has Watching, ep 4');
+  await expect(page.locator(`.ride[data-id="${ID.last}"]`)).toHaveCount(0);
+  expect(total(guard) - before).toBe(1);
+});
+
+for (const [path, change, save] of [['/index.html', [ID.planned, { status: 'PLANNING' }, null], () => {}], ['/rate.html', SCORE, w => { w.accounts.rider.entries.get(9508).score = 9; }]]) {
+  test(`${path} finds it was saved after all: nothing is said`, async ({ signIn, world, guard }) => {
+    save(world);
+    const { page } = await reopened({ signIn, guard }, path, left(change));
+    await expect.poll(() => kept(page)).toBe(0);
+    await page.waitForTimeout(200);
+    await expect(notice(page)).toHaveCount(0);
+  });
+
+  test(`${path} can't read its list: nothing is said, and the change stays open`, async ({ signIn, world, guard }) => {
+    const page = await signIn('rider', left(change));
+    world.fail('anilist', { status: 500, match: r => !r.mutation && !!r.fields?.includes('Viewer') });
+    await page.goto(path);
+    await expect.poll(() => guard.requests('anilist', r => !r.mutation).length).toBeGreaterThan(0);
+    await page.waitForTimeout(500);
+    await expect(notice(page)).toHaveCount(0);
+    expect(await kept(page)).toBe(1);
+  });
+}
+
+test('the account changing while Rapid rating\'s list is on its way: neither account is told, and the change stays open', async ({ signIn, context, world }) => {
+  world.accounts.rider.entries.get(9508).score = 7;
+  const page = await signIn('rider', spent(SCORE));
+  const held = world.hold('anilist', { match: lists, times: 1 });
+  await page.goto('/rate.html');
+  await held.arrived();
+  const tab = await context.newPage();
+  await tab.goto('/favicon.svg');
+  await tab.evaluate(t => localStorage.setItem('animetro.token', t), world.accounts.other.token);
+  held.release();
+  await page.waitForTimeout(500);
+  await expect(notice(page)).toHaveCount(0);
+  expect(await kept(page)).toBe(1);
+});
+
+test('two tabs: the one in use says what the other\'s list found out', async ({ signIn, context, world, guard }) => {
+  world.accounts.rider.entries.get(9508).score = 7;
+  const inUse = await open(await signIn('rider'), '/departures.html');
+  await keep(inUse, spent(SCORE));
+  const rate = await context.newPage();
+  await behind(rate);
+  await open(rate, '/rate.html');
+  await expect(notice(inUse)).toContainText('AniList has a score of 7 now, not your score of 9.');
+  await expect(notice(rate)).toHaveCount(0);
+  expect(guard.requests('anilist', checks)).toHaveLength(0);
+});
+
+// The automatic check and the page's own list can be on their way together: whichever answers first, it's said once.
+for (const [first, late] of [['the list', checks], ['the check', lists]]) {
+  test(`Rapid rating, ${first} answering first: one notice, at most one check`, async ({ signIn, world, guard }) => {
+    world.accounts.rider.entries.get(9508).score = 7;
+    const page = await signIn('rider', left(SCORE)), held = world.hold('anilist', { match: late, times: 1 });
+    await page.goto('/rate.html');
+    await held.arrived();
+    await expect(notice(page)).toHaveCount(1);
+    held.release();
+    await settled(page);
+    await page.waitForTimeout(200);
+    await expect(notice(page)).toHaveText([/AniList has a score of 7 now, not your score of 9\./]);
+    expect(guard.requests('anilist', checks)).toHaveLength(1);
+  });
+
+  test(`Home, ${first} answering first: the card says it, no notice does`, async ({ signIn, world, guard }) => {
+    const page = await signIn('rider', left(PLUS)), held = world.hold('anilist', { match: late, times: 1 });
+    await page.goto('/index.html');
+    await held.arrived();
+    await expect.poll(() => kept(page)).toBe(0);
+    held.release();
+    await expect(page.locator(`.ride[data-id="${ID.harbor}"] .unsure`)).toHaveText('Not saved: AniList still has Watching, ep 4, not episode 5.');
+    await settled(page);
+    await page.waitForTimeout(200);
+    await expect(notice(page)).toHaveCount(0);
+    expect(guard.requests('anilist', checks)).toHaveLength(1);
+  });
+}
+
+test('what you asked for is never a notice: Check list, and the look at your list before a save', async ({ signIn, world, guard }) => {
+  const page = await signIn('rider', spent(PLUS, SCORE));
+  await open(page, `/anime.html?id=${ID.harbor}`);
+  world.accounts.rider.entries.get(ID.harbor).progress = 3;
+  await page.locator('#list-ctl').getByRole('button', { name: /Check list/ }).click();
+  await expect(page.locator('#list-ctl')).toContainText('ep 3');
+  expect(await kept(page)).toBe(1);
+  await open(page, '/pass.html');
+  world.accounts.rider.entries.get(9508).score = 7;
+  await page.locator('#pending').getByRole('button', { name: /Check/ }).first().click();
+  await expect.poll(() => kept(page)).toBe(0);
+  await page.waitForTimeout(200);
+  await expect(notice(page)).toHaveCount(0);
+
+  // a +1 reads the list first, which finds out about another change to that show too
+  await open(page, '/index.html');
+  await keep(page, spent(PLUS));
+  const looks = guard.requests('anilist', checks).length;
+  await page.locator(`.ride[data-id="${ID.harbor}"] [data-plus]`).click();
+  await expect.poll(() => kept(page)).toBe(0);
+  await page.waitForTimeout(200);
+  expect(guard.requests('anilist', checks).length).toBeGreaterThan(looks);
+  await expect(notice(page)).toHaveCount(0);
+});
+
+test('an 18+ show Home\'s own lists found out about is not named while 18+ is off', async ({ signIn, world, guard }) => {
+  Object.assign(world.accounts.rider.entries.get(ID.adult), { status: 'CURRENT', progress: 1 });
+  const { page } = await reopened({ signIn, guard }, '/index.html', left([ID.adult, { progress: 2 }, { status: 'CURRENT', progress: 1 }]));
+  await expect(notice(page)).toContainText('A change to one of your shows Not saved: AniList still has Watching, ep 1, not episode 2.');
+  await expect(page.locator('body')).not.toContainText('Midnight Coach');
+});
+
 test('a name this tab has is used; an 18+ one isn\'t while 18+ is off', async ({ signIn, world, guard }) => {
-  const checked = x => ({ ...x, ...Object.fromEntries(Object.keys(x).map(k => [k.replace('unconfirmed.', 'unconfirmed-checked.'), JSON.stringify({ at: NOW, until: NOW + DAY })])) });
-  const page = await signIn('rider', checked(left([ID.lantern2, { status: 'PLANNING' }, null], [ID.adult, { status: 'PAUSED' }, null])));
+  const page = await signIn('rider', spent([ID.lantern2, { status: 'PLANNING' }, null], [ID.adult, { status: 'PAUSED' }, null]));
   world.accounts.rider.entries.delete(ID.adult);
   await open(page, '/pass.html');
   await expect(page.locator('#pending')).toContainText('Second Departure'); // My pass looked the names up

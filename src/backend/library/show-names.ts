@@ -5,8 +5,12 @@ import { gql } from '../integrations/anilist/gql.js';
 
 export type ShowName = Pick<Media, 'id' | 'title' | 'isAdult'>;
 const key = (id: number): string => `name.${id}`;
-/** A show's name if this tab has it already (showNames()); asks for nothing. */
-export const knownName = (id: number): ShowName | undefined => (cache.get(key(id)) as ShowName | null) ?? undefined;
+// the shows of the lists this page loaded, in its memory only
+const met = new Map<number, ShowName>();
+/** Notes what shows are called, from an answer that has them anyway. */
+export const meet = (shows: readonly ShowName[]): void => { for (const m of shows) met.set(m.id, m); };
+/** A show's name if this page or tab has it already (meet(), showNames()); asks for nothing. */
+export const knownName = (id: number): ShowName | undefined => met.get(id) ?? (cache.get(key(id)) as ShowName | null) ?? undefined;
 /**
  * The shows' names by id: public, sent without your login, 50 to a request, and each kept in this tab like any public
  * answer, so only the ones it doesn't have are asked for. Best effort: one attempt that never waits out a rate limit or

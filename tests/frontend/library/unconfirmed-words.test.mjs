@@ -39,6 +39,7 @@ test('what a read found out: what AniList has, and what you set when that differ
     [settled('differs', { progress: 5 }, { status: 'DROPPED', progress: 2 }), 'AniList has Dropped, ep 2 now, not your episode 5. It was left as it is.'],
     [settled('differs', { progress: 5 }, null), "It isn't on your list any more, so AniList doesn't have your episode 5. Nothing was changed."],
     [settled('saved', { score: 9 }, { score: 9 }), 'Saved: AniList has a score of 9.'],
+    [{ change: { sent: { progress: 12 }, before: { status: 'CURRENT', progress: 11 } }, outcome: 'not-saved', now: { status: 'PAUSED', progress: 11 } }, 'Not saved: AniList has Paused, ep 11, not episode 12.'], // not "still": the status is new
     [settled('not-saved', { score: 9 }, { score: 0 }), 'Not saved: AniList still has no score for it.'],
     [settled('not-saved', { score: 9 }, { score: 7 }), 'Not saved: AniList still has a score of 7, not a score of 9.'],
     [settled('differs', { score: 9 }, { score: 6 }), 'AniList has a score of 6 now, not your score of 9. It was left as it is.'],

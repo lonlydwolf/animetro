@@ -25,7 +25,8 @@ let saves = 0; // +1 saves (and checks) started; a refresh that overlaps one is 
 // Changes AniList never confirmed: the shows with one open as the page last drew them, and what was found out about
 // those that weren't saved as you set them (kept on the card until you change the show again).
 let open = new Map<number, Unconfirmed>(), drawn = false, outdated = false;
-const notes = new Map<number, string>();
+const notes = new Map<number, { change: string; said: string }>();
+let loading: Promise<unknown> = Promise.resolve(); // the lists being asked for, which say what cards there are
 
 // 18+ titles stay hidden unless 18+ is on
 const shown = (list: WatchEntry[]): WatchEntry[] => list.filter(e => !e.media.isAdult || prefs.adult());
@@ -38,7 +39,11 @@ async function boot(): Promise<void> {
 }
 
 // asked fresh every time (backend/library): other apps update AniList while you watch
-const load = (): Promise<WatchLists> => watchingLists(user?.id);
+const load = (): Promise<WatchLists> => {
+  const lists = watchingLists(user?.id);
+  loading = lists.catch(() => {});
+  return lists;
+};
 
 function apply(d: WatchLists): void {
   riding = shown(d.riding);
@@ -86,16 +91,25 @@ function refreshCards(): void {
   outdated = editing();
   if (!outdated && drawn) redraw();
 }
+// Whether a card shows what was found out about this change (a newer one that's open shows instead: ride()).
+const cardSays = (id: number, change: string): boolean => riding.some(e => e.media.id === id) && notes.get(id)?.change === change && !openChanges().has(id);
 // A fresh read found out about one of your changes: this page's own lists, or the one automatic check, here or in
 // another tab. A show with a save or a check of its own on its way says it itself.
 changes.on({ settled: s => {
   const id = s.change.media, m = riding.find(x => x.media.id === id)?.media;
   if (s.change.rider !== user?.id || !setsEntry(s.change)) return;
   if (pending.has(id)) { toldHere(s); return; }
-  if (s.outcome === 'saved') notes.delete(id); else notes.set(id, foundOut(s));
+  if (s.outcome === 'saved') notes.delete(id); else notes.set(id, { change: s.change.id, said: foundOut(s) });
+  // the lists that found out may still be on their way to the page: its card says it only if it has one then
+  toldHere(s, async () => {
+    await loading;
+    await new Promise(r => setTimeout(r)); // and drawn
+    return cardSays(id, s.change.id);
+  });
   if (!m) return;
   learn(id, s.now);
-  if (drawn) { toldHere(s); toast(`${title(m)}: ${foundOut(s)}`); }
+  // a show that leaves the platform takes its card along: then the notice says it, unless nobody is told by one
+  if (drawn && (riding.some(x => x.media.id === id) || s.outcome === 'saved' || !s.auto)) toast(`${title(m)}: ${foundOut(s)}`);
   refreshCards();
 } });
 
@@ -196,7 +210,7 @@ function ride({ e, r }: Row): string {
         <div class="bar"><i style="width:${pct}%"></i></div>
         <p class="ride-status">Ep ${e.progress}${total ? ` / ${total}` : ''} · ${status}</p>
         ${next ? `<p class="ride-next">Ep ${next.episode} airs in <b data-at="${next.airingAt}">${countdown(next.airingAt - Date.now() / 1000)}</b></p>` : ''}
-        ${unsure ? `<p class="unsure">${esc(mayBe(unsure.sent))} <button class="tag" data-check${off}>↻ Check list</button></p>` : note ? `<p class="unsure">${esc(note)}</p>` : ''}
+        ${unsure ? `<p class="unsure">${esc(mayBe(unsure.sent))} <button class="tag" data-check${off}>↻ Check list</button></p>` : note ? `<p class="unsure">${esc(note.said)}</p>` : ''}
         ${!r.left && !r.airing && canWrite && !unsure && e.status !== 'COMPLETED' ? `<button class="tag add" data-complete${off}>Mark completed</button>` : ''}
         ${recapOn() && progress > 0 ? `<a class="ride-recap" href="anime.html?id=${m.id}&recap=1">Recap ↩</a>` : ''}
       </div>
@@ -227,7 +241,7 @@ async function check(id: number, button: HTMLButtonElement): Promise<void> {
   button.disabled = true;
   const r = await checkEntry(id);
   if (r.entry !== undefined) learn(id, r.entry);
-  if (r.settled && r.settled.outcome !== 'saved') notes.set(id, r.said);
+  if (r.settled && r.settled.outcome !== 'saved') notes.set(id, { change: r.settled.change.id, said: r.said });
   toast(`${title(m)}: ${r.said}`);
   const at = `.ride[data-id="${id}"]`, to = hold.settle(focusKey, ['[data-check]', '[data-plus]', '[data-complete]', '.ride-title'].map(s => `${at} ${s}`));
   pending.delete(id);

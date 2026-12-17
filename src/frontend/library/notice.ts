@@ -1,8 +1,9 @@
-// The notice for a list change the one automatic check found out wasn't saved, or that AniList has something else for,
-// when the page you are on doesn't show that itself. It is the only word you get then: what's settled is forgotten at
-// once (backend/library/unconfirmed.ts). Only the tab you are using says it, as the account the change was made with; it
-// asks AniList nothing, changes nothing and keeps nothing: it is gone when you dismiss it, leave the page or the login
-// changes. One that was saved after all isn't news, and one nobody could find out about stays on My pass.
+// The notice for a list change that wasn't saved, or that AniList has something else for, as found out without you asking:
+// by the one automatic check, or by a list a page loads anyway (Home, Rapid rating). Only when the page you are on doesn't
+// show that itself. It is the only word you get then: what's settled is forgotten at once (backend/library/unconfirmed.ts).
+// Only the tab you are using says it, as the account the change was made with; it asks AniList nothing, changes nothing
+// and keeps nothing: it is gone when you dismiss it, leave the page or the login changes. One that was saved after all
+// isn't news, and one nobody could find out about stays on My pass.
 import { identity } from '../../backend/account/index.js';
 import { title } from '../../backend/integrations/anilist/media.js';
 import { changes, knownName, type Settled } from '../../backend/library/index.js';
@@ -10,9 +11,12 @@ import { esc } from '../shell/escape.js';
 import { prefs } from '../shell/prefs.js';
 import { foundOut } from './plan.js';
 
-const told = new WeakSet<Settled>();
-/** The page shows (or is about to show) what became of this change itself, so no notice is needed. */
-export const toldHere = (s: Settled): void => { told.add(s); };
+const told = new WeakMap<Settled, () => boolean | Promise<boolean>>();
+/**
+ * The page shows what became of this change itself, so no notice is needed. A page that can't say yet (it is still
+ * drawing) passes `shows`, which answers once it can.
+ */
+export const toldHere = (s: Settled, shows: () => boolean | Promise<boolean> = () => true): void => { told.set(s, shows); };
 
 /** Starts listening, for the rider signed in now. */
 export function watchOutcomes(): void {
@@ -41,12 +45,15 @@ export function watchOutcomes(): void {
   el.addEventListener('click', e => { if ((e.target as Element).closest('button')) dismiss(); });
   el.addEventListener('keydown', e => { if (e.key === 'Escape') dismiss(); });
   el.addEventListener('focusin', e => { if (e.relatedTarget instanceof HTMLElement && !el.contains(e.relatedTarget)) from = e.relatedTarget; });
-  changes.on({ settled: s => queueMicrotask(() => { // after the page's own listeners, which say toldHere()
-    if (!s.auto || s.outcome === 'saved' || told.has(s) || !mine() || s.change.rider !== owner.riderId) return;
+  const hear = async (s: Settled): Promise<void> => {
+    if (await told.get(s)?.()) return;
+    if (!mine() || s.change.rider !== owner.riderId) return;
     if (document.visibilityState !== 'visible' || !document.hasFocus()) return; // another tab, if any, is the one in use
     open.set(s.change.id, s);
     draw();
-  }) });
+  };
+  // after the page's own listeners, which say toldHere()
+  changes.on({ settled: s => { if (s.auto && s.outcome !== 'saved') queueMicrotask(() => void hear(s)); } });
   addEventListener('storage', () => { if (!mine()) clear(); }); // the page usually starts over too, but can be kept open
   addEventListener('pagehide', clear); // a page the browser keeps for Back comes back without it
 }
