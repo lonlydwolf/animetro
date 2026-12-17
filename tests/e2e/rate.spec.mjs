@@ -240,6 +240,8 @@ test('signing out in another tab drops the scores still waiting', async ({ signI
   await pass.goto('/pass.html');
   await settled(pass);
   await pass.getByRole('button', { name: 'Disconnect' }).click();
+  // the 9 is on its way: AniList hasn't confirmed it, so Disconnect asks before forgetting it
+  await pass.getByRole('dialog', { name: "Forget a change AniList hasn't confirmed?" }).getByRole('button', { name: 'Disconnect and forget' }).click();
   await expect(unsaved(page)).toHaveText([`${shows[1]} · your 8`]);
   held.release();
   await expect(stopped(page).locator('.rate-sending')).toHaveCount(0);

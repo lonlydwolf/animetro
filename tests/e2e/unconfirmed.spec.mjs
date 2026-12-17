@@ -90,7 +90,7 @@ test('Disconnect asks before forgetting them: Cancel keeps the login and the cha
   await page.goto('/pass.html');
   await settled(page);
   await page.getByRole('button', { name: 'Disconnect' }).click();
-  const ask = page.getByRole('dialog', { name: 'Forget a change AniList never confirmed?' });
+  const ask = page.getByRole('dialog', { name: "Forget a change AniList hasn't confirmed?" });
   await expect(ask).toBeVisible();
   await ask.getByRole('button', { name: 'Cancel' }).click();
   await expect(ask).toHaveCount(0);
@@ -115,7 +115,7 @@ test('Disconnect with nothing unconfirmed signs out at once, without asking', as
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
-test('Disconnect while a save is still on its way in another tab: no question, and its answer doesn\'t keep it', async ({ signIn, context, world, guard }) => {
+test('Disconnect while a save is still on its way in another tab asks too; Cancel keeps it, and once forgotten its answer doesn\'t bring it back', async ({ signIn, context, world, guard }) => {
   const page = await line(await signIn('rider'));
   const held = world.hold('anilist', { match: saves, times: 1 });
   world.lose('anilist', { match: saves, times: 1 }); // saved, held, then cut off: unconfirmed once it ends
@@ -124,14 +124,84 @@ test('Disconnect while a save is still on its way in another tab: no question, a
   const pass = await context.newPage();
   await pass.goto('/pass.html');
   await settled(pass);
+  const ask = pass.getByRole('dialog', { name: "Forget a change AniList hasn't confirmed?" });
   await pass.getByRole('button', { name: 'Disconnect' }).click();
+  await ask.getByRole('button', { name: 'Cancel' }).click();
+  await pass.getByRole('button', { name: 'Disconnect' }).click();
+  await pass.keyboard.press('Escape');
+  expect(await pass.evaluate(() => localStorage.getItem('animetro.token'))).not.toBeNull();
+  expect(await kept(pass)).toHaveLength(1);
+  await pass.getByRole('button', { name: 'Disconnect' }).click();
+  await ask.getByRole('button', { name: 'Disconnect and forget' }).click();
   await expect(pass.getByRole('button', { name: 'Log in with AniList' })).toBeVisible();
-  await expect(pass.getByRole('dialog')).toHaveCount(0);
   held.release();
   await expect.poll(() => guard.requests('anilist', saves).length).toBe(1);
   await pass.waitForTimeout(200);
   expect(await kept(pass)).toEqual([]);
   expect(world.writes).toEqual([{ account: 'test_rider', mediaId: ID.lantern2, status: 'PLANNING' }]);
+});
+
+test('a tab closed mid-save, under 2 minutes ago: Disconnect still asks about its change, even after a restart', async ({ signIn, context, world }) => {
+  const page = await line(await signIn('rider'));
+  world.hold('anilist', { match: saves, times: 1 }); // never answered: its tab closes first
+  await stop(page, ID.lantern2).locator(`[data-plan="${ID.lantern2}"]`).click();
+  await expect.poll(() => kept(page)).toHaveLength(1);
+  await page.close({ runBeforeUnload: false });
+  const pass = await context.newPage(); // well under FLIGHT later
+  await pass.goto('/pass.html');
+  await settled(pass);
+  await pass.reload(); // and a restart of the page
+  await settled(pass);
+  await pass.getByRole('button', { name: 'Disconnect' }).click();
+  await expect(pass.getByRole('dialog', { name: "Forget a change AniList hasn't confirmed?" })).toBeVisible();
+  await pass.keyboard.press('Escape');
+  expect(await kept(pass)).toHaveLength(1);
+});
+
+test('the login changing while Disconnect asks: nobody is signed out, and no change is forgotten', async ({ signIn, world }) => {
+  const page = await line(await signIn('rider'));
+  await lostPlanning(page, world);
+  world.fail('anilist', { status: 500, match: checks });
+  await page.goto('/pass.html');
+  await settled(page);
+  await page.getByRole('button', { name: 'Disconnect' }).click();
+  const ask = page.getByRole('dialog', { name: "Forget a change AniList hasn't confirmed?" });
+  await expect(ask).toBeVisible();
+  const other = world.accounts.other.token;
+  // another account signs in before the answer: written from this page, so no storage event starts it over first
+  await page.evaluate(t => localStorage.setItem('animetro.token', t), other);
+  const restart = page.waitForEvent('load'); // it starts over as whoever is signed in now
+  await ask.getByRole('button', { name: 'Disconnect and forget' }).click();
+  await restart;
+  await settled(page);
+  expect(await page.evaluate(() => localStorage.getItem('animetro.token'))).toBe(other);
+  expect((await kept(page)).map(c => c.rider)).toEqual([101]); // still there for test_rider
+  expect(await page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('animetro.unconfirmed-forgotten.')))).toEqual([]);
+});
+
+test('the automatic check AniList turns away (429) is not sent again: not after the pause, a reload or in another tab', async ({ signIn, context, world, guard }) => {
+  const page = await line(await signIn('rider'));
+  await lostPlanning(page, world);
+  world.rateLimit('anilist', { match: checks, seconds: 30, times: 1 });
+  const before = guard.requests('anilist', checks).length;
+  await page.clock.fastForward(SETTLE);
+  await expect.poll(() => guard.requests('anilist', checks).length - before).toBe(1);
+  expect(guard.requests('anilist', checks).at(-1).status).toBe(429);
+  await page.clock.fastForward(66_000); // past the pause gql() took from it
+  await page.waitForTimeout(300);
+  expect(guard.requests('anilist', checks).length - before).toBe(1);
+  expect(await kept(page)).toHaveLength(1); // still open: a 429 says nothing about the save
+  await page.reload();
+  await settled(page);
+  const other = await context.newPage();
+  await line(other);
+  await page.clock.fastForward(DAY);
+  await other.clock.fastForward(DAY);
+  await page.close();
+  await other.clock.fastForward(DAY);
+  await other.waitForTimeout(300);
+  expect(guard.requests('anilist', checks).length - before).toBe(1);
+  expect(guard.requests('anilist', saves)).toHaveLength(1);
 });
 
 test('a login that expires keeps the changes; the same account logging in again finds them and checks them', async ({ signIn, world, guard }) => {

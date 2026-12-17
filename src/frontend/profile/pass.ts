@@ -13,7 +13,7 @@ import { chime } from '../shell/chime.js';
 import { passCard, showCard } from '../sharing/share.js';
 import { picker } from '../shell/themes.js';
 import { lock } from './lock.js';
-import { saveChecked, nextEpisode, changes, checkableFrom } from '../../backend/library/index.js';
+import { saveChecked, nextEpisode, changes } from '../../backend/library/index.js';
 import { describeEntry, notSaved } from '../library/plan.js';
 
 header();
@@ -277,25 +277,30 @@ function connect(): void {
   };
 }
 
-// Disconnect: signs you out of AniList in this browser, and forgets the list changes AniList never confirmed for the
-// account (backend/library/unconfirmed.ts), which only that account could ever check. So if there are any, it asks
-// first; Cancel (or Escape) keeps both the login and the changes. A save still on its way (in another tab) isn't
-// unconfirmed yet, so it isn't asked about, but it is forgotten too, and its answer, whatever it is, doesn't keep it.
-// A login that runs out never comes through here, and keeps them for when the same account logs in again. If the page
-// never learned who you are (AniList couldn't be reached), none are listed: they are left for that account, and are
-// forgotten after their 7 days.
+// Disconnect: signs you out of AniList in this browser, and forgets the list changes AniList hasn't confirmed for the
+// account (backend/library/unconfirmed.ts), which only that account could ever check: the unconfirmed ones, and any still
+// on their way (in another tab, or whose tab closed before the answer came). So if there are any, it asks first; Cancel
+// (or Escape) keeps both the login and the changes. If the login changes while it asks (another tab signed in or out),
+// nothing is signed out or forgotten: the page starts over as whoever is signed in now. A login that runs out never
+// comes through here, and keeps them for when the same account logs in again. If the page never learned who you are
+// (AniList couldn't be reached), none are listed: they are left for that account, and are forgotten after their 7 days.
 function disconnect(): void {
-  const who = identity(), mine = changes.list(who), now = Date.now();
-  const open = mine.filter(c => now >= checkableFrom(c));
-  const go = (): void => { if (who?.riderId != null && mine.length) changes.forget(who.riderId); logout(); location.reload(); };
-  if (!who || !open.length) { go(); return; }
-  const n = open.length, d = document.createElement('dialog');
+  const who = identity(), mine = changes.list(who);
+  const go = (): void => {
+    const now = identity();
+    if (who && (now?.riderId !== who.riderId || now.account !== who.account)) { location.reload(); return; } // not who asked
+    if (who?.riderId != null && changes.list(who).length) changes.forget(who.riderId);
+    logout();
+    location.reload();
+  };
+  if (!who || !mine.length) { go(); return; }
+  const n = mine.length, d = document.createElement('dialog');
   d.className = 'gate';
   d.setAttribute('aria-labelledby', 'forget-title');
   d.innerHTML = `
     <form method="dialog">
-      <h2 id="forget-title">Forget ${n === 1 ? 'a change' : `${n} changes`} AniList never confirmed?</h2>
-      <p>${n === 1 ? 'A list change you made was' : `${n} list changes you made were`} sent, but AniList never said whether it saved ${n === 1 ? 'it' : 'them'}. This browser keeps ${n === 1 ? 'it' : 'them'} so ${n === 1 ? 'it' : 'they'} can be checked while you're logged in. Disconnecting forgets ${n === 1 ? 'it' : 'them'} here; AniList keeps whatever it saved.</p>
+      <h2 id="forget-title">Forget ${n === 1 ? 'a change' : `${n} changes`} AniList hasn't confirmed?</h2>
+      <p>${n === 1 ? 'A list change you made was' : `${n} list changes you made were`} sent, but AniList hasn't said whether it saved ${n === 1 ? 'it' : 'them'}. This browser keeps ${n === 1 ? 'it' : 'them'} so ${n === 1 ? 'it' : 'they'} can be checked while you're logged in. Disconnecting forgets ${n === 1 ? 'it' : 'them'} here; AniList keeps whatever it saved.</p>
       <div class="gate-actions"><button class="btn ghost" value="cancel">Cancel</button><button class="btn" value="forget">Disconnect and forget</button></div>
     </form>`;
   document.body.append(d);
