@@ -56,7 +56,7 @@ npm run typecheck   # TypeScript, strict
 npm test            # compiles, then runs the unit tests against web/js/
 npm run lint
 npm run test:setup  # once: the pinned test browsers, into .playwright/ here
-npm run test:review # everything: lint, unit, browser, picture and Mac app tests, all offline
+npm run test:review # lint, unit, browser, picture and Mac app tests, all offline
 ```
 
 ## Project layout
@@ -107,7 +107,7 @@ tests/          node:test unit tests in the same folders as src/, plus checks ac
 | `npm run watch` | Recompile `src/` into `web/js/` on every save (keeps what is already there) |
 | `npm run typecheck` | Type-check `src/` without writing anything |
 | `npm start` | Build, then serve `web/` at http://localhost:5180 (this computer only) |
-| `npm test` | Build, then run all tests |
+| `npm test` | Build, then run the unit tests |
 | `npm run lint` | ESLint, with type information for `src/` |
 | `npm run test:setup` | Download the pinned test browsers into `.playwright/` (about 550 MB, once) |
 | `npm run test:fast` | Lint and unit tests, in a copy of their own |
@@ -116,6 +116,8 @@ tests/          node:test unit tests in the same folders as src/, plus checks ac
 | `npm run test:startup` | Open the packaged Mac app with its network closed and check that it starts. Only runs on GitHub's Mac, in CI |
 | `npm run test:visual` | Compare a few pages with their approved pictures |
 | `npm run test:review` | `test:fast`, `test:e2e`, `test:visual` and `test:mac`, one after the other |
+| `npm run test:simkl` | The tests the commands above leave out: Simkl backup sync switched on, which it isn't in the app ([why](AGENTS.md#backup-syncs-tests)) |
+| `npm run test:all` | `test:review`, then `test:simkl`: every test, each once |
 | `npm run test:doctor` | Check that this computer is ready for them |
 | `npm run test:live -- --service anilist --budget 5` | The only test command that uses the network: a few fixed read-only questions, counted |
 | `npm run -s mac:driver` | Drive the Mac app's pages step by step, as JSON lines, without a window |
@@ -160,7 +162,7 @@ Backup sync to Simkl is paused: Animetro doesn't offer it, can't be set up for i
 
 If you set it up before, your Simkl client ID and login stay in this browser until you choose to remove them: My pass shows **Backup sync · Paused** (signed in to AniList or not), which leads to `sync.html` and **Forget Simkl in this browser**. That removes the switch, the client ID and the login here, and sends nothing to Simkl, so a login stays valid at Simkl until it runs out. Animetro never removes them by itself.
 
-When it was available, backup sync copied your AniList list to Simkl when you pressed a button, as a backup next to MAL-Sync, and showed what would change before sending anything. It never changed AniList and never removed anything from Simkl. The code and its tests are kept for when it comes back; it's one switch in `src/backend/sync/switch.ts`, with no setting to turn it on.
+When it was available, backup sync copied your AniList list to Simkl when you pressed a button, as a backup next to MAL-Sync, and showed what would change before sending anything. It never changed AniList and never removed anything from Simkl. The code and its tests (`npm run test:simkl`) are kept for when it comes back; it's one switch in `src/backend/sync/switch.ts`, with no setting to turn it on. Every test has to pass with it on first (`npm run test:all`, see [AGENTS.md](AGENTS.md#backup-syncs-tests)).
 
 ### 18+ titles
 
@@ -201,7 +203,7 @@ AniList currently allows 30 requests a minute. Animetro batches queries, reuses 
 
 ## Releases
 
-Every push to `main` and every pull request runs [CI](.github/workflows/ci.yml): lint, unit and browser tests, a gitleaks secret scan over the whole history, and a macOS job that tests the Mac app's code and packages it, all without asking AniList or any other service. A last job compares a few pages with their approved pictures, for information only. Pushing a tag like `v1.2.0` runs the [release workflow](.github/workflows/release.yml): the full CI first, then it builds the universal app with that version, opens it once to check that it starts and reaches AniList, zips it and publishes a GitHub release with that version's CHANGELOG section as the notes.
+Every push to `main` and every pull request runs [CI](.github/workflows/ci.yml): lint, unit and browser tests, the tests of the paused Simkl backup (a pull request that can't affect them skips these), a gitleaks secret scan over the whole history, and a macOS job that tests the Mac app's code and packages it, all without asking AniList or any other service. A last job compares a few pages with their approved pictures, for information only. Pushing a tag like `v1.2.0` runs the [release workflow](.github/workflows/release.yml): the full CI first, then it builds the universal app with that version, opens it once to check that it starts and reaches AniList, zips it and publishes a GitHub release with that version's CHANGELOG section as the notes.
 
 ## License
 

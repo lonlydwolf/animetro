@@ -23,12 +23,14 @@ After that, no test needs the network. Needs Node 20 or later and `openssl`; the
 | `npm run test:mac` | The Mac app's Swift code around a real web view, and what `macos/build.sh` packages | 1 min |
 | `npm run test:visual` | Twelve pictures of pages whose layout breaks easily | 10 s |
 | `npm run test:review` | All of these. One that can't run here is listed as skipped, with the reason | 5 min |
+| `npm run test:simkl` | Only what the others leave out: Simkl backup sync as it is when it's on. See ["Backup sync's tests"](#backup-syncs-tests) | 20 s |
+| `npm run test:all` | `test:review`, then `test:simkl`: every test there is, each once | 5 min |
 
 One check isn't among them because it opens the app: `npm run test:startup`, which runs on GitHub's Mac and refuses to start anywhere else. See ["The packaged app, opened"](#the-packaged-app-opened).
 
 Narrow a run down while you work: `npm run test:fast -- tests/backend/sync/plan.test.mjs`, `npm run test:e2e -- home.spec.mjs --project=webkit`, `npm run test:e2e -- rate.spec.mjs:13`, `npm run test:mac -- app.spec.mjs --test-name-pattern="share card"`.
 
-`npm start` and `npm test` work as before. They write to `web/js/`, so run one at a time; the `test:*` commands don't share it.
+`npm start` and `npm test` (the unit tests of `test:fast`) write to `web/js/`, so run one at a time; the `test:*` commands don't share it.
 
 **Every run is its own.** It copies the app's sources as they are at that moment, builds the copy in a temporary folder, uses ports of its own, and removes it all when it ends, is interrupted or times out. (The browser and Mac tests themselves are read from the checkout, so don't edit those while they run.) Two agents can test the same checkout at once; a run that sees another one uses one browser at a time instead of two. What a killed run left behind is cleared by the next: its folder, and the processes that were written down, still have its `ANIMETRO_TEST_RUN` in their environment, or were started by one of those. So never start a detached process with an emptied environment: nothing could tell whose it is.
 
@@ -39,6 +41,21 @@ Narrow a run down while you work: `npm run test:fast -- tests/backend/sync/plan.
 - for a failed picture: expected, actual and the difference
 
 **Evidence.** When you report work, give the command, the `summary.json` verdict and the counts, and name what was skipped. Say which kind of check it was: a fixture saying yes is not AniList saying yes, and the driver is not the app on a screen (see "What isn't covered").
+
+## Backup sync's tests
+
+Backup sync to Simkl is paused by one switch, `src/backend/sync/switch.ts`. Its tests are in two suites ([tests/support/suites.mjs](tests/support/suites.mjs)):
+
+- **Everyday** (`npm test`, `test:fast`, `test:e2e`, `test:review`): that the pause holds. No login, renewal, read or write reaches Simkl, what is stored is only removed when you ask, and AniList stays signed in (`paused.test.mjs`, `simkl-paused.spec.mjs`). Besides, any browser or Mac app test whose page asks Simkl for anything fails, whatever it is about.
+- **Dormant** (`test:simkl`, and with the rest in `test:all`): backup sync switched on in the tests' own copy, against the made-up Simkl. What a backup would send, the login and its renewal, one write a second, rate limits, and a backup that stops partway.
+
+Run `test:simkl` when you change backup sync or something it uses. A dormant file you name runs in the ordinary commands too: `npm run test:fast -- tests/backend/sync/simkl.test.mjs`, `npm run test:e2e -- simkl.spec.mjs:42`. A new test that switches backup sync on goes in the `DORMANT` list in `suites.mjs`; `tests/harness/suites.test.mjs` fails if it isn't there.
+
+In CI, the dormant tests have a job of their own. Only a pull request can skip it, and only if every file it changes is known not to matter to backup sync. `main` and releases always run it.
+
+**Before backup sync is switched back on**, `npm run test:all` has to pass with it on. In the same change: set the switch, empty `DORMANT` so that these tests run every time again, take out the swap (`tests/support/backup-sync*.mjs` and what uses it), and replace the tests of the pause. `suites.test.mjs` fails while the switch is on and tests are still dormant.
+
+First find out whether writes can reach Simkl less than a second apart. The app spaces them by when it sends them, and a delayed first write can close the gap: with only the first one stalled for 150 ms, the guard logged two writes 952 to 959 ms apart, though the app had sent them at least 1099 ms apart. That is a risk, not proof of what Simkl would see, since the guard logs a request only once it has read its body and has the answer. So test delayed writes, a delayed first one among them, with the time each was sent and the time it was received recorded separately, and fix any spacing that turns out too short.
 
 ## No real requests
 
