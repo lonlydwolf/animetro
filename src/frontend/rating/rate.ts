@@ -1,8 +1,10 @@
 // Rapid rating: one finished, unscored show at a time. Press a number and the next one pulls in.
 // Scores save in the background, one after another, so fast rating can't trip AniList's rate limit or land
-// out of order. A show only leaves the queue for good once AniList has its score. Scores belong to the account the
-// page was built for: if another tab signs in as someone else or signs out, the ones not sent yet are dropped, and
-// the page stops and lists them instead of saving them anywhere.
+// out of order. A show goes back in line if AniList refused its score. One whose answer never came may be saved, so it
+// stays rated, is never sent again by itself, and is kept for checking (backend/library/unconfirmed.ts); undoing it
+// asks AniList what it has first. Scores belong to the account the page was built for: if another tab signs in as
+// someone else or signs out, the ones not sent yet are dropped, and the page stops and lists them instead of saving
+// them anywhere.
 import { me, identity, type Identity } from '../../backend/account/index.js';
 import { title } from '../../backend/integrations/anilist/media.js';
 import { prefs } from '../shell/prefs.js';
@@ -13,10 +15,11 @@ import { FORMAT } from '../shell/labels.js';
 import { cover, tint, nsfw } from '../shell/cards.js';
 import { toast, fail } from '../shell/messages.js';
 import { reportSavesInFlight } from '../../platform/window.js';
-import { unscored, saveScore, AccountChanged, finishedOn, scale, type ScoreButton, type Unscored } from '../../backend/library/index.js';
+import { unscored, saveScore, checkList, AccountChanged, NotConfirmed, finishedOn, scale, type ScoreButton, type Unscored } from '../../backend/library/index.js';
 
-// A show waiting for its score. seq numbers its saves; saved is the score AniList last confirmed.
-type Entry = Unscored & { seq?: number; saved?: number };
+// A show waiting for its score. seq numbers its saves; saved is the score AniList last confirmed (none: it had none);
+// unsure is the score of its latest save if AniList never confirmed it (0: an undo), until AniList is asked.
+type Entry = Unscored & { seq?: number; saved?: number; unsure?: number };
 // One score on its way: n is its ticket (the entry's seq when it was given), at says when it was given on this page.
 interface Job { e: Entry; v: number; n: number; at: number }
 
@@ -24,9 +27,10 @@ header();
 const page = $('#page');
 let queue: Entry[] = [], done: { e: Entry; v: number }[] = [], steps: ScoreButton[] = [], saving: Promise<unknown> = Promise.resolve(), pending = 0;
 // Who the page was built for, and what it gave up when that stopped being who is signed in: the scores still waiting
-// (not sent yet), and for each show its latest score that wasn't saved (0: an undo).
+// (not sent yet), and for each show its latest score that wasn't saved (0: an undo). maybe: for each show, its latest
+// score AniList never confirmed (listed once the page stops, while still unsure).
 let owner: Identity | undefined, rider = '', waiting: Job[] = [], stopped = false, given = 0;
-const lost = new Map<Entry, Job>();
+const lost = new Map<Entry, Job>(), maybe = new Map<Entry, Job>(), checking = new Set<Entry>();
 const changed = (): boolean => { const now = identity(); return !owner || now?.riderId !== owner.riderId || now?.account !== owner.account; };
 
 const label = (v: number): string | number => steps.find(s => s.value === v)?.label ?? v;
@@ -112,11 +116,13 @@ function paint(): void {
 function paintStopped(): void {
   const unsaved = [...lost.values()].sort((a, b) => a.at - b.at).map(({ e, v }) => `<li><a href="anime.html?id=${e.media.id}">${esc(title(e.media))}</a> · ${v
     ? `your ${esc(label(v))}` : `your undo (AniList ${e.saved ? `keeps ${esc(label(e.saved))}` : 'has no score for it'})`}</li>`).join('');
+  const unsure = [...maybe.values()].filter(j => j.e.unsure !== undefined).sort((a, b) => a.at - b.at).map(({ e, v }) => `<li><a href="anime.html?id=${e.media.id}">${esc(title(e.media))}</a> · ${v ? `your ${esc(label(v))}` : 'your undo'}</li>`).join('');
   page.innerHTML = `<section class="rate-done rate-stopped">
       <span class="roundel" aria-hidden="true">止</span>
       <h2>Your AniList login changed</h2>
       <p class="hint">You were signed out, or another account signed in, so Rapid rating stopped here. Scores given as ${esc(rider)} are never saved to another account.</p>
       ${unsaved ? `<p><b>Not saved</b>, so ${esc(rider)}'s list doesn't have them:</p><ul class="rate-unsaved">${unsaved}</ul>` : '<p class="hint">No score was left unsaved.</p>'}
+      ${unsure ? `<p><b>Sent, but AniList never confirmed them</b>, so ${esc(rider)}'s list may or may not have them. Nothing is sent again by itself:</p><ul class="rate-maybe">${unsure}</ul>` : ''}
       ${pending ? `<p class="hint rate-sending">${pending === 1 ? 'One score is' : `${pending} scores are`} still on ${pending === 1 ? 'its' : 'their'} way to ${esc(rider)}, sent before the change.</p>` : ''}
       <p><button class="btn" type="button" data-reload>Start over as who's signed in now</button></p>
     </section>`;
@@ -144,23 +150,70 @@ function send(e: Entry, v: number): void {
   waiting.push(job);
   pending++;
   busy();
-  saving = saving.then(() => {
+  saving = saving.then(async () => {
     if (!waiting.includes(job)) return; // dropped by stop() while it waited its turn (and already counted down)
     waiting = waiting.filter(j => j !== job);
-    return saveScore(e.media.id, v, owner).then(() => { e.saved = v; }, err => failed(job, err))
-      .finally(() => { pending--; busy(); if (stopped) draw(); });
+    try {
+      // an undo given while its score was on its way, whose answer was then lost: find out first (sendUndo())
+      if (!v && e.unsure && !await sendUndo(job)) return;
+      // what AniList had for it as far as the page knows: nothing, or what it last confirmed (not known after a lost answer)
+      const before = e.unsure === undefined ? e.saved ?? 0 : undefined;
+      await saveScore(e.media.id, v, owner, before === undefined ? {} : { before })
+        // confirmed: what AniList has now, whatever an earlier change left unsure (scores go out one at a time)
+        .then(() => { e.saved = v; e.unsure = undefined; }, err => failed(job, err));
+    } finally { pending--; busy(); if (stopped) draw(); }
   });
+}
+// An undo that was given while its score was still on its way, and that score's answer was lost: AniList may have it, or
+// whatever it had before, or by now another score given somewhere else. One fresh read decides, as in undoUnsure():
+// true to send the undo (AniList has that score); otherwise nothing is sent and the screen shows what AniList has.
+async function sendUndo(job: Job): Promise<boolean> {
+  const { e } = job, id = e.media.id, sent = e.unsure;
+  if (e.seq !== job.n) return false; // a newer change for this show is next, and decides what it ends up as
+  const r = await checkList([id]);
+  if (r.accountChanged || changed()) { stop(job); return false; }
+  if (stopped || e.seq !== job.n) return false;
+  const score = r.list?.get(id)?.score;
+  if (!r.list || typeof score !== 'number') { // not known: the show stays rated, its score still unsure
+    queue = queue.filter(x => x !== e);
+    done.unshift({ e, v: sent! });
+    draw();
+    toast(`Couldn't check ${title(e.media)} with AniList, so the undo wasn't sent. Try again in a moment.`);
+    return false;
+  }
+  e.unsure = undefined;
+  e.saved = score;
+  if (score === sent) return true;
+  if (score) { // another score, given somewhere else: left as it is, and not on the line or undoable here
+    queue = queue.filter(x => x !== e);
+    draw();
+    toast(`AniList has ${label(score)} for ${title(e.media)}, given somewhere else, so it was left as it is.`);
+  }
+  return false; // none: never saved, and already back on the line
 }
 function failed(job: Job, err: unknown): void {
   const { e, n } = job;
+  // Sent, and AniList never said: it may be saved. Never "not saved", never put back in line as if it weren't, never
+  // resent. The rider can go on rating; undoing it asks AniList first (undo()).
+  if (err instanceof NotConfirmed) {
+    e.unsure = job.v; // a newer change for this show, already on its way, can't take AniList's old score for granted
+    maybe.set(e, job);
+    if (e.seq !== n) return; // that newer change decides what it ends up as
+    if (stopped || changed()) { if (stopped) draw(); else stop(); return; }
+    toast(`AniList didn't confirm ${job.v ? `${title(e.media)}'s score` : `the undo for ${title(e.media)}`}, so it may or may not be saved. Nothing is sent again by itself.`);
+    say(`${title(e.media)} may not be saved.`);
+    return;
+  }
   // refused because the account changed, or failed because it did (a token AniList no longer takes logs you out)
   if (err instanceof AccountChanged || changed()) { stop(job); return; }
   if (stopped) { if (e.seq === n) { lost.set(e, job); draw(); } return; } // sent before the change, failed after it
   if (e.seq !== n) return; // a newer change for this show is already on its way
-  // put it back where its saved score says it belongs, so nothing looks rated that isn't
+  // put it back where its saved score says it belongs, so nothing looks rated that isn't (one AniList may have, from an
+  // earlier change whose answer was lost, still counts as rated)
   queue = queue.filter(x => x !== e);
   done = done.filter(x => x.e !== e);
-  if (e.saved) done.unshift({ e, v: e.saved }); else queue.unshift(e);
+  const has = e.unsure !== undefined ? e.unsure : e.saved;
+  if (has) done.unshift({ e, v: has }); else queue.unshift(e);
   draw();
   toast(`Couldn't save ${title(e.media)}: ${(err as Error).message}`);
   say(`${title(e.media)} wasn't saved.`);
@@ -177,6 +230,10 @@ function rate(v: number): void {
 }
 function undo(): void {
   if (changed()) { stop(); return; }
+  const first = done[0];
+  if (!first) return;
+  // AniList may or may not have that score: find out before sending anything over it
+  if (first.e.unsure !== undefined) { void undoUnsure(first); return; }
   const last = done.shift();
   if (!last) return;
   queue.unshift(last.e);
@@ -184,6 +241,42 @@ function undo(): void {
   send(last.e, 0); // 0 = no score on AniList
   toast(`${title(last.e.media)} is back on the line.`);
   say('Undone.');
+}
+// Undo for a score AniList never confirmed. One fresh read of the show as this account (Check list), then: AniList has
+// that score, so undo it as usual; it has none, so it was never saved and goes back in line with nothing sent; it has
+// another (given somewhere else), so it is left as it is. A read that fails, or can't say, undoes nothing.
+async function undoUnsure(x: { e: Entry; v: number }): Promise<void> {
+  const { e } = x, id = e.media.id;
+  if (checking.has(e)) return;
+  checking.add(e);
+  say(`Checking ${title(e.media)} with AniList first.`);
+  const r = await checkList([id]);
+  checking.delete(e);
+  if (r.accountChanged || changed()) { stop(); return; }
+  if (stopped || !done.includes(x) || e.unsure === undefined) return; // moved on meanwhile
+  const score = r.list?.get(id)?.score;
+  if (!r.list || typeof score !== 'number') { toast(`Couldn't check ${title(e.media)} with AniList, so nothing was undone. Try again in a moment.`); return; }
+  e.unsure = undefined;
+  done = done.filter(d => d !== x);
+  if (score === x.v) { // saved after all: undo it as usual
+    e.saved = score;
+    queue.unshift(e);
+    draw();
+    send(e, 0);
+    toast(`${title(e.media)} is back on the line.`);
+    say('Undone.');
+  } else if (!score) { // never saved: there is nothing to undo on AniList
+    e.saved = 0;
+    queue.unshift(e);
+    draw();
+    toast(`AniList never got your score for ${title(e.media)}, so nothing needed undoing. It's back on the line.`);
+    say('Undone.');
+  } else { // AniList has another score for it now, given somewhere else: left as it is, and not undoable from here
+    e.saved = score;
+    draw();
+    toast(`AniList has ${label(score)} for ${title(e.media)}, given somewhere else, so it was left as it is.`);
+    say(`${title(e.media)} kept AniList's ${label(score)}.`);
+  }
 }
 function skip(): void {
   if (queue.length < 2) return;

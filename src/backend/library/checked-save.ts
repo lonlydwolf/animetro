@@ -2,18 +2,21 @@
 // change goes through, so a page doesn't write from a view of your list that was out of date when you clicked (see
 // below for the one window it can't close). Rapid rating's scores (rating.ts) don't go through it. No DOM: what a page shows about it
 // (status tags, "+ Planning", the sentences after a save) lives in src/frontend/library/plan.ts.
-import type { MediaList, MediaListStatus, Rider } from '../integrations/anilist/types.js';
+import type { MediaList, Rider } from '../integrations/anilist/types.js';
 import { gql, RateLimited, type GqlOptions, type Variables } from '../integrations/anilist/gql.js';
 import { me, identity, type Identity } from '../account/index.js';
 import { reserve } from '../integrations/anilist/rate-limit.js';
 import { saveEntries, PartialSave, type EntryChange, type Saved } from './save-entries.js';
+import { changes as kept, fateOf, type Changes, type Settled } from './unconfirmed.js';
+import { isListStatus } from './unconfirmed-rules.js';
 
+export { isListStatus };
 /** What a lookup knows about one of your entries. */
-export type Entry = Pick<MediaList, 'status' | 'progress' | 'updatedAt'> & { mediaId: number };
+export type Entry = Pick<MediaList, 'status' | 'progress' | 'updatedAt'> & { mediaId: number; score?: number | null };
 /** Who the lookup is for: me()'s rider, or the account a click belongs to. */
 export interface Who { id: number | null; canWrite?: boolean }
 export type Query = <T>(query: string, variables: Variables, options: GqlOptions) => Promise<T>;
-export interface LookupOptions { viewer?: boolean; fresh?: boolean; reserved?: boolean }
+export interface LookupOptions { viewer?: boolean; fresh?: boolean; reserved?: boolean; retry?: boolean }
 export type Lookup = (user: Who | null | undefined, ids: number[], query?: Query, options?: LookupOptions) => Promise<Map<number, Entry> | null>;
 export type Save = (entries: EntryChange[], options: Pick<GqlOptions, 'retry' | 'reserved'>) => Promise<Record<string, Saved | null> | undefined>;
 
@@ -21,13 +24,13 @@ export type Save = (entries: EntryChange[], options: Pick<GqlOptions, 'retry' | 
 // listStatus() a failed lookup is never an empty Map: "couldn't check" must not read as "not on your list".
 // `viewer` also asks AniList whose token this is and gives null unless it's `user`; `fresh` skips the cache;
 // `reserved`: its room was booked with reserve() (see saveChecked).
-export const listedStatus: Lookup = async (user, ids, query = gql, { viewer = false, fresh = false, reserved = false } = {}) => {
+export const listedStatus: Lookup = async (user, ids, query = gql, { viewer = false, fresh = false, reserved = false, retry = true } = {}) => {
   if (!user || !ids.length) return new Map();
   const parts = Array.from({ length: Math.ceil(ids.length / 50) }, (_, i) =>
-    `p${i}: Page(page:${i + 1},perPage:50){ mediaList(userId:$u,type:ANIME,mediaId_in:$ids){ mediaId status progress updatedAt } }`);
+    `p${i}: Page(page:${i + 1},perPage:50){ mediaList(userId:$u,type:ANIME,mediaId_in:$ids){ mediaId status progress score updatedAt } }`);
   try {
     type Answer = Record<string, { mediaList?: (Entry | null)[] | null } | null | undefined> & { Viewer?: { id: number } | null };
-    const d = await query<Answer | null>(`query($u:Int,$ids:[Int]){ ${viewer ? 'Viewer{ id } ' : ''}${parts.join(' ')} }`, { u: user.id, ids }, { fresh, ...(reserved ? { reserved } : {}) });
+    const d = await query<Answer | null>(`query($u:Int,$ids:[Int]){ ${viewer ? 'Viewer{ id } ' : ''}${parts.join(' ')} }`, { u: user.id, ids }, { fresh, ...(reserved ? { reserved } : {}), ...(retry ? {} : { retry }) });
     if (viewer && d?.Viewer?.id !== user.id) return null; // the token belongs to someone else now
     const pages = parts.map((_, i) => d?.[`p${i}`]?.mediaList);
     if (!pages.every(p => Array.isArray(p))) return null; // a page missing from a partial answer counts as unknown
@@ -53,10 +56,6 @@ export async function riderList(ids: number[], { rider = me, lookup = listedStat
   const list = await lookup(user, ids);
   return list ? { user, list, error: null } : { user: null, list: new Map(), error: new Error("AniList didn't answer") };
 }
-
-// The statuses AniList has for a list entry (typed as a record, so a new status can't be left out).
-const KNOWN: Readonly<Record<MediaListStatus, true>> = { CURRENT: true, PLANNING: true, COMPLETED: true, DROPPED: true, PAUSED: true, REPEATING: true };
-export const isListStatus = (s: string | null | undefined): s is MediaListStatus => Object.hasOwn(KNOWN, s ?? '');
 
 // 'listed': on your list with a status we know. 'absent': confirmed not on your list, the only state that may add.
 // 'unknown': the list couldn't be checked, or the show is on it but its status is null, missing or unrecognised.
@@ -85,7 +84,9 @@ export const unchanged = (seen: Pick<MediaList, 'status' | 'progress'> | null | 
 //   changed: Map(id -> entry now, null if it's gone): not what the page showed, so not saved,
 //   unknown: [ids] not saved, nor sent: the list couldn't be checked, or the account changed,
 //   unconfirmed: [ids] sent, but AniList never confirmed them (its answer was lost, or it failed or left them out):
-//            each may or may not be saved. error says what went wrong. Never resent here: checkList() finds out,
+//            each may or may not be saved. error says what went wrong. Never resent here: checkList() finds out, and
+//            each is kept in this browser for its account until a fresh read does (unconfirmed.ts),
+//   refused: [ids] sent, and AniList answered that it didn't save them (every error a 4xx). error says why,
 //   rateLimited: AniList refused the save for now; nothing was saved,
 //   readOnly: nobody who can write is signed in; stale: current() said no. Nothing was saved for either.
 // }
@@ -97,11 +98,14 @@ export const unchanged = (seen: Pick<MediaList, 'status' | 'progress'> | null | 
 // ({ riderId, account }, from the identity the page rendered with; none yet: unknown, nothing saved) and the work is
 // dropped (accountChanged, nothing saved) if either field differs after any wait (its turn in the queue, the
 // rate-limit room, the check) - the last of those checks is right before the save.
+// The fresh check is also a read of the list as that account, asked after any earlier change of these shows was over,
+// so it settles the ones kept as unconfirmed (changes.observe()). And each change is written down right before it goes
+// out (changes.sending()), so one whose answer never comes, even because the page closed, can still be found out about.
 export interface Item { id: number; seen: Pick<MediaList, 'status' | 'progress'> | null | undefined; change: Omit<EntryChange, 'mediaId'> }
-export interface Deps { identity?: () => Identity | undefined; lookup?: Lookup; save?: Save; current?: () => boolean; room?: (n: number) => Promise<void> }
+export interface Deps { identity?: () => Identity | undefined; lookup?: Lookup; save?: Save; current?: () => boolean; room?: (n: number) => Promise<void>; changes?: Changes; now?: () => number }
 export type SavedEntry = Partial<Entry> & { mediaId: number | string };
 export interface Checked {
-  saved: Map<number, SavedEntry>; changed: Map<number, Entry | null>; unknown: number[]; unconfirmed: number[];
+  saved: Map<number, SavedEntry>; changed: Map<number, Entry | null>; unknown: number[]; unconfirmed: number[]; refused: number[];
   rateLimited: boolean; readOnly: boolean; stale: boolean; accountChanged: boolean; error: Error | null;
 }
 let turn: Promise<unknown> = Promise.resolve();
@@ -111,18 +115,23 @@ export function saveChecked(items: Item[], deps: Deps = {}): Promise<Checked> {
   turn = run.catch(() => {});
   return run;
 }
-async function checkAndSave(items: Item[], { identity: who = identity, lookup = listedStatus, save = saveEntries, current = () => true, room = reserve }: Deps, as: Identity | undefined): Promise<Checked> {
-  const out: Checked = { saved: new Map(), changed: new Map(), unknown: [], unconfirmed: [], rateLimited: false, readOnly: false, stale: false, accountChanged: false, error: null };
+async function checkAndSave(items: Item[], { identity: who = identity, lookup = listedStatus, save = saveEntries, current = () => true, room = reserve, changes = kept, now = Date.now }: Deps, as: Identity | undefined): Promise<Checked> {
+  const out: Checked = { saved: new Map(), changed: new Map(), unknown: [], unconfirmed: [], refused: [], rateLimited: false, readOnly: false, stale: false, accountChanged: false, error: null };
   const ids = items.map(x => x.id);
   if (!items.length) return out;
   if (!as) { out.unknown = ids; return out; } // can't tell who clicked
-  if (!as.canWrite) { out.readOnly = true; return out; }
+  if (!as.canWrite || as.riderId == null) { out.readOnly = true; return out; }
+  const rider = as.riderId;
   const moved = () => { const now = who(); return now?.riderId !== as.riderId || now?.account !== as.account; };
   const drop = () => { out.accountChanged = true; out.unknown = ids; return out; };
   if (moved()) return drop(); // switched while this waited its turn
+  await changes.refresh(); // which saves other pages still have on their way, before the check is asked
   await room(2); // the check and its save
   if (moved()) return drop(); // switched while waiting for rate-limit room
-  const mine = await lookup({ id: as.riderId, canWrite: true }, ids, undefined, { viewer: true, fresh: true, reserved: true });
+  const asked = now();
+  const mine = await lookup({ id: rider, canWrite: true }, ids, undefined, { viewer: true, fresh: true, reserved: true });
+  // an answer for someone who isn't signed in now settles nothing, here or below
+  if (mine && !moved()) changes.observe(rider, asked, mine, ids.filter(id => !mine.has(id)));
   if (!current()) { out.stale = true; return out; }
   // nothing is awaited between this check and the save call, so the save goes out as the account just checked
   if (moved()) return drop();
@@ -138,26 +147,36 @@ async function checkAndSave(items: Item[], { identity: who = identity, lookup = 
     else out.changed.set(x.id, now ?? null);
   }
   if (!go.length) return out;
+  // written down before it goes out, as the entry the check just found: what the change replaces
+  const flight = changes.sending(as, go.map(x => {
+    const e = mine.get(x.id);
+    return { media: x.id, sent: x.change, before: e ? { status: e.status, progress: e.progress, score: e.score } : null };
+  }));
   try {
     // one attempt, now: a resend after a rate-limit wait would act on a check that may no longer hold
     const d = await save(go.map(x => ({ mediaId: x.id, ...x.change })), { retry: false, reserved: true });
     // AniList's answer for each entry, or (no status in it) the entry just checked with the change applied
-    go.forEach((x, i) => { const e = d?.[`m${i}`]; out.saved.set(x.id, e?.status ? { ...e, mediaId: e.mediaId ?? x.id } : asked(x)); });
+    go.forEach((x, i) => { const e = d?.[`m${i}`]; out.saved.set(x.id, e?.status ? { ...e, mediaId: e.mediaId ?? x.id } : applied(x)); flight.settle(x.id, 'saved'); });
   } catch (err) {
+    const fate = fateOf(err);
+    for (const x of go) flight.settle(x.id, fate === 'unconfirmed' && savedIn(err).has(x.id) ? 'saved' : fate);
+    if (fate === 'unsent') { out.accountChanged = true; out.unknown = ids; return out; } // never left: the login changed
     if (err instanceof RateLimited) { out.rateLimited = true; return out; } // refused before AniList did anything
     out.error = err instanceof Error ? err : new Error(String(err));
+    if (fate === 'refused') { out.refused = go.map(x => x.id); return out; } // AniList answered that it saved none of them
     // Any other failure may come after AniList ran the save: the connection dropped on the way back, the answer
     // couldn't be read, or AniList failed some of a batch. gql() can't say whether the request got there, so only
     // what AniList confirmed counts as saved; the rest is unconfirmed, not "not saved", and is never sent again here.
-    // (A batch AniList only partly saved; a test's stand-in save may throw a plain error with saved on it.)
-    const ok = new Set<number>(err instanceof PartialSave ? err.saved : (err as { saved?: number[] } | null)?.saved || []);
-    for (const x of go) if (ok.has(x.id)) out.saved.set(x.id, asked(x)); else out.unconfirmed.push(x.id);
+    const ok = savedIn(err);
+    for (const x of go) if (ok.has(x.id)) out.saved.set(x.id, applied(x)); else out.unconfirmed.push(x.id);
   }
   return out;
 }
+// The shows a batch AniList only partly saved did save (a test's stand-in save may throw a plain error with saved on it).
+const savedIn = (err: unknown): Set<number> => new Set<number>(err instanceof PartialSave ? err.saved : (err as { saved?: number[] } | null)?.saved || []);
 // What a save AniList confirmed without saying what it saved leaves: the entry the check found (the one the page
 // showed), with the change on top. So a progress-only save keeps the status it was saved under.
-const asked = (x: Item): SavedEntry => ({ mediaId: x.id, ...(x.seen ? { status: x.seen.status, progress: x.seen.progress } : {}), ...x.change });
+const applied = (x: Item): SavedEntry => ({ mediaId: x.id, ...(x.seen ? { status: x.seen.status, progress: x.seen.progress } : {}), ...x.change });
 
 // "Add to Planning" for shows the page showed as not on your list.
 export const addToPlanning = (ids: number[], deps?: Deps): Promise<Checked> => saveChecked(ids.map(id => ({ id, seen: undefined, change: { status: 'PLANNING' } })), deps);
@@ -169,22 +188,35 @@ export const addToPlanning = (ids: number[], deps?: Deps): Promise<Checked> => s
 // Resolves { list, accountChanged }: list is the entries found (Map, a show missing from it is confirmed absent), or
 // null when that couldn't be learned: AniList didn't answer, nobody is signed in, or the account changed (then
 // accountChanged is true). Nothing read as another account is ever returned.
-export interface Rechecked { list: Map<number, Entry> | null; accountChanged: boolean }
-export function checkList(ids: number[], deps: Pick<Deps, 'identity' | 'lookup' | 'room'> = {}): Promise<Rechecked> {
+// What it finds settles the unconfirmed changes of these shows that were over before it was asked (changes.observe()),
+// for an account signed in with a login (a username's read can't see a private entry, so it settles nothing).
+// claim: reconcile.ts's automatic check, which may spend its one try per change only on a request that really goes out:
+// called after every wait and right before the lookup, it returns the shows still to ask about (none: nothing is asked).
+// That lookup is sent once: a 429 isn't resent (gql() pauses for it), so it reads as "couldn't learn" and they stay open.
+// settled: the unconfirmed changes what it found settled.
+export interface Rechecked { list: Map<number, Entry> | null; accountChanged: boolean; settled: Settled[] }
+export type CheckDeps = Pick<Deps, 'identity' | 'lookup' | 'room' | 'changes' | 'now'> & { claim?: (ids: number[]) => number[] };
+export function checkList(ids: number[], deps: CheckDeps = {}): Promise<Rechecked> {
   const as = (deps.identity || identity)();
   const run = turn.then(() => recheck(ids, deps, as));
   turn = run.catch(() => {});
   return run;
 }
-async function recheck(ids: number[], { identity: who = identity, lookup = listedStatus, room = reserve }: Pick<Deps, 'identity' | 'lookup' | 'room'>, as: Identity | undefined): Promise<Rechecked> {
-  const out: Rechecked = { list: null, accountChanged: false };
+async function recheck(ids: number[], { identity: who = identity, lookup = listedStatus, room = reserve, changes = kept, now = Date.now, claim }: CheckDeps, as: Identity | undefined): Promise<Rechecked> {
+  const out: Rechecked = { list: null, accountChanged: false, settled: [] };
   if (!as) return out; // can't tell who clicked
   const moved = () => { const now = who(); return now?.riderId !== as.riderId || now?.account !== as.account; };
   if (moved()) return { ...out, accountChanged: true };
   if (!ids.length) return { ...out, list: new Map() };
-  await room(1);
+  await changes.refresh();
+  await room(1); // nothing awaited after this: no pause can start before the one request goes out
   if (moved()) return { ...out, accountChanged: true };
-  const mine = await lookup({ id: as.riderId, canWrite: as.canWrite }, ids, undefined, { viewer: true, fresh: true, reserved: true }).catch(() => null);
+  const ask = claim ? claim(ids) : ids;
+  if (!ask.length) return out;
+  const asked = now();
+  // the automatic check is one request: one AniList turns away (429) isn't sent again, and the changes stay open
+  const mine = await lookup({ id: as.riderId, canWrite: as.canWrite }, ask, undefined, { viewer: true, fresh: true, reserved: true, ...(claim ? { retry: false } : {}) }).catch(() => null);
   if (moved()) return { ...out, accountChanged: true }; // an answer for someone who isn't signed in now
-  return { ...out, list: mine };
+  const settled = mine && as.canWrite && as.riderId != null ? changes.observe(as.riderId, asked, mine, ask.filter(id => !mine.has(id))) : [];
+  return { ...out, list: mine, settled };
 }

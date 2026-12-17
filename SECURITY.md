@@ -12,11 +12,12 @@ On your device only:
 - your AniList login token or username, and in a browser the AniList client ID you entered (the Mac app uses Animetro's own)
 - your Simkl client ID and login, only if you turned on backup sync before it was paused. While it's paused nothing is sent to Simkl, and they stay until you choose **Forget Simkl in this browser** (My pass › Backup sync)
 - your settings: 18+, blur, chimes, recaps, Opening jingles, livery, light or dark, episode view
+- list changes AniList never confirmed (a status, episode, **+ Planning** or score whose answer was lost): for each, your AniList user ID, the show's ID, the values sent and the ones they replaced, and when. No token, name or answer. They're kept for the account that made them, never shown to or checked as another, and only so Animetro can look at your list once more to find out what happened; nothing is ever resent. Each is removed as soon as that's known, and after 7 days at the latest. Three kinds of mark, with your user ID and times only, keep other open tabs from undoing what one did: that a change's one automatic check was used, and that a check settled it (both kept until the change's 7 days are up), and when you disconnected (kept 7 days)
 - for the current tab only: your profile and AniList answers from the last 5 minutes
 
 In a browser this is the site's local storage; the Mac app keeps it in `~/Library/WebKit/local.animetro` (quit the app and delete that folder to reset it). The Mac app also remembers its window colors and page zoom in its preferences.
 
-**Disconnect** on My pass clears your login, but only on this device: Animetro doesn't cancel the token with AniList, so it stays valid until it expires (AniList tokens last a year). To cancel it, revoke Animetro in AniList under **Settings › Apps**. Forgetting Simkl likewise only forgets it here.
+**Disconnect** on My pass clears your login and, after asking if there are any, your list changes AniList never confirmed. A login that expires keeps them, for when the same account logs in again. Either way, only on this device: Animetro doesn't cancel the token with AniList, so it stays valid until it expires (AniList tokens last a year). To cancel it, revoke Animetro in AniList under **Settings › Apps**. Forgetting Simkl likewise only forgets it here.
 
 Nothing in this repository contains anyone's keys or tokens. The one ID it does contain is the Mac app's AniList client ID (56211), which is public by design: AniList's implicit-grant login, which Animetro uses, has no client secret, and none exists in this repository or the app. CI scans the whole git history for leaked secrets on every push to `main` and every pull request.
 

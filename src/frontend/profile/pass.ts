@@ -1,5 +1,5 @@
 import type { MediaList, Rider } from '../../backend/integrations/anilist/types.js';
-import { me, clientId, setClientId, loginUrl, useUsername, logout, builtInLogin, loginRejected } from '../../backend/account/index.js';
+import { me, identity, clientId, setClientId, loginUrl, useUsername, logout, builtInLogin, loginRejected } from '../../backend/account/index.js';
 import { title } from '../../backend/integrations/anilist/media.js';
 import { prefs } from '../shell/prefs.js';
 import { header } from '../shell/header.js';
@@ -13,7 +13,7 @@ import { chime } from '../shell/chime.js';
 import { passCard, showCard } from '../sharing/share.js';
 import { picker } from '../shell/themes.js';
 import { lock } from './lock.js';
-import { saveChecked, nextEpisode } from '../../backend/library/index.js';
+import { saveChecked, nextEpisode, changes } from '../../backend/library/index.js';
 import { describeEntry, notSaved } from '../library/plan.js';
 
 header();
@@ -117,7 +117,7 @@ async function boot(): Promise<void> {
       </a>` : ''}
     </section>`;
 
-  $('#logout').onclick = () => { logout(); location.reload(); };
+  $('#logout').onclick = disconnect;
   const INK = ['#f39700', '#e60012', '#00a7db', '#00a650', '#9b7cb6', '#00ada9', '#bb641d', '#d7c447'];
   $('#card').onclick = () => void showCard(() => passCard({
     name: user.name, avatar: user.avatar?.large, banner: safeUrl(user.bannerImage) ? user.bannerImage : null, color: pc, since,
@@ -261,7 +261,7 @@ function connect(): void {
           <form id="uname"><input name="name" placeholder="AniList username" required><button class="btn ghost">Look up</button></form>
         </div>
       </div>
-      <p class="hint" style="margin-top:24px">Only your login token or username is saved, in this browser. Everything else is fetched live from AniList.</p>
+      <p class="hint" style="margin-top:24px">Only your login token or username is saved, in this browser, and for up to 7 days any list change AniList never confirmed, so it can be checked. Everything else is fetched live from AniList.</p>
     </section>`;
   const oauth = $maybe<HTMLFormElement>('#oauth');
   if (oauth) oauth.onsubmit = e => { e.preventDefault(); setClientId(input(oauth, 'client').value); location.href = loginUrl(); };
@@ -275,6 +275,38 @@ function connect(): void {
     if (!u) { logout(); toast(`No AniList user called "${name}".`); return; }
     location.reload();
   };
+}
+
+// Disconnect: signs you out of AniList in this browser, and forgets the list changes AniList hasn't confirmed for the
+// account (backend/library/unconfirmed.ts), which only that account could ever check: the unconfirmed ones, and any still
+// on their way (in another tab, or whose tab closed before the answer came). So if there are any, it asks first; Cancel
+// (or Escape) keeps both the login and the changes. If the login changes while it asks (another tab signed in or out),
+// nothing is signed out or forgotten: the page starts over as whoever is signed in now. A login that runs out never
+// comes through here, and keeps them for when the same account logs in again. If the page never learned who you are
+// (AniList couldn't be reached), none are listed: they are left for that account, and are forgotten after their 7 days.
+function disconnect(): void {
+  const who = identity(), mine = changes.list(who);
+  const go = (): void => {
+    const now = identity();
+    if (who && (now?.riderId !== who.riderId || now.account !== who.account)) { location.reload(); return; } // not who asked
+    if (who?.riderId != null && changes.list(who).length) changes.forget(who.riderId);
+    logout();
+    location.reload();
+  };
+  if (!who || !mine.length) { go(); return; }
+  const n = mine.length, d = document.createElement('dialog');
+  d.className = 'gate';
+  d.setAttribute('aria-labelledby', 'forget-title');
+  d.innerHTML = `
+    <form method="dialog">
+      <h2 id="forget-title">Forget ${n === 1 ? 'a change' : `${n} changes`} AniList hasn't confirmed?</h2>
+      <p>${n === 1 ? 'A list change you made was' : `${n} list changes you made were`} sent, but AniList hasn't said whether it saved ${n === 1 ? 'it' : 'them'}. This browser keeps ${n === 1 ? 'it' : 'them'} so ${n === 1 ? 'it' : 'they'} can be checked while you're logged in. Disconnecting forgets ${n === 1 ? 'it' : 'them'} here; AniList keeps whatever it saved.</p>
+      <div class="gate-actions"><button class="btn ghost" value="cancel">Cancel</button><button class="btn" value="forget">Disconnect and forget</button></div>
+    </form>`;
+  document.body.append(d);
+  d.addEventListener('close', () => { d.remove(); if (d.returnValue === 'forget') go(); });
+  d.returnValue = '';
+  d.showModal();
 }
 
 // A form's named text field (form.name is the form's own name, so fields are looked up by name).
@@ -308,6 +340,6 @@ function stuck(err: unknown): void {
     <p class="hint" style="font-size:1rem;max-width:60ch" role="alert">${esc(message(err))}</p>
     <p style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn" id="retry">Try again</button><button class="btn ghost" id="logout">Disconnect</button></p></section>`;
   $('#retry').onclick = () => location.reload();
-  $('#logout').onclick = () => { logout(); location.reload(); };
+  $('#logout').onclick = disconnect;
 }
 boot().catch(stuck).finally(() => { simklLeftover(); livery(); });

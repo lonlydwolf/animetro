@@ -24,10 +24,19 @@ export class RateLimited extends Error {
   constructor() { super("AniList is busy right now. Try again in a moment."); this.name = 'RateLimited'; }
 }
 
-// An error AniList answered with (its GraphQL errors[0]), carrying the HTTP-like status it gave, such as 404.
+// An error AniList answered with (its GraphQL errors[0]), carrying the HTTP-like status it gave, such as 404, and
+// statuses: the one each of its errors gave, so a caller can tell "refused, all of it" (every one a 4xx) from a failure.
 export class AniListError extends Error {
   readonly status: number | undefined;
-  constructor(message: string, status?: number) { super(message); this.name = 'AniListError'; this.status = status; }
+  readonly statuses: readonly (number | undefined)[];
+  constructor(message: string, status?: number, statuses: readonly (number | undefined)[] = [status]) {
+    super(message); this.name = 'AniListError'; this.status = status; this.statuses = statuses;
+  }
+}
+
+// A request that never left this page, so it can't have done anything.
+export class NotSent extends Error {
+  constructor(message: string) { super(message); this.name = 'NotSent'; }
 }
 
 export type Variables = Record<string, unknown>;
@@ -60,7 +69,7 @@ export async function gql<T>(query: string, variables: Variables = {}, { fresh =
   if (hit) return hit as T;
   if (mutation && session.madeFor !== undefined && session.madeFor !== account()) { // see the storage listener in session.ts
     location.reload();
-    throw new Error('Your AniList login changed in another tab. Reloading…');
+    throw new NotSent('Your AniList login changed in another tab. Reloading…');
   }
 
   const headers: Record<string, string> = { 'Content-Type': 'application/json', Accept: 'application/json' };
@@ -91,7 +100,7 @@ export async function gql<T>(query: string, variables: Variables = {}, { fresh =
     throw new Error('AniList is turning requests away right now. Wait a minute and try again.');
   }
   const refused = json.errors?.find(e => e.status === 401 || /invalid token/i.test(e.message));
-  if (refused && foreign) throw new AniListError(refused.message, refused.status);
+  if (refused && foreign) throw new AniListError(refused.message, refused.status, json.errors?.map(e => e.status));
   // A refusal can only be about the login this request carried. Sign out only if it carried one, and that exact login is
   // still the one signed in now that the answer is here, after every wait: one sent before another account (or a
   // username) took over, or with no login at all, must not clear what is saved now.
@@ -101,7 +110,7 @@ export async function gql<T>(query: string, variables: Variables = {}, { fresh =
   }
   const empty = !json.data || Object.values(json.data).every(v => v == null);
   const first = json.errors?.[0];
-  if (first && empty) throw new AniListError(first.message, first.status);
+  if (first && empty) throw new AniListError(first.message, first.status, json.errors?.map(e => e.status));
   if (!json.data) throw new Error('AniList returned an empty response.');
   if (!mutation && !json.errors && remember && (!listBound || saves.quiet(asked))) cache.set(key, json.data);
   return json.data;
