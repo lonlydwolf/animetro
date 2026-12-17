@@ -57,6 +57,45 @@ jobs:
           path: build/test-results/
           retention-days: 7
 
+  # Backup sync to Simkl is paused, and the two jobs above check that it stays quiet. These are the tests of what it does
+  # when it's on, also offline. A pull request that can't change that skips them (tests/support/suites.mjs decides);
+  # main and releases never do.
+  simkl-tests:
+    name: Simkl backup tests (offline)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2 # a pull request's merge commit and, as its first parent, the base it merges into
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - name: Could this change matter to them?
+        id: change
+        run: |
+          # An empty list means it isn't known what changed, and then they run.
+          list="$RUNNER_TEMP/changed"
+          : > "$list"
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] && git rev-parse --quiet --verify HEAD^2 > /dev/null; then
+            git diff --name-only --no-renames -z HEAD^1 HEAD > "$list" || : > "$list"
+          fi
+          node tests/support/suites.mjs < "$list" >> "$GITHUB_OUTPUT"
+      - run: npm ci
+        if: steps.change.outputs.needed != 'false'
+      - run: npm run test:setup -- --with-deps
+        if: steps.change.outputs.needed != 'false'
+      - run: npm run test:simkl
+        if: steps.change.outputs.needed != 'false'
+      - name: Keep what a failure left (pictures, traces, logs, summary.json)
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: simkl-results
+          path: build/test-results/
+          retention-days: 7
+
   secrets:
     name: Secret scan (whole history)
     runs-on: ubuntu-latest
