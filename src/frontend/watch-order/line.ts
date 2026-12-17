@@ -10,7 +10,7 @@ import { nsfw, cover, tint } from '../shell/cards.js';
 import { toast, fail, listNote } from '../shell/messages.js';
 import { findSeries, getLine, buildItinerary, ROLE, type Itinerary, type Junction, type Level, type LineStop, type Order, type Stop } from '../../backend/watch-order/index.js';
 import { lineCard, showCard } from '../sharing/share.js';
-import { addToPlanning, changes, checkList, openChanges, riderList, type Entry, type SavedEntry } from '../../backend/library/index.js';
+import { addToPlanning, changes, checkList, openChanges, riderList, setsEntry, type Entry, type SavedEntry, type Settled } from '../../backend/library/index.js';
 import { planReport, planSlot, afterPlan, afterCheck } from '../library/plan.js';
 import { toldHere } from '../library/notice.js';
 
@@ -145,6 +145,7 @@ function render(): void {
 // (its answer was lost) offers Check list instead of + Planning: checkList() reads the list again, as the same
 // account, and sends nothing. One save or check at a time.
 let planning = false;
+let late: Settled[] = []; // found out about meanwhile by another read: used if this page's own didn't find out
 const lock = () => document.querySelectorAll<HTMLButtonElement>('[data-plan], [data-recheck], #plan-all').forEach(b => (b.disabled = true));
 async function plan(ids: number[]): Promise<void> {
   const d = data;
@@ -154,9 +155,10 @@ async function plan(ids: number[]): Promise<void> {
   const r = await addToPlanning(ids);
   afterPlan(d, r);
   planning = false;
+  const more = catchUp(d);
   render();
   $<HTMLButtonElement>('#plan-all').disabled = false;
-  toast(planReport(r, ids.length));
+  toast([planReport(r, ids.length), ...more].join(' '));
 }
 // Check list: every uncertain show on the line in one read, whichever one was clicked
 async function check(): Promise<void> {
@@ -167,22 +169,29 @@ async function check(): Promise<void> {
   const ids = [...d.uncertain];
   const said = afterCheck(d, ids, await checkList(ids));
   planning = false;
+  const more = catchUp(d);
   render();
   $<HTMLButtonElement>('#plan-all').disabled = false;
-  toast(said);
+  // a check that got no answer has nothing to add to what the other read found out
+  toast(more.length && !d.uncertain.size ? more.join(' ') : [said, ...more].join(' '));
 }
+// What a fresh read somewhere else found out about a show that is still uncertain here, and the sentence that says so.
+function hear(d: LineData, { change: { media: id }, now }: Settled): string {
+  const m = [...d.stops, ...d.transfers].find(x => x.id === id);
+  return `${title(m)}: ${afterCheck(d, [id], { list: new Map(now ? [[id, { mediaId: id, updatedAt: null, status: now.status ?? null, progress: now.progress ?? 0 }]] : []), accountChanged: false, settled: [] })}`;
+}
+const catchUp = (d: LineData): string[] => { const l = late; late = []; return l.filter(s => d.uncertain.has(s.change.media)).map(s => hear(d, s)); };
 
-// A fresh read found out about one of them somewhere else: the one automatic check, here or in another tab. A check of
-// this page's own that is on its way says it itself.
+// A fresh read found out about one of them somewhere else: the one automatic check, here or in another tab. While a
+// save or check of this page's own is on its way, it waits for that (catchUp()).
 changes.on({ settled: s => {
-  const d = data, { change: c, now } = s;
-  if (!d || c.rider !== d.user?.id || !d.uncertain.has(c.media)) return;
+  const d = data, c = s.change;
+  if (!d || c.rider !== d.user?.id || !setsEntry(c) || !d.uncertain.has(c.media)) return; // a score isn't shown here: the notice says it
   toldHere(s);
-  if (planning) return;
-  const m = [...d.stops, ...d.transfers].find(x => x.id === c.media);
-  const said = afterCheck(d, [c.media], { list: new Map(now ? [[c.media, { mediaId: c.media, updatedAt: null, status: now.status ?? null, progress: now.progress ?? 0 }]] : []), accountChanged: false, settled: [] });
+  if (planning) { late.push(s); return; }
+  const said = hear(d, s);
   render();
-  toast(`${title(m)}: ${said}`);
+  toast(said);
 } });
 
 function shareCard(): void {

@@ -17,7 +17,7 @@ import { kitsuId, kitsuRange, rows, epState, episodeTotal, airedCount, recapMode
 import { recapOn, recapPanel } from '../episodes/recap.js';
 import { holdFocus, refocus } from '../home/focus.js';
 import { memo } from './memo.js';
-import { changes, openChanges, saveChecked, setsEntry, watchPending, riderList, nextEpisode, watchedUpTo, chooseStatus, listHistory, finishOdds, type Change, type Entry, type SavedEntry } from '../../backend/library/index.js';
+import { changes, openChanges, saveChecked, setsEntry, watchPending, riderList, nextEpisode, watchedUpTo, chooseStatus, listHistory, finishOdds, type Change, type Entry, type SavedEntry, type Settled } from '../../backend/library/index.js';
 import { getAnime, streamingEpisodes, siteLinks, youtubeId, type AnimeMedia, type SiteLink } from '../../backend/anime/index.js';
 import { checkEntry, foundOut, mayBe, notSaved, describeEntry } from '../library/plan.js';
 import { toldHere } from '../library/notice.js';
@@ -246,9 +246,11 @@ function renderListControls(): void {
 // so saveChecked() checks it against AniList first: if the entry changed elsewhere meanwhile (finished on your phone,
 // say), nothing is written and the controls show what it is now.
 let saving = false;
+let late: Settled | undefined; // found out about meanwhile by another read: used if this page's own didn't find out
 async function save(change: Change): Promise<void> {
   if (saving) return;
   saving = true;
+  late = undefined;
   note = '';
   const back = lockControls(document.activeElement);
   const r = await saveChecked([{ id, seen: entry, change }]);
@@ -260,7 +262,10 @@ async function save(change: Change): Promise<void> {
   } else if (r.changed.has(id)) {
     entry = r.changed.get(id) || undefined;
     toast(`Your list changed somewhere else: this show is ${describeEntry(entry)} now. Nothing was changed here.`);
-  } else toast(notSaved(r, change));
+  } else {
+    if (late) hear(late);
+    toast(notSaved(r, change));
+  }
   saving = false;
   redrawEntry();
   if (r.unconfirmed.length) back(); // the control you used is off now: go to Check list, not to the top of the page
@@ -274,19 +279,23 @@ function lockControls(from: Element | null): () => void {
   return () => refocus(document, hold?.settle(() => null, ['#check', '#status']) ?? []);
 }
 function redrawEntry(): void {
+  // a redraw you didn't ask for keeps keyboard focus: on the same control, or the list's own if that one is gone
+  const f = document.activeElement, n = f?.getAttribute('data-upto'), key = f?.matches(CONTROLS) ? (f.id ? `#${f.id}` : `[data-upto="${n}"]`) : null;
   renderListControls();
   recap();
   if (eps.rows) drawEps();
+  if (key && !f?.isConnected) refocus(document, [`${key}:enabled`, '#check:enabled', '#status:enabled']);
 }
 // Check list: one fresh read of the show, which sends nothing (checkEntry()); the controls show what it found.
 async function recheck(): Promise<void> {
   if (saving) return;
   saving = true;
+  late = undefined;
   const back = lockControls(document.activeElement);
   const r = await checkEntry(id);
   if (r.entry !== undefined) entry = r.entry ?? undefined;
   if (r.settled) note = r.settled.outcome === 'saved' ? '' : r.said;
-  toast(r.said);
+  if (r.entry === undefined && !r.settled && late) { hear(late); toast(foundOut(late)); } else toast(r.said);
   saving = false;
   redrawEntry();
   back();
@@ -295,12 +304,15 @@ async function recheck(): Promise<void> {
 changes.on({ settled: s => {
   if (s.change.media !== id || s.change.rider !== user?.id || !setsEntry(s.change) || listError) return; // no controls to say it by
   toldHere(s);
-  if (saving) return; // the save or check on its way says what there is
-  entry = s.now ? { ...entry, mediaId: id, updatedAt: entry?.updatedAt ?? null, status: s.now.status ?? null, progress: s.now.progress ?? 0 } : undefined;
-  note = s.outcome === 'saved' ? '' : foundOut(s);
+  if (saving) { late = s; return; } // the save or check on its way says what there is, if it finds out
+  hear(s);
   toast(foundOut(s));
   redrawEntry();
 } });
+function hear(s: Settled): void {
+  entry = s.now ? { ...entry, mediaId: id, updatedAt: entry?.updatedAt ?? null, status: s.now.status ?? null, progress: s.now.progress ?? 0 } : undefined;
+  note = s.outcome === 'saved' ? '' : foundOut(s);
+}
 
 // ---- Welcome Back Carriage (frontend/episodes/recap.ts) ---------------------------------------
 // Paused shows (or watched ones, if you opted in) open it; otherwise a "Need a recap?" button does. ?recap=1 opens it.

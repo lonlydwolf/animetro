@@ -18,7 +18,7 @@ import { toast, fail } from '../shell/messages.js';
 import { reportSavesInFlight } from '../../platform/window.js';
 import { foundOut } from '../library/plan.js';
 import { toldHere } from '../library/notice.js';
-import { changes, unscored, saveScore, checkList, AccountChanged, NotConfirmed, finishedOn, scale, type ScoreButton, type Unscored } from '../../backend/library/index.js';
+import { changes, unscored, saveScore, checkList, AccountChanged, NotConfirmed, finishedOn, scale, type ScoreButton, type Settled, type Unscored } from '../../backend/library/index.js';
 
 // A show waiting for its score. seq numbers its saves; saved is the score AniList last confirmed (none: it had none);
 // unsure is the score of its latest save if AniList never confirmed it (0: an undo), until AniList is asked.
@@ -36,9 +36,18 @@ let queue: Entry[] = [], done: { e: Entry; v: number }[] = [], steps: ScoreButto
 let owner: Identity | undefined, rider = '', waiting: Job[] = [], stopped = false, given = 0;
 const lost = new Map<Entry, Job>(), maybe = new Map<Entry, Job>(), checking = new Set<Entry>();
 const results = new Map<Entry, { at: number; said: string; again: boolean }>();
+// late: what another read found out about a score while a check or a newer change for it here was on its way, for when
+// that one doesn't find out itself (heard()).
+const late = new Map<Entry, Settled>();
 let sending: Job | undefined;
 const changed = (): boolean => { const now = identity(); return !owner || now?.riderId !== owner.riderId || now?.account !== owner.account; };
 
+// What another read found AniList has for it meanwhile: null if it isn't on the list, undefined if none found out.
+function heard(e: Entry): number | null | undefined {
+  const s = late.get(e);
+  late.delete(e);
+  return s && e.unsure !== undefined && s.change.sent.score === e.unsure ? (s.now ? s.now.score ?? 0 : null) : undefined;
+}
 // A newer change for the show is waiting or on its way, and decides what it ends up as: nothing to confirm yet.
 const moving = (e: Entry): boolean => sending?.e === e || waiting.some(j => j.e === e);
 const unsureJobs = (): Job[] => [...maybe.values()].filter(j => j.e.unsure !== undefined && !moving(j.e)).sort((a, b) => a.at - b.at);
@@ -87,7 +96,7 @@ function confirmHTML(): string {
   return rows.length ? `<section class="rate-confirm" aria-labelledby="confirm-h">
       <div class="section-head"><h3 id="confirm-h">${unsure.length ? 'To confirm' : 'Checked'}</h3>${unsure.length
         ? `<button class="btn ghost" type="button" data-key="check" data-check${busyNow ? ' aria-disabled="true"' : ''}>${busyNow ? 'Checking…' : '↻ Check list'}</button>`
-        : '<button class="btn ghost" type="button" data-key="check" data-away>Done</button>'}</div>
+        : rows.some(r => !r.again) ? '<button class="btn ghost" type="button" data-key="check" data-away>Done</button>' : ''}</div>
       ${unsure.length ? `<p class="hint">AniList never confirmed ${one ? 'this one' : 'these'}. Checking only reads your list; nothing is sent again.</p>` : ''}
       <ul>${rows.map(r => `<li class="${nsfw(r.e.media).trim()}"><span><a data-key="show-${r.e.media.id}" href="anime.html?id=${r.e.media.id}">${esc(title(r.e.media))}</a> <small>${esc(r.said)}</small></span>${r.again
         ? `<button class="tag add" type="button" data-key="again-${r.e.media.id}" data-again="${r.e.media.id}">Rate again</button>` : ''}</li>`).join('')}</ul>
@@ -247,8 +256,11 @@ async function sendUndo(job: Job): Promise<boolean> {
   if (stopped || e.seq !== job.n) return false;
   const score = r.list?.get(id)?.score;
   if (!r.list || typeof score !== 'number') { // not known: the show stays rated, its score still unsure
+    const now = heard(e);
+    if (now !== undefined) { e.unsure = undefined; e.saved = now ?? 0; } // known after all, by another read
+    if (now === 0 || now === null) return false; // never saved, and already back on the line
     queue = queue.filter(x => x !== e);
-    done.unshift({ e, v: sent! });
+    done.unshift({ e, v: now ?? sent! });
     draw();
     toast(`Couldn't check ${title(e.media)} with AniList, so the undo wasn't sent. Try again in a moment.`);
     return false;
@@ -269,6 +281,7 @@ function failed(job: Job, err: unknown): void {
   // resent. The rider can go on rating; undoing it asks AniList first (undo()).
   if (err instanceof NotConfirmed) {
     e.unsure = job.v; // a newer change for this show, already on its way, can't take AniList's old score for granted
+    late.delete(e);
     maybe.set(e, job);
     if (e.seq !== n) return; // that newer change decides what it ends up as
     if (stopped || changed()) { if (stopped) draw(); else stop(); return; }
@@ -284,6 +297,8 @@ function failed(job: Job, err: unknown): void {
   // earlier change whose answer was lost, still counts as rated)
   queue = queue.filter(x => x !== e);
   done = done.filter(x => x.e !== e);
+  const now = heard(e);
+  if (now !== undefined) { e.unsure = undefined; e.saved = now ?? 0; }
   const has = e.unsure !== undefined ? e.unsure : e.saved;
   if (has) done.unshift({ e, v: has }); else queue.unshift(e);
   draw();
@@ -330,7 +345,14 @@ async function undoUnsure(x: { e: Entry; v: number }): Promise<void> {
   refresh();
   if (!done.includes(x) || e.unsure === undefined) return; // moved on meanwhile
   const score = r.list?.get(id)?.score;
-  if (!r.list || typeof score !== 'number') { toast(`Couldn't check ${title(e.media)} with AniList, so nothing was undone. Try again in a moment.`); return; }
+  if (!r.list || typeof score !== 'number') {
+    const now = heard(e);
+    if (now === undefined) { toast(`Couldn't check ${title(e.media)} with AniList, so nothing was undone. Try again in a moment.`); return; }
+    const said = found(e, now); // another read found out meanwhile
+    refresh();
+    toast(`${title(e.media)}: ${said} Nothing was undone.`);
+    return;
+  }
   e.unsure = undefined;
   done = done.filter(d => d !== x);
   if (score === x.v) { // saved after all: undo it as usual
@@ -359,6 +381,7 @@ async function undoUnsure(x: { e: Entry; v: number }): Promise<void> {
 // that's up never changes under the rider for any of it.
 function found(e: Entry, now: number | null): string {
   const v = e.unsure ?? 0, saved = now === v, at = maybe.get(e)?.at ?? 0;
+  late.delete(e);
   e.unsure = undefined;
   e.saved = now ?? 0;
   if (!saved) done = done.filter(x => x.e !== e);
@@ -383,8 +406,9 @@ async function checkScores(): Promise<void> {
   let left = 0;
   for (const { e, seq } of asked) {
     if (e.seq !== seq || e.unsure === undefined) continue;
-    const entry = r.list?.get(e.media.id), score = !r.list ? undefined : entry ? entry.score : null;
-    if (score === undefined || (entry && typeof score !== 'number')) { left++; continue; }
+    const entry = r.list?.get(e.media.id), read = !r.list ? undefined : entry ? entry.score : null;
+    const score = read === undefined || (entry && typeof read !== 'number') ? heard(e) : read; // another read may have found out
+    if (score === undefined) { left++; continue; }
     said.push(`${title(e.media)}: ${found(e, score)}`);
   }
   refresh();
@@ -394,13 +418,14 @@ async function checkScores(): Promise<void> {
   $('#rate-live').textContent = [...said, still].filter(Boolean).join(' ');
 }
 // Found out about by the one automatic check or another read, here or in another tab. A show a check here is asking
-// about, or with a newer change on its way, is left to that.
+// about, or with a newer change on its way, waits for that (late).
 changes.on({ settled: s => {
   if (stopped || !owner || changed() || s.change.rider !== owner.riderId) return;
   const e = [...maybe.keys()].find(x => x.media.id === s.change.media), score = s.now ? s.now.score : null;
   if (!e || e.unsure === undefined || e.unsure !== s.change.sent.score) return;
   toldHere(s);
-  if (checking.has(e) || moving(e) || score === undefined) return;
+  if (score === undefined) return;
+  if (checking.has(e) || moving(e)) { late.set(e, s); return; }
   const said = found(e, s.now ? score ?? 0 : null);
   refresh();
   $('#rate-live').textContent = `${title(e.media)}: ${said}`;
@@ -422,7 +447,10 @@ page.addEventListener('click', ev => {
   else if ('skip' in b.dataset) skip();
   else if ('undo' in b.dataset) undo();
   else if ('check' in b.dataset) { if (changed()) stop(); else void checkScores(); }
-  else if ('away' in b.dataset) { results.clear(); draw(); }
+  else if ('away' in b.dataset) { // one that still has no score stays, with its Rate again
+    for (const [e, r] of results) if (!r.again) results.delete(e);
+    draw();
+  }
   else if (b.dataset['again']) {
     const e = [...results.keys()].find(x => x.media.id === Number(b.dataset['again']));
     if (!e) return;

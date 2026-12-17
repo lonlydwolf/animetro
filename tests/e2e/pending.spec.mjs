@@ -376,3 +376,97 @@ test('a line: a + Planning that may not have got there is still Check list after
   expect(world.writes).toEqual([]);
   expect(guard.requests('anilist', saves)).toHaveLength(1);
 });
+
+// The automatic check is on its way when you ask too: it finds out, then your own read gets no answer. What was found out
+// isn't kept anywhere else, so the page has to show it.
+test.describe('an automatic check that answers while the page\'s own is waiting, which then gets no answer', () => {
+  const AUTO = { ...PLUS, auto: true };
+  const both = async (world, ask) => {
+    const held = world.hold('anilist', { match: checks, times: 1 });
+    return async go => {
+      await go();
+      await held.arrived();
+      await ask();
+      world.fail('anilist', { ...FAILED, match: checks, times: 1 });
+      held.release();
+    };
+  };
+  const asked = guard => [guard.requests('anilist', checks).length, guard.requests('anilist', saves).length];
+
+  test('Home: the card says it', async ({ signIn, world, guard }) => {
+    const page = await signIn('rider'), card = page.locator(`.ride[data-id="${ID.harbor}"]`);
+    await page.goto('/index.html');
+    await settled(page);
+    world.fail('anilist', { ...FAILED, match: saves, times: 1 });
+    await card.locator('[data-plus]').click();
+    await expect(card.locator('[data-check]')).toBeVisible();
+    const before = guard.requests('anilist', checks).length; // the look before the save
+    await (await both(world, () => card.locator('[data-check]').click()))(() => page.clock.fastForward(SETTLE));
+    await expect(card.locator('.unsure')).toHaveText('Not saved: AniList still has Watching, ep 4, not episode 5.');
+    await expect(card.locator('[data-plus]')).toBeEnabled();
+    await expect(page.locator('.notice li')).toHaveCount(0);
+    expect(asked(guard)).toEqual([before + 2, 1]);
+  });
+
+  test('a show\'s page: the controls say it and work again', async ({ signIn, world, guard }) => {
+    const page = await signIn('rider', left([AUTO]));
+    await (await both(world, () => page.locator('#check').click()))(() => page.goto(`/anime.html?id=${ID.harbor}`));
+    await expect(page.locator('#list-ctl')).toContainText('Not saved: AniList still has Watching, ep 4, not episode 5.');
+    await expect(page.locator('#plus')).toBeEnabled();
+    await expect(page.locator('.notice li')).toHaveCount(0);
+    expect(asked(guard)).toEqual([2, 0]);
+  });
+
+  test('My pass: the card shows what AniList has, and offers +1 again', async ({ signIn, world, guard }) => {
+    const page = await pass(await signIn('rider')), card = page.locator(`.journey[data-id="${ID.harbor}"]`);
+    world.fail('anilist', { ...FAILED, match: saves, times: 1 });
+    await card.locator('[data-plus]').click();
+    await expect(card.locator('[data-check]')).toBeVisible();
+    world.accounts.rider.entries.get(ID.harbor).progress = 2; // set back on another device
+    const before = guard.requests('anilist', checks).length;
+    await (await both(world, () => card.locator('[data-check]').click()))(() => page.clock.fastForward(SETTLE));
+    await expect(card.locator('[data-progress]')).toHaveText('2');
+    await expect(card.locator('[data-plus]')).toBeEnabled();
+    await expect(card.locator('[data-unsure]')).toHaveText('');
+    await expect(row(page, ID.harbor)).toContainText('AniList has Watching, ep 2 now, not your episode 5.');
+    expect(asked(guard)).toEqual([before + 2, 1]);
+  });
+
+  test('a line: the uncertain stop is found out about while another is added', async ({ signIn, world, guard }) => {
+    const page = await signIn('rider', left([{ ...ADD, auto: true }]));
+    const stop = id => page.locator('.stop').filter({ has: page.locator(`a[href="anime.html?id=${id}"]`) });
+    const held = world.hold('anilist', { match: checks, times: 1 });
+    await page.goto(`/line.html?id=${ID.lantern}`);
+    await held.arrived();
+    await expect(stop(ID.lantern2).getByRole('button', { name: 'Check list' })).toBeVisible();
+    await stop(ID.lanternMovie).locator('[data-plan]').click();
+    held.release();
+    await expect(stop(ID.lanternMovie).locator('.s-PLANNING')).toBeVisible();
+    await expect(stop(ID.lantern2).locator('[data-plan]')).toBeEnabled();
+    await expect(page.getByText("Added to Planning. Paper Lantern Express: Second Departure: Checked: it wasn't added, so you can add it now.")).toBeVisible();
+    await expect(page.locator('.notice li')).toHaveCount(0);
+    expect(world.writes.map(w => w.mediaId)).toEqual([ID.lanternMovie]);
+    expect(guard.requests('anilist', saves)).toHaveLength(1);
+  });
+});
+
+test('the automatic check settling a change keeps keyboard focus: on the controls that replace Check list', async ({ signIn, world }) => {
+  const page = await signIn('rider', left([{ ...PLUS, auto: true }, { ...LAST, auto: true }]));
+  let held = world.hold('anilist', { match: checks, times: 1 });
+  await page.goto(`/anime.html?id=${ID.harbor}`);
+  await held.arrived();
+  await page.locator('#check').focus();
+  held.release();
+  await expect(page.locator('#check')).toHaveCount(0);
+  await expect(page.getByRole('combobox', { name: 'List status' })).toBeFocused();
+
+  await page.evaluate(x => { localStorage.clear(); for (const [k, v] of Object.entries(x)) localStorage.setItem(k, v); }, { ...await page.evaluate(() => ({ ...localStorage })), ...left([PLUS].map(x => ({ ...x, auto: true }))) });
+  await page.evaluate(() => Object.keys(localStorage).filter(k => /unconfirmed-(checked|done)/.test(k)).forEach(k => localStorage.removeItem(k)));
+  held = world.hold('anilist', { match: checks, times: 1 });
+  await page.goto('/pass.html');
+  await held.arrived();
+  const card = page.locator(`.journey[data-id="${ID.harbor}"]`);
+  await card.locator('[data-check]').focus();
+  held.release();
+  await expect(card.locator('[data-plus]')).toBeFocused();
+});

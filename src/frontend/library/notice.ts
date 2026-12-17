@@ -36,6 +36,12 @@ export function watchOutcomes(): void {
       <ul>${[...open.values()].reverse().map(s => `<li><b>${esc(name(s.change.media))}</b> <span>${esc(foundOut(s))}</span> <a href="anime.html?id=${s.change.media}">Review show</a></li>`).join('')}</ul>
       <button class="btn ghost" type="button">Dismiss</button></div>` : '';
   };
+  // 18+ switched on or off in another tab: the names follow, and focus stays on the same control
+  const rename = (): void => {
+    const i = [...el.querySelectorAll('a, button')].indexOf(document.activeElement as Element);
+    draw();
+    if (i >= 0) el.querySelectorAll<HTMLElement>('a, button')[i]?.focus({ preventScroll: true });
+  };
   const clear = (): void => { if (!open.size) return; open.clear(); draw(); };
   const dismiss = (): void => {
     const back = el.contains(document.activeElement) ? from : null;
@@ -54,6 +60,6 @@ export function watchOutcomes(): void {
   };
   // after the page's own listeners, which say toldHere()
   changes.on({ settled: s => { if (s.auto && s.outcome !== 'saved') queueMicrotask(() => void hear(s)); } });
-  addEventListener('storage', () => { if (!mine()) clear(); }); // the page usually starts over too, but can be kept open
+  addEventListener('storage', () => { if (!mine()) clear(); else if (open.size) rename(); }); // the page usually starts over too, but can be kept open
   addEventListener('pagehide', clear); // a page the browser keeps for Back comes back without it
 }

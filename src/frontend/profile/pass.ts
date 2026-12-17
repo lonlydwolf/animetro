@@ -188,6 +188,7 @@ function renderCurrent(user: Rider, list: Current[]): void {
   const shown = new Map(list.map(({ progress, media: m }): [number, Shown] => [m.id, { status: 'CURRENT', progress }]));
   const shows = new Map(list.map(({ media: m }) => [m.id, m]));
   const saving = new Set<number>(), once = lock<number>(); // one save or check per show at a time
+  const late = new Map<number, Fields | null>(); // found out about by another read while a card's own job was on its way
   const buttons = new Map<number, string>(); // what each card's button was last drawn as
   const card = (id: number) => $maybe(`.journey[data-id="${id}"]`, el);
   const draw = (id: number, unsure = openChanges().get(id)): void => {
@@ -202,17 +203,21 @@ function renderCurrent(user: Rider, list: Current[]): void {
       : e.status === 'CURRENT' && (!total || p < total) ? `<button class="tag add" data-plus="${id}"${off}>+1</button>` : '';
     if (buttons.get(id) === html) return; // the same button stays, and keeps keyboard focus
     buttons.set(id, html);
-    $('[data-do]', c).innerHTML = html;
+    const slot = $('[data-do]', c), had = slot.contains(document.activeElement);
+    slot.innerHTML = html;
+    if (had) refocus(c, ['[data-do] button:enabled', 'a[href^="anime.html"]']);
   };
   list.forEach(({ media: m }) => draw(m.id));
-  const learn = (id: number, now: Fields | null | undefined): void => { shown.set(id, now ? { status: now.status ?? null, progress: now.progress ?? 0 } : { status: null, progress: shown.get(id)?.progress ?? 0 }); };
+  const learn = (id: number, now: Fields | null | undefined): void => { late.delete(id); shown.set(id, now ? { status: now.status ?? null, progress: now.progress ?? 0 } : { status: null, progress: shown.get(id)?.progress ?? 0 }); };
   // A card's one job: its button is off while it runs, and focus comes back to the button that takes its place.
   const run = (id: number, b: HTMLButtonElement, job: () => Promise<void>) => once(id, async () => {
     const hold = holdFocus(document, el, b);
     saving.add(id);
+    late.delete(id);
     b.disabled = true;
     buttons.delete(id); // not as drawn any more
     try { await job(); } finally { saving.delete(id); }
+    if (late.has(id)) learn(id, late.get(id)); // the job itself didn't find out
     const to = hold.settle(() => null, [`.journey[data-id="${id}"] button`, `.journey[data-id="${id}"] a`]);
     draw(id);
     refocus(el, to);
@@ -235,6 +240,7 @@ function renderCurrent(user: Rider, list: Current[]): void {
       const r = await saveChecked([{ id, seen, change }]), now = r.saved.get(id);
       if (now) {
         const p = now.progress ?? change.progress, finished = now.status === 'COMPLETED';
+        late.delete(id);
         shown.set(id, { status: now.status ?? 'CURRENT', progress: p });
         chime(finished ? 'done' : 'tick');
         toast(finished ? 'Completed. End of the line!' : `Episode ${p} logged`);
@@ -249,7 +255,8 @@ function renderCurrent(user: Rider, list: Current[]): void {
   // found out about somewhere else: Pending changes says what, the card shows what AniList has
   changes.on({ settled: s => {
     const id = s.change.media;
-    if (s.change.rider !== user.id || !shown.has(id) || saving.has(id) || !setsEntry(s.change)) return;
+    if (s.change.rider !== user.id || !shown.has(id) || !setsEntry(s.change)) return;
+    if (saving.has(id)) { late.set(id, s.now); return; }
     learn(id, s.now);
     draw(id);
   } });

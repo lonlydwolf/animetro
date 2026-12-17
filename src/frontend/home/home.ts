@@ -13,7 +13,7 @@ import { chime, soundOn, setSound } from '../shell/chime.js';
 import { recapOn, setRecap } from '../episodes/recap.js';
 import { holdFocus, refocus } from './focus.js';
 import { refreshes } from './refresh.js';
-import { changes, openChanges, saveChecked, setsEntry, nextEpisode, markCompleted, watchingLists, watchPending, type Fields, type Unconfirmed, type WatchEntry, type WatchLists } from '../../backend/library/index.js';
+import { changes, openChanges, saveChecked, setsEntry, nextEpisode, markCompleted, watchingLists, watchPending, type Fields, type Settled, type Unconfirmed, type WatchEntry, type WatchLists } from '../../backend/library/index.js';
 import { checkEntry, describeEntry, foundOut, mayBe, notSaved } from '../library/plan.js';
 import { toldHere } from '../library/notice.js';
 
@@ -26,6 +26,7 @@ let saves = 0; // +1 saves (and checks) started; a refresh that overlaps one is 
 // those that weren't saved as you set them (kept on the card until you change the show again).
 let open = new Map<number, Unconfirmed>(), drawn = false, outdated = false;
 const notes = new Map<number, { change: string; said: string }>();
+const late = new Map<number, Settled>(); // found out about by another read while a save or check of the show was on its way
 let loading: Promise<unknown> = Promise.resolve(); // the lists being asked for, which say what cards there are
 
 // 18+ titles stay hidden unless 18+ is on
@@ -86,6 +87,15 @@ function learn(id: number, now: Fields | null | undefined): void {
   if (now?.status === 'CURRENT' || now?.status === 'REPEATING') Object.assign(e, { status: now.status, progress: now.progress ?? 0 });
   else riding = riding.filter(x => x !== e);
 }
+// What another read found out while the card's own save or check was on its way, for when that one didn't find out.
+function catchUp(id: number): string | undefined {
+  const s = late.get(id);
+  late.delete(id);
+  if (!s) return undefined;
+  learn(id, s.now);
+  if (s.outcome !== 'saved') notes.set(id, { change: s.change.id, said: foundOut(s) });
+  return foundOut(s);
+}
 // Redraws for a change that was settled, or is open, since the page was drawn; once you're done typing.
 function refreshCards(): void {
   outdated = editing();
@@ -94,11 +104,11 @@ function refreshCards(): void {
 // Whether a card shows what was found out about this change (a newer one that's open shows instead: ride()).
 const cardSays = (id: number, change: string): boolean => riding.some(e => e.media.id === id) && notes.get(id)?.change === change && !openChanges().has(id);
 // A fresh read found out about one of your changes: this page's own lists, or the one automatic check, here or in
-// another tab. A show with a save or a check of its own on its way says it itself.
+// another tab. A show with a save or a check of its own on its way waits for that (catchUp()).
 changes.on({ settled: s => {
   const id = s.change.media, m = riding.find(x => x.media.id === id)?.media;
   if (s.change.rider !== user?.id || !setsEntry(s.change)) return;
-  if (pending.has(id)) { toldHere(s); return; }
+  if (pending.has(id)) { toldHere(s); late.set(id, s); return; }
   if (s.outcome === 'saved') notes.delete(id); else notes.set(id, { change: s.change.id, said: foundOut(s) });
   // the lists that found out may still be on their way to the page: its card says it only if it has one then
   toldHere(s, async () => {
@@ -236,13 +246,15 @@ async function check(id: number, button: HTMLButtonElement): Promise<void> {
   const m = riding.find(x => x.media.id === id)?.media;
   if (!m || pending.has(id)) return;
   pending.add(id);
+  late.delete(id);
   saves++;
   const hold = holdFocus(document, page, button);
   button.disabled = true;
   const r = await checkEntry(id);
   if (r.entry !== undefined) learn(id, r.entry);
   if (r.settled && r.settled.outcome !== 'saved') notes.set(id, { change: r.settled.change.id, said: r.said });
-  toast(`${title(m)}: ${r.said}`);
+  const other = r.entry === undefined && !r.settled ? catchUp(id) : undefined;
+  toast(`${title(m)}: ${other ?? r.said}`);
   const at = `.ride[data-id="${id}"]`, to = hold.settle(focusKey, ['[data-check]', '[data-plus]', '[data-complete]', '.ride-title'].map(s => `${at} ${s}`));
   pending.delete(id);
   redraw();
@@ -261,6 +273,7 @@ async function clicked(ev: Event): Promise<void> {
     const change = done ? markCompleted(e, m) : nextEpisode(e, m);
     if (!change) return; // +1 past the final episode
     pending.add(m.id);
+    late.delete(m.id);
     saves++;
     notes.delete(m.id);
     const { progress } = change, finished = change.status === 'COMPLETED', hold = holdFocus(document, page, button);
@@ -290,7 +303,7 @@ async function clicked(ev: Event): Promise<void> {
       saved = true; // redraw from it
     } else {
       toast(notSaved(r, change));
-      saved = r.unconfirmed.length > 0; // the card offers Check list instead
+      saved = !!catchUp(m.id) || r.unconfirmed.length > 0; // the card shows what was found out, or offers Check list
     }
     // read focus just before the redraw; the clicked control falls back to the nearest one left on its card
     // (an airing show that just caught up loses its +1)

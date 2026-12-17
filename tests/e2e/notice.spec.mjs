@@ -325,6 +325,21 @@ for (const [first, late] of [['the list', checks], ['the check', lists]]) {
   });
 }
 
+test('a line with an uncertain + Planning: a score found out about for the same show is the notice\'s, not the line\'s', async ({ signIn, context, world }) => {
+  const id = 9508, list = world.accounts.rider.entries, entry = list.get(id);
+  list.delete(id); // not on the list when the line loads, so it offers Check list
+  const page = await open(await signIn('rider', spent([id, { status: 'PLANNING' }, null], SCORE)), `/line.html?id=${id}`);
+  await expect(page.locator('#stops').getByRole('button', { name: 'Check list' })).toBeVisible();
+  list.set(id, { ...entry, score: 7 }); // added and scored on another device
+  const rate = await context.newPage();
+  await behind(rate);
+  await open(rate, '/rate.html'); // reads scores only
+  await expect(notice(page)).toContainText('AniList has a score of 7 now, not your score of 9.');
+  await expect(page.locator('#stops').getByRole('button', { name: 'Check list' })).toBeVisible(); // still to find out
+  await expect(page.locator('body')).not.toContainText("AniList didn't say what it is on your list");
+  expect(await kept(page)).toBe(1);
+});
+
 test('what you asked for is never a notice: Check list, and the look at your list before a save', async ({ signIn, world, guard }) => {
   const page = await signIn('rider', spent(PLUS, SCORE));
   await open(page, `/anime.html?id=${ID.harbor}`);
@@ -369,6 +384,19 @@ test('a name this tab has is used; an 18+ one isn\'t while 18+ is off', async ({
   await expect(page.locator('.notice')).toContainText('A change to one of your shows Not saved');
   await expect(page.locator('body')).not.toContainText('Midnight Coach');
   expect(guard.requests('anilist', r => Array.isArray(r.variables?.ids) && !r.fields.includes('Viewer'))).toHaveLength(1); // My pass's one lookup
+});
+
+test('18+ switched off in another tab: a title already showing goes, and focus stays', async ({ signIn, context, world }) => {
+  Object.assign(world.accounts.rider.entries.get(ID.adult), { status: 'PLANNING', progress: 0 });
+  const page = await open(await signIn('rider', { ...spent([ID.adult, { status: 'CURRENT', progress: 1 }, { status: 'PLANNING', progress: 0 }]), 'animetro.adult': '1' }), '/index.html');
+  await expect(notice(page)).toContainText('Midnight Coach Not saved');
+  await page.getByRole('button', { name: 'Dismiss' }).focus();
+  const tab = await context.newPage();
+  await tab.goto('/favicon.svg');
+  await tab.evaluate(() => localStorage.removeItem('animetro.adult'));
+  await expect(notice(page)).toContainText('A change to one of your shows Not saved');
+  await expect(page.locator('.notice')).not.toContainText('Midnight Coach');
+  await expect(page.getByRole('button', { name: 'Dismiss' })).toBeFocused();
 });
 
 test('the account changing takes it away, even on a page kept open; another account is never told', async ({ signIn, context, world }) => {
