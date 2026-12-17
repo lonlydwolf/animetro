@@ -14,8 +14,8 @@
 // AniList's rate limit (reserve()), as one request: a 429 is not resent (the change stays open, and gql() pauses). They wait until a change has been over for SETTLE, so a page's own reads come first.
 import { me, identity, type Identity } from '../account/index.js';
 import { checkList, type CheckDeps, type Rechecked } from './checked-save.js';
-import { changes as kept, PREFIX, type Changes, type Settled } from './unconfirmed.js';
-import { dueAt, SETTLE } from './unconfirmed-rules.js';
+import { changes as kept, storedElsewhere, type Changes, type Settled } from './unconfirmed.js';
+import { dueAt, provable, SETTLE } from './unconfirmed-rules.js';
 
 export const LEADER = 'animetro.unconfirmed.checker';
 export const BATCH = 50; // shows per check: one page of AniList's answer
@@ -38,18 +38,13 @@ export interface WatchDeps {
 }
 const webLocks = (): Locks | null => (typeof navigator !== 'undefined' && navigator.locks ? navigator.locks : null);
 const timeouts: Timer = { set: (fn, ms) => setTimeout(fn, ms), clear: t => clearTimeout(t as ReturnType<typeof setTimeout>) };
-const storageEvents = (fn: () => void): (() => void) => {
-  const on = (e: StorageEvent): void => { if (e.key === null || e.key.startsWith(PREFIX)) fn(); };
-  addEventListener('storage', on);
-  return () => removeEventListener('storage', on);
-};
 const writer = (who: Identity | undefined): who is Identity & { riderId: number } => !!who?.canWrite && who.riderId != null;
 
 /**
  * Starts this page's part in the automatic checks: wait to become the tab that does them, then check each change of the
  * signed-in account once, when it's due. Returns a function that stops it (and hands the lock on).
  */
-export function watchUnconfirmed({ changes = kept, identity: who = identity, ready = me, locks = webLocks(), check = checkList, now = Date.now, timer = timeouts, listen = storageEvents }: WatchDeps = {}): () => void {
+export function watchUnconfirmed({ changes = kept, identity: who = identity, ready = me, locks = webLocks(), check = checkList, now = Date.now, timer = timeouts, listen = storedElsewhere }: WatchDeps = {}): () => void {
   let stopped = false, running = false, waiting: unknown, release: (() => void) | undefined;
   const off: (() => void)[] = [];
   const plan = (): void => {
@@ -117,21 +112,25 @@ export function watchUnconfirmed({ changes = kept, identity: who = identity, rea
 }
 
 /**
- * Check list for every change of the signed-in account AniList never confirmed: fresh, read-only lookups as that
- * account (BATCH shows each), whenever asked. Doesn't use up anything. Resolves with what it settled, and whether the
- * list could be read at all (false: AniList didn't answer, or the account changed meanwhile).
+ * Check list for every change of the signed-in account AniList never confirmed and a read can find out about: fresh,
+ * read-only lookups as that account (BATCH shows each), whenever asked. Saves still on their way aren't asked about: no
+ * read can settle them yet. Doesn't use up anything. Resolves with what it settled, whether every lookup was answered
+ * (read; false too if nobody who can write is signed in), and whether the account changed meanwhile (it stops there).
+ * A lookup that got no answer doesn't stop the next one, and leaves its changes open.
  */
-export async function checkUnconfirmed({ changes = kept, identity: who = identity, check = checkList }: Pick<WatchDeps, 'changes' | 'identity' | 'check'> = {}): Promise<{ settled: Settled[]; read: boolean }> {
-  const as = who();
-  if (!writer(as)) return { settled: [], read: false };
-  const media = [...new Set(changes.list(as).map(c => c.media))];
-  const settled: Settled[] = [];
+export async function checkUnconfirmed({ changes = kept, identity: who = identity, check = checkList, now = Date.now }: Pick<WatchDeps, 'changes' | 'identity' | 'check' | 'now'> = {}): Promise<{ settled: Settled[]; read: boolean; accountChanged?: boolean }> {
+  const as = who(), settled: Settled[] = [];
+  if (!writer(as)) return { settled, read: false };
+  const moved = (): boolean => { const still = who(); return still?.riderId !== as.riderId || still.account !== as.account; };
+  await changes.refresh();
+  const media = [...new Set(changes.list(as).filter(c => !changes.flying(c) && provable(c, now())).map(c => c.media))];
   let read = true;
   for (let i = 0; i < media.length; i += BATCH) {
+    if (moved()) return { settled, read: false, accountChanged: true }; // the next lookup would go out as someone else
     const r = await check(media.slice(i, i + BATCH), { identity: who, changes });
+    if (r.accountChanged) return { settled, read: false, accountChanged: true };
     settled.push(...r.settled);
     if (!r.list) read = false;
-    if (r.accountChanged) break;
   }
   return { settled, read };
 }

@@ -357,6 +357,42 @@ test('listeners hear what a read settled, after the caller is done', async () =>
   assert.deepEqual(heard, ['changed', 'changed', 'differs', 'changed']);
 });
 
+test('a read that left while a save was on its way says nothing about it, even if its page closes before the answer', async () => {
+  const w = world(), locks = webLocks(), sender = w.tab(locks), reader = w.tab(locks);
+  sender.sending(A, [{ media: 2, sent: { status: 'PLANNING' }, before: null }]);
+  await flush();
+  w.clock.t += FLIGHT + 1000; // a slow save, long past FLIGHT
+  await reader.refresh();
+  const asked = w.clock.t;
+  locks.close(); // its page closes while the read is out, and something else on the page looks again
+  w.clock.t += 500;
+  await reader.refresh();
+  assert.deepEqual(reader.observe(101, asked, new Map(), [2]), [], 'the save may have landed after the read looked');
+  assert.deepEqual(reader.observe(101, w.clock.t, new Map(), [2]).map(s => s.outcome), ['not-saved'], 'a read asked after that can say');
+});
+
+test('what one tab settles, the other open tabs hear too, if they are signed in as the same account; nothing more is stored', async () => {
+  const w = world(), hears = new Set();
+  const open = who => { // a tab with a channel: what one posts, every other one hears
+    let mine;
+    const tabs = { post: d => { for (const f of hears) if (f !== mine) f(structuredClone(d)); }, hear: f => { mine = f; hears.add(f); } };
+    const t = unconfirmedStore({ storage: () => w.storage, now: () => w.clock.t, random: () => `r${++ids}`, locks: null, tabs, identity: () => who }), heard = [];
+    t.on({ settled: s => heard.push([s.change.media, s.outcome, s.now]) });
+    return { ...t, heard };
+  };
+  const one = open(A), same = open(A2), other = open(B), name = open(reader);
+  one.sending(A, [plus(1)]).settle(1, 'unconfirmed');
+  one.observe(101, T0, entries({ 1: { status: 'CURRENT', progress: 7 } }), []);
+  await Promise.resolve();
+  const found = [[1, 'differs', { status: 'CURRENT', progress: 7 }]];
+  assert.deepEqual([one.heard, same.heard, other.heard, name.heard], [found, found, [], []]);
+  assert.deepEqual(same.list(), []);
+  assert.ok([...w.storage.map.keys()].every(k => k.startsWith('animetro.unconfirmed-done.')), 'only the mark that it is settled');
+  for (const junk of [null, 'x', [null], [{ change: { id: 1 } }], [{ change: { rider: 101, id: 'a' }, outcome: 'saved', now: null }]]) for (const f of hears) f(junk);
+  await Promise.resolve();
+  assert.equal(same.heard.length, 1, 'anything else is dropped');
+});
+
 test('what a save\'s error says about AniList having done it', () => {
   assert.equal(fateOf(new RateLimited()), 'refused');
   assert.equal(fateOf(new NotSent('reloading')), 'unsent');
