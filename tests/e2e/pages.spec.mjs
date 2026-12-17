@@ -1,6 +1,6 @@
 // Every page, for someone who isn't logged in and for lists of every size: it finishes loading, shows what it is for and
 // asks for nothing the fixtures don't know (fixtures.mjs checks that for every test).
-import { test, expect, knownBug, settled } from './fixtures.mjs';
+import { test, expect, settled } from './fixtures.mjs';
 import { ID } from '../support/catalog.mjs';
 
 // page: [what a guest sees, what a rider sees]
@@ -33,10 +33,6 @@ for (const [path, texts] of Object.entries(PAGES)) {
   }
 }
 
-// too wide for the large account at 360 px, and why
-const WIDE = {
-  'pass.html': "a station stamp's tooltip sticks out past the edge",
-};
 // The lists that break layouts: none, a very long one with a long name, and one that can only be read.
 for (const [account, width] of [['empty', 360], ['large', 360], ['reader', 768]]) {
   test(`no page is wider than the window, as ${account} at ${width} px`, async ({ signIn }) => {
@@ -47,8 +43,7 @@ for (const [account, width] of [['empty', 360], ['large', 360], ['reader', 768]]
       await page.goto(`/${path}`);
       await settled(page);
       const { scroll, inner } = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, inner: innerWidth }));
-      if (account === 'large' && WIDE[path]) await knownBug(`${path} is ${scroll} px wide in a ${inner} px window: ${WIDE[path]}`, () => expect(scroll).toBeLessThanOrEqual(inner));
-      else expect.soft(scroll, `${name(path)} scrolls sideways`).toBeLessThanOrEqual(inner);
+      expect.soft(scroll, `${name(path)} scrolls sideways`).toBeLessThanOrEqual(inner);
       expect.soft(await page.locator('main').innerText(), name(path)).not.toMatch(/\b(undefined|NaN|\[object Object\])\b/);
     }
   });

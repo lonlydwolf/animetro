@@ -774,6 +774,9 @@ body.night { --platform: #ff5470; background: radial-gradient(ellipse at 70% -10
 .tier-line li:first-child .tip { left: 0; transform: translate(0, 6px); } .tier-line li:first-child .tip::after { left: 24px; }
 .tier-line li:last-child .tip { left: auto; right: 0; transform: translate(0, 6px); } .tier-line li:last-child .tip::after { left: auto; right: 18px; }
 .tier-line li:first-child:hover .tip, .tier-line li:first-child:focus .tip, .tier-line li:last-child:hover .tip, .tier-line li:last-child:focus .tip { transform: none; }
+/* a stamp's tooltip may stick out of its column by 12px a side, less than the page's margin (16px at the narrowest), so it
+   stays centred on its stamp and inside the window in every column, shown or not */
+.stamp .tip { max-width: min(190px, calc(100% + 24px)); }
 .stamp.got:focus-visible { outline-offset: 6px; }
 .stamp-bar { width: 70%; height: 4px; border-radius: 2px; background: var(--rail); overflow: hidden; margin-top: 4px; }
 .stamp-bar i { display: block; height: 100%; background: color-mix(in srgb, var(--c) 70%, var(--dim)); border-radius: 2px; }
