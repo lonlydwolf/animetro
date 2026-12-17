@@ -151,7 +151,7 @@ function render(): void {
   page.innerHTML = `
     <section class="home-hero">
       <p class="hint" style="margin:0">${greeting()},</p>
-      <h1>${esc(u.name)}</h1>
+      <h1 style="--n:${u.name.length}">${esc(u.name)}</h1>
       <p class="head-pills" style="margin:10px 0 0">
         <button class="tag sound" id="recaps" aria-pressed="${recapOn()}" title="Recap where you stopped on shows you're watching, not just paused ones">${recapOn() ? 'Recaps on' : 'Recaps off'}</button>
         <button class="tag sound" id="sound" aria-pressed="${soundOn()}">${soundOn() ? 'Chimes on' : 'Chimes off'}</button></p>

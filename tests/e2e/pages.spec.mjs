@@ -35,7 +35,6 @@ for (const [path, texts] of Object.entries(PAGES)) {
 
 // too wide for the large account at 360 px, and why
 const WIDE = {
-  'index.html': "the greeting doesn't wrap a 20-letter username", 'foryou.html': "the heading doesn't wrap a 20-letter username",
   'pass.html': "a station stamp's tooltip sticks out past the edge",
 };
 // The lists that break layouts: none, a very long one with a long name, and one that can only be read.
@@ -51,6 +50,28 @@ for (const [account, width] of [['empty', 360], ['large', 360], ['reader', 768]]
       if (account === 'large' && WIDE[path]) await knownBug(`${path} is ${scroll} px wide in a ${inner} px window: ${WIDE[path]}`, () => expect(scroll).toBeLessThanOrEqual(inner));
       else expect.soft(scroll, `${name(path)} scrolls sideways`).toBeLessThanOrEqual(inner);
       expect.soft(await page.locator('main').innerText(), name(path)).not.toMatch(/\b(undefined|NaN|\[object Object\])\b/);
+    }
+  });
+}
+
+// AniList's longest, with nowhere to break: an everyday one, and the widest there is
+for (const [name, lines] of [['nightskywandererkun2', 1], ['W'.repeat(20), 2]]) {
+  test(`Home and For you fit a narrow window, greeting ${name}`, async ({ signIn, world }) => {
+    world.accounts.other.name = name;
+    const page = await signIn('other'), heading = page.locator('main h1');
+    for (const path of ['index.html', 'foryou.html']) {
+      await page.setViewportSize({ width: 1280, height: 740 });
+      await page.goto(`/${path}`);
+      await settled(page);
+      await expect(heading).toHaveText(name);
+      for (const width of [768, 390, 360, 320]) { // ever narrower, so type still drawn for the last width is too big, not too small
+        await page.setViewportSize({ width, height: 740 });
+        await expect.poll(() => heading.evaluate(h => {
+          const text = document.createRange(), box = h.getBoundingClientRect();
+          text.selectNodeContents(h);
+          return { page: document.documentElement.scrollWidth, inside: text.getBoundingClientRect().right <= box.right + 1, lines: Math.round(box.height / parseFloat(getComputedStyle(h).lineHeight)) };
+        }), `${path} at ${width} px`).toEqual({ page: width, inside: true, lines });
+      }
     }
   });
 }
