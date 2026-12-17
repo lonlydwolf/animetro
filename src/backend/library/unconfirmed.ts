@@ -34,6 +34,8 @@ export const FORGOTTEN = 'animetro.unconfirmed-forgotten.'; // + rider: when Dis
 export const DONE = 'animetro.unconfirmed-done.'; // + rider.id: when a read settled the change
 /** + rider.id: the Web Lock a save holds while it is on its way. */
 export const FLIGHT_LOCK = 'animetro.unconfirmed-flight.';
+/** How long a save's lock may take to be granted after it goes out: one sent this close to a look counts as on its way. */
+const GRANT = 1000;
 interface Mark { at: number; until: number }
 
 /** How a save ended for one change: AniList confirmed it, refused it, it was never sent, or nobody can say. */
@@ -73,7 +75,8 @@ export interface Changes {
   claim(rider: number, ids: readonly string[]): Unconfirmed[];
   /**
    * Whether `c` is a save still on its way (no read can settle it, nor a claim take it, yet): 'here', one of this page's;
-   * 'elsewhere', another page's, as of the last refresh(); null: it is over (or its page is gone).
+   * 'elsewhere', another page's, as of the last refresh(), or sent since it looked (the look can't say); null: it is over
+   * (or its page is gone).
    */
   flying(c: Unconfirmed): 'here' | 'elsewhere' | null;
   /** Finds out which saves other pages still have on their way. Call it before a read that may settle changes is asked. */
@@ -128,10 +131,14 @@ export function unconfirmedStore({ storage = () => localStorage, now = Date.now,
   const marks = new Map<string, Mark>(); // CHECKED and FORGOTTEN marks this page made, written down or not
   const flying = new Set<string>(); // keys of this page's changes still on their way
   const holding = new Map<string, () => void>(), landed = new Set<string>(); // their Web Locks: held, or let go of before granted
-  let elsewhere = new Set<string>(); // keys of the changes other pages had on their way, at the last refresh()
+  // the changes other pages had on their way at the last refresh(), and when it looked (undefined: never, or no Web Locks)
+  let elsewhere = new Set<string>(), looked: number | undefined;
   const away = (c: Unconfirmed): 'here' | 'elsewhere' | null => {
     const key = keyOf(c.rider, c.id);
-    return flying.has(key) ? 'here' : c.end == null && elsewhere.has(key) ? 'elsewhere' : null;
+    if (flying.has(key)) return 'here';
+    if (c.end != null || looked === undefined) return null;
+    // held then, or sent too close to that look (or after it, while a read waited for rate-limit room) to say
+    return elsewhere.has(key) || c.at >= looked - GRANT ? 'elsewhere' : null;
   };
   const listeners = new Set<{ settled?: (s: Settled) => void; changed?: () => void }>();
   const tell = (settled: Settled[]): void => {
@@ -270,10 +277,12 @@ export function unconfirmedStore({ storage = () => localStorage, now = Date.now,
 
     async refresh() {
       if (!locks) return;
+      const t = now();
       try {
         const { held = [] } = await locks.query();
         elsewhere = new Set(held.map(l => l.name ?? '').filter(n => n.startsWith(FLIGHT_LOCK)).map(n => PREFIX + n.slice(FLIGHT_LOCK.length)));
-      } catch { elsewhere = new Set(); /* can't tell: FLIGHT decides */ }
+        looked = t;
+      } catch { elsewhere = new Set(); looked = undefined; /* can't tell: FLIGHT decides */ }
     },
 
     forget(rider) {

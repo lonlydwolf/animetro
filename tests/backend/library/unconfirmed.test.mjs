@@ -134,6 +134,24 @@ test('a save still on its way in another page is never taken for over, however l
   assert.deepEqual(other.observe(101, w.clock.t, new Map(), [2]).map(s => s.outcome), ['not-saved']);
 });
 
+test('a save sent after a page last looked at the locks is taken as on its way, however long that page then waits', async () => {
+  const w = world(), locks = webLocks(), sender = w.tab(locks), reader = w.tab(locks);
+  await reader.refresh(); // looks, then waits for rate-limit room (or is suspended in the background)
+  w.clock.t += 5000;
+  sender.sending(A, [{ media: 2, sent: { status: 'PLANNING' }, before: null }]); // another tab saves meanwhile
+  await flush();
+  w.clock.t += FLIGHT + 3600_000; // the wait goes on past FLIGHT
+  const [c] = reader.list(A);
+  assert.equal(reader.flying(c), 'elsewhere', 'its look can\'t say: not over');
+  assert.deepEqual(reader.observe(101, w.clock.t, new Map(), [2]), []);
+  assert.deepEqual(reader.claim(101, [c.id]), []);
+  await reader.refresh();
+  assert.equal(reader.flying(c), 'elsewhere', 'still held');
+  locks.close();
+  await reader.refresh();
+  assert.deepEqual(reader.observe(101, w.clock.t, new Map(), [2]).map(s => s.outcome), ['not-saved'], 'its page gone: over');
+});
+
 test('a save whose answer comes lets go of its lock, even before it was granted', async () => {
   const w = world(), locks = webLocks(), page = w.tab(locks);
   page.sending(A, [plus(1)]).settle(1, 'saved'); // answered at once
