@@ -16,5 +16,5 @@ export { scale, type ScoreButton } from './scale.js';
 export { listHistory, type Started } from './history.js';
 export { finishOdds } from './odds.js';
 export { changes, unconfirmedStore, fateOf, PREFIX as UNCONFIRMED_PREFIX, type Changes, type Sending, type Fate, type Flight, type Settled } from './unconfirmed.js';
-export { judge, KEEP, type Unconfirmed, type Outcome, type Fields } from './unconfirmed-rules.js';
+export { judge, checkableFrom, KEEP, type Unconfirmed, type Outcome, type Fields } from './unconfirmed-rules.js';
 export { watchUnconfirmed, checkUnconfirmed, LEADER, BATCH, type WatchDeps } from './reconcile.js';
