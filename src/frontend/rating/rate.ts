@@ -256,11 +256,12 @@ async function sendUndo(job: Job): Promise<boolean> {
   if (stopped || e.seq !== job.n) return false;
   const score = r.list?.get(id)?.score;
   if (!r.list || typeof score !== 'number') { // not known: the show stays rated, its score still unsure
-    const now = heard(e);
-    if (now !== undefined) { e.unsure = undefined; e.saved = now ?? 0; } // known after all, by another read
-    if (now === 0 || now === null) return false; // never saved, and already back on the line
+    const now = heard(e); // known after all, by another read?
+    if (now === 0) { e.unsure = undefined; e.saved = 0; return false; } // never saved, and already back on the line
     queue = queue.filter(x => x !== e);
-    done.unshift({ e, v: now ?? sent! });
+    if (now !== undefined && now !== sent) { elsewhere(e, now); return false; }
+    if (now !== undefined) { e.unsure = undefined; e.saved = now; }
+    done.unshift({ e, v: sent! });
     draw();
     toast(`Couldn't check ${title(e.media)} with AniList, so the undo wasn't sent. Try again in a moment.`);
     return false;
@@ -274,6 +275,14 @@ async function sendUndo(job: Job): Promise<boolean> {
     toast(`AniList has ${label(score)} for ${title(e.media)}, given somewhere else, so it was left as it is.`);
   }
   return false; // none: never saved, and already back on the line
+}
+// AniList has another score for it, given somewhere else (or it left the list): left as it is, so it is listed with what
+// was found out, and is neither on the line nor undoable here. what: what became of the change that was on its way.
+function elsewhere(e: Entry, now: number | null, what = ''): void {
+  const said = found(e, now);
+  draw();
+  toast(`${title(e.media)}: ${said}${what}`);
+  say(`${title(e.media)}: ${said}`);
 }
 function failed(job: Job, err: unknown): void {
   const { e, n } = job;
@@ -297,7 +306,8 @@ function failed(job: Job, err: unknown): void {
   // earlier change whose answer was lost, still counts as rated)
   queue = queue.filter(x => x !== e);
   done = done.filter(x => x.e !== e);
-  const now = heard(e);
+  const sent = e.unsure, now = heard(e); // what another read found out about the earlier change
+  if (now !== undefined && now !== 0 && now !== sent) { elsewhere(e, now, ` ${job.v ? `Your ${label(job.v)}` : 'Your undo'} wasn't saved: ${(err as Error).message}`); return; }
   if (now !== undefined) { e.unsure = undefined; e.saved = now ?? 0; }
   const has = e.unsure !== undefined ? e.unsure : e.saved;
   if (has) done.unshift({ e, v: has }); else queue.unshift(e);

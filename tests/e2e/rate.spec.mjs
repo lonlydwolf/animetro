@@ -318,6 +318,41 @@ for (const [how, ask, also] of [
   expect(await kept(page)).toEqual([]);
 });
 
+// Another tab finds out that AniList has a 7 for it while an undo or a newer score waits here, which then fails. That 7
+// isn't this page's to undo. waits: what is held until the other tab knows; fails: what then goes wrong.
+for (const { what, keys, waits, fails, also = '', count } of [
+  { what: 'its undo is being checked, and that check gets no answer', keys: ['u'], waits: checks, fails: { ...FAILED, match: checks }, count: '3 to rate' },
+  { what: 'a newer score for it waits behind another show\'s, and is then refused', keys: ['u', 's', '6', 's', 's', '8'], waits: r => r.mutation && r.variables.s === 6, // back on the line, another show rated, then 8
+    fails: { status: 400, body: '{"errors":[{"message":"Validation error.","status":400}],"data":null}', match: r => r.mutation && r.variables.s === 8 }, also: " Your 8 wasn't saved: Validation error.", count: '2 to rate · 1 rated now' },
+]) test(`another tab finds another score while ${what}: shown, and never undone`, async ({ signIn, context, world, guard }) => {
+  const page = await open(await signIn('rider'));
+  const first = world.hold('anilist', { match: saves, times: 1 });
+  world.lose('anilist', { match: saves, times: 1 });
+  const [show] = await rateAll(page, ['9']);
+  await first.arrived();
+  for (const k of keys) await page.keyboard.press(k);
+  const next = world.hold('anilist', { match: waits, before: true, times: 1 });
+  world.fail('anilist', { ...fails, times: 1 });
+  first.release();
+  await next.arrived();
+  world.accounts.rider.entries.get(9508).score = 7;
+  const tab = await context.newPage();
+  await tab.goto('/pass.html');
+  await tab.locator('#pending').getByRole('button', { name: /^Check list/ }).click();
+  await expect(tab.locator('#pending li')).toContainText('AniList has a score of 7 out of 10 now');
+  next.release();
+  const said = 'AniList has a score of 7 now, not your score of 9. It was left as it is.';
+  await expect(toConfirm(page).locator('li')).toHaveText([`${show} ${said}`]);
+  await expect(page.getByText(`${show}: ${said}${also}`, { exact: true }).first()).toBeVisible();
+  await expect(page.locator('.rate-count')).toHaveText(count);
+  await page.bringToFront();
+  await page.keyboard.press('u');
+  await page.keyboard.press('u');
+  await page.waitForTimeout(300);
+  expect(world.accounts.rider.entries.get(9508).score).toBe(7);
+  expect(guard.requests('anilist', r => r.mutation && r.variables.id === 9508 && r.variables.s === 0)).toHaveLength(0);
+});
+
 test('Done puts away what is settled; a score that wasn\'t saved stays, with its Rate again', async ({ signIn, world }) => {
   const page = await open(await signIn('rider'));
   world.fail('anilist', { ...FAILED, match: saves, times: 1 });

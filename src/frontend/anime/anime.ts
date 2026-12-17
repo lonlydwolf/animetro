@@ -264,7 +264,7 @@ async function save(change: Change): Promise<void> {
     toast(`Your list changed somewhere else: this show is ${describeEntry(entry)} now. Nothing was changed here.`);
   } else {
     if (late) hear(late);
-    toast(notSaved(r, change));
+    toast([late && foundOut(late), notSaved(r, change)].filter(Boolean).join(' '));
   }
   saving = false;
   redrawEntry();

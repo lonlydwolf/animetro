@@ -302,8 +302,9 @@ async function clicked(ev: Event): Promise<void> {
       toast(`${title(m)} changed somewhere else: ${describeEntry(now)} now. Nothing was logged.`);
       saved = true; // redraw from it
     } else {
-      toast(notSaved(r, change));
-      saved = !!catchUp(m.id) || r.unconfirmed.length > 0; // the card shows what was found out, or offers Check list
+      const other = catchUp(m.id); // about an earlier change; said here too, as its card may be gone with it
+      toast([other && `${title(m)}: ${other}`, notSaved(r, change)].filter(Boolean).join(' '));
+      saved = !!other || r.unconfirmed.length > 0; // the card shows what was found out, or offers Check list
     }
     // read focus just before the redraw; the clicked control falls back to the nearest one left on its card
     // (an airing show that just caught up loses its +1)

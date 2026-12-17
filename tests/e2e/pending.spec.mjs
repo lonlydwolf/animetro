@@ -408,6 +408,27 @@ test.describe('an automatic check that answers while the page\'s own is waiting,
     expect(asked(guard)).toEqual([before + 2, 1]);
   });
 
+  test('Home, while a +1 waits that then can\'t check: an earlier change that took the show off the platform is said', async ({ signIn, context, world, guard }) => {
+    const page = await signIn('rider'), card = page.locator(`.ride[data-id="${ID.harbor}"]`);
+    await page.goto('/index.html');
+    await settled(page);
+    const held = world.hold('anilist', { match: checks, before: true, times: 1 });
+    world.fail('anilist', { ...FAILED, match: checks, times: 1 });
+    await card.locator('[data-plus]').click();
+    await held.arrived();
+    Object.assign(world.accounts.rider.entries.get(ID.harbor), { status: 'PAUSED', progress: 2 });
+    const tab = await context.newPage();
+    await tab.goto('/favicon.svg');
+    await tab.evaluate(x => { for (const [k, v] of Object.entries(x)) localStorage.setItem(k, v); }, left([PLUS]));
+    await pass(tab);
+    await row(tab, ID.harbor).getByRole('button', { name: /^Check list/ }).click();
+    await expect(row(tab, ID.harbor)).toContainText('AniList has Paused, ep 2 now');
+    held.release();
+    await expect(page.getByText(/^Harbor of Small Gods: AniList has Paused, ep 2 now, not your episode 5\. It was left as it is\. Couldn't check your list/)).toBeVisible();
+    await expect(card).toHaveCount(0);
+    expect(guard.requests('anilist', saves)).toHaveLength(0);
+  });
+
   test('a show\'s page: the controls say it and work again', async ({ signIn, world, guard }) => {
     const page = await signIn('rider', left([AUTO]));
     await (await both(world, () => page.locator('#check').click()))(() => page.goto(`/anime.html?id=${ID.harbor}`));
