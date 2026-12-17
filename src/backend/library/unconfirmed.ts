@@ -64,6 +64,16 @@ export interface Flight {
   /** How the save ended for `media`. Anything but unconfirmed crosses its change off. */
   settle(media: number, fate: Fate): void;
 }
+/**
+ * What happened to an account's changes while a read of its list was on its way, without that read: it may have seen the
+ * list before or after any of it, and nothing says which.
+ */
+export interface Overlap {
+  /** Changes made meanwhile, still on their way from another tab when it was asked, or settled or replaced meanwhile. */
+  changes: Unconfirmed[];
+  /** The ids of those another read settled, also ones made and settled meanwhile: no more than the id is kept of those. */
+  settled: ReadonlySet<string>;
+}
 export interface Sending { media: number; sent: Fields; before: Fields | null }
 export interface Changes {
   /** Right before a save goes out as `as`: one change for each item. Nothing is kept for an account that can't write. */
@@ -74,6 +84,11 @@ export interface Changes {
    * the outcome of (any that were over before it was asked), and returns them. auto: nobody asked for it (Settled).
    */
   observe(rider: number, askedAt: number, read: ReadonlyMap<number, Fields>, absent: readonly number[], fields?: readonly Field[], auto?: boolean): Settled[];
+  /**
+   * Call it right before a read of `rider`'s list is asked, and what it returns once the read was observe()d, with what
+   * that settled. It goes by what this browser keeps, so it doesn't depend on hearing from the other tab in time.
+   */
+  overlap(rider: number): (mine: readonly Settled[]) => Overlap;
   /** The signed-in account's unconfirmed changes, oldest first: none unless it is signed in with a confirmed login. */
   list(who?: Identity): Unconfirmed[];
   /** Marks the automatic check of these changes as used (once each, ever); returns the ones this claimed. */
@@ -222,6 +237,12 @@ export function unconfirmedStore({ storage = () => localStorage, now = Date.now,
     }
     return out.sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1));
   };
+  // The changes of `rider` a read settled, as far as this browser still knows (DONE).
+  const doneIds = (rider: number): Set<string> => {
+    const prefix = `${DONE}${rider}.`, keys = [...marks.keys()];
+    try { const s = storage(); for (let i = s.length; i--;) keys.push(s.key(i) ?? ''); } catch { /* memory only */ }
+    return new Set(keys.filter(k => k.startsWith(prefix)).map(k => k.slice(prefix.length)));
+  };
   // A newer change, confirmed or possibly saved, makes an older one of the same entry moot when it sets every field the
   // older one did: AniList's saves set absolute values, so the newer one is what's there (or what may be). Only changes
   // already over when the newer one went out: one still on its way could land after it.
@@ -293,6 +314,18 @@ export function unconfirmedStore({ storage = () => localStorage, now = Date.now,
       }
       if (out.length) { tell(out); tabs?.post(out); }
       return out;
+    },
+
+    overlap(rider) {
+      const of = (): Map<string, Unconfirmed> => new Map(all().filter(c => c.rider === rider).map(c => [c.id, c]));
+      const before = of(), done = doneIds(rider), flew = new Set([...before.values()].filter(c => away(c) === 'elsewhere').map(c => c.id));
+      return mine => {
+        const own = new Set(mine.map(s => s.change.id)), after = of(), t = now();
+        return {
+          changes: [...new Map([...before, ...after]).values()].filter(c => !own.has(c.id) && !expired(c, t) && (!before.has(c.id) || !after.has(c.id) || flew.has(c.id))),
+          settled: new Set([...doneIds(rider)].filter(id => !done.has(id) && !own.has(id))),
+        };
+      };
     },
 
     list(as = who()) {

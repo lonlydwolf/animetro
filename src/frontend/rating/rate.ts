@@ -53,15 +53,20 @@ function heard(e: Entry): number | null | undefined {
   return s && e.unsure !== undefined && s.change.sent.score === e.unsure ? (s.now ? s.now.score ?? 0 : null) : undefined;
 }
 // What AniList has for an unconfirmed score, from this page's own check (read: what it found, undefined if nothing) and
-// any other read meanwhile; undefined if that can't be said. If the other one settled the change while this one was on
-// its way (overtaken), which of the two saw the list last isn't known, so the one that isn't what was sent counts: that
-// score isn't this page's, and nothing may be sent over it. If what the other one found isn't here yet (it may never
-// come), a read that has the score as sent doesn't say enough: the score stays unconfirmed, and the next check or undo,
-// asked after that other read was over, can tell.
+// any other read meanwhile; undefined if that can't be said. If another one settled the change while this one was on its
+// way (Rechecked.meanwhile), which of the two saw the list last isn't known, so the one that isn't what was sent counts:
+// that score isn't this page's, and nothing may be sent over it. If what the other one found isn't here yet (it may never
+// come), or another tab gave the show a score meanwhile, having the score as sent doesn't say enough: it stays
+// unconfirmed (doubted), and the next check or undo, asked after all that was over, can tell.
+const doubted = new Set<Entry>();
 function learned(e: Entry, r: Rechecked, read: number | null | undefined): number | null | undefined {
-  const sent = e.unsure, other = heard(e);
-  if (read === undefined) return other;
-  return read === sent && r.overtaken.some(c => about(e, c)) ? other : read;
+  const sent = e.unsure, other = heard(e), { changes: known, settled } = r.meanwhile;
+  const scores = known.filter(c => c.media === e.media.id && c.sent.score != null);
+  // a change made and settled meanwhile is only known by its id: it may be about this show
+  const given = scores.some(c => !about(e, c)) || [...settled].some(id => !known.some(c => c.id === id));
+  const now = read === undefined || (read === sent && scores.length) ? other : read, sure = now !== undefined && !(now === sent && given);
+  if (sure) doubted.delete(e); else doubted.add(e);
+  return sure ? now : undefined;
 }
 // A newer change for the show is waiting or on its way, and decides what it ends up as: nothing to confirm yet.
 const moving = (e: Entry): boolean => sending?.e === e || waiting.some(j => j.e === e);
@@ -454,6 +459,7 @@ changes.on({ settled: s => {
   toldHere(s);
   if (score === undefined) return;
   if (checking.has(e) || moving(e)) { late.set(e, s); return; }
+  if (doubted.has(e) && score === e.unsure) return; // a check here couldn't go by that: only its next one can tell
   const said = found(e, s.now ? score ?? 0 : null);
   refresh();
   $('#rate-live').textContent = `${title(e.media)}: ${said}`;

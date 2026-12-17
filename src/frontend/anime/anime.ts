@@ -19,7 +19,7 @@ import { holdFocus, refocus } from '../home/focus.js';
 import { memo } from './memo.js';
 import { changes, openChanges, saveChecked, setsEntry, watchPending, riderList, nextEpisode, watchedUpTo, chooseStatus, listHistory, finishOdds, type Change, type Entry, type SavedEntry, type Settled } from '../../backend/library/index.js';
 import { getAnime, streamingEpisodes, siteLinks, youtubeId, type AnimeMedia, type SiteLink } from '../../backend/anime/index.js';
-import { checkEntry, foundOut, mayBe, notSaved, describeEntry, overtaken, sameEntry } from '../library/plan.js';
+import { checkEntry, foundOut, mayBe, notSaved, describeEntry, alsoFound, overtaken } from '../library/plan.js';
 import { toldHere } from '../library/notice.js';
 import { jinglesOn, setJingles, onJinglesChange, findThemes, pickSource, withoutOgg, unplayable, lengthTrusted, type CanPlay, type Source, type Theme, type Themes } from '../../backend/jingles/index.js';
 
@@ -37,7 +37,7 @@ const isStatus = (s: string): s is MediaListStatus => Object.hasOwn(STATUS, s);
 let media: AnimeMedia | undefined, entry: Entry | SavedEntry | undefined, user: Rider | null = null;
 // What was found out about a change AniList never confirmed, if it wasn't saved as you set it: said beside the controls
 // until you change the show again.
-let note = '', again = false; // again: two reads disagreed, so it offers Check list as if the change were still open
+let note = '', again = false; // again: two reads disagreed, or a save was held back, so it offers Check list as if the change were still open
 let listError: unknown; // who you are or your list couldn't be read, so the page is read-only
 
 async function boot(): Promise<void> {
@@ -253,7 +253,7 @@ async function save(change: Change): Promise<void> {
   late = undefined;
   note = '';
   const back = lockControls(document.activeElement);
-  const r = await saveChecked([{ id, seen: entry, change }], { current: () => !late || sameEntry(late.now, entry) });
+  const r = await saveChecked([{ id, seen: entry, change }]);
   const now = r.saved.get(id);
   if (now) {
     entry = now;
@@ -262,8 +262,8 @@ async function save(change: Change): Promise<void> {
   } else if (r.changed.has(id)) {
     entry = r.changed.get(id) || undefined;
     toast(`Your list changed somewhere else: this show is ${describeEntry(entry)} now. Nothing was changed here.`);
-  } else if (r.stale && late) { // another read found something else meanwhile: held back
-    note = overtaken(late);
+  } else if (r.held.length) { // another tab changed or checked it meanwhile
+    note = overtaken(late, entry);
     again = true;
     toast(note);
   } else {
@@ -309,8 +309,8 @@ changes.on({ settled: s => {
   if (s.change.media !== id || s.change.rider !== user?.id || !setsEntry(s.change) || listError) return; // no controls to say it by
   toldHere(s);
   if (saving) { late = s; return; } // the save or check on its way says what there is, if it finds out
-  hear(s);
-  toast(foundOut(s));
+  if (again) note = alsoFound(s); // which check saw the list last isn't known: only this page's next one can tell
+  else { hear(s); toast(foundOut(s)); }
   redrawEntry();
 } });
 function hear(s: Settled): void {

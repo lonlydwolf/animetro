@@ -1,6 +1,6 @@
 // What a rider sees of the list changes AniList never confirmed: My pass's Pending changes, and the cards and buttons of
 // the pages that made them. Finding out only ever reads the list: no test here may see a save it didn't make itself.
-import { test, expect, settled, NOW } from './fixtures.mjs';
+import { test, expect, settled, deaf, NOW } from './fixtures.mjs';
 import { ID } from '../support/catalog.mjs';
 
 const saves = r => r.mutation;
@@ -455,6 +455,8 @@ test.describe('an automatic check that answers while the page\'s own is waiting,
 test.describe('two reads of the list that disagree', () => {
   const ODD = 'Two checks of your list just now disagree: Watching, ep 4, or Dropped, ep 2. Check list again to see which it is.';
   const HELD = 'Another check of your list found Dropped, ep 2, so nothing was saved. Check list to see what it has now.';
+  const LINE = "Another tab changed or checked Paper Lantern Express: Second Departure during that check, so it can't say for it. Check list again to see.";
+  const UNHEARD = 'Another tab changed or checked this show just now, so nothing was saved. Check list to see what it has now.';
   const change = world => Object.assign(world.accounts.rider.entries.get(ID.harbor), { status: 'DROPPED', progress: 2 });
   // the change to harbor, kept as an earlier page left it, checked by another tab
   const otherTab = async (context, seed) => {
@@ -516,7 +518,124 @@ test.describe('two reads of the list that disagree', () => {
       expect(guard.requests('anilist', saves)).toHaveLength(0);
       expect(world.accounts.rider.entries.get(ID.harbor)).toMatchObject({ status: 'DROPPED', progress: 2 });
     });
+
+    test(`${name}: Check list doesn't take its answer for what the list has before the other tab is heard of`, async ({ signIn, context, world, guard }) => {
+      const page = await signIn('rider'), show = at(page);
+      await deaf(page);
+      await page.goto(path);
+      await settled(page);
+      world.fail('anilist', { ...FAILED, match: saves, times: 1 });
+      await show.locator(plus).click();
+      await expect(show.locator(check)).toBeVisible();
+      const own = world.hold('anilist', { match: checks, times: 1 }); // answered: Watching, ep 4
+      await show.locator(check).click();
+      await own.arrived();
+      change(world);
+      await otherTab(context);
+      await expect.poll(() => page.evaluate(() => globalThis.heard())).toBeGreaterThan(0);
+      own.release();
+      await expect(show.locator('.unsure')).toContainText("Another tab changed or checked this show during that check, so it can't say what your list has now. Check list again.");
+      await expect(show.locator(plus)).toHaveCount(0);
+      await page.evaluate(() => globalThis.deliver());
+      await expect(show.locator('.unsure')).toContainText('Another check of your list found Dropped, ep 2.');
+      await show.locator(check).click();
+      await expect(page.getByText('Checked: AniList has Dropped, ep 2.')).toBeVisible();
+      expect(guard.requests('anilist', saves)).toHaveLength(1);
+    });
+
+    // what the other tab found hasn't been heard here when this look answers, or never is
+    for (const hears of [true, false]) test(`${name}: a +1 isn't sent over what another tab found during its look, ${hears ? 'heard of too late' : 'never heard of'}`, async ({ signIn, context, world, guard }) => {
+      const page = await signIn('rider'), show = at(page);
+      await deaf(page);
+      await page.goto(path);
+      await settled(page);
+      const own = world.hold('anilist', { match: checks, times: 1 }); // answered: Watching, ep 4
+      await show.locator(plus).click();
+      await own.arrived();
+      change(world);
+      await otherTab(context, true);
+      await expect.poll(() => page.evaluate(() => globalThis.heard())).toBeGreaterThan(0);
+      own.release();
+      await expect(show.locator('.unsure')).toContainText(UNHEARD);
+      await expect(show.locator(plus)).toHaveCount(0);
+      expect(guard.requests('anilist', saves)).toHaveLength(0);
+      if (hears) {
+        await page.evaluate(() => globalThis.deliver());
+        await expect(show.locator('.unsure')).toContainText('Another check of your list found Dropped, ep 2. Check list to see what it has now.');
+      }
+      await show.locator(check).click();
+      await expect(page.getByText('Checked: AniList has Dropped, ep 2.')).toBeVisible();
+      await expect(show.locator(check)).toHaveCount(0);
+      expect(guard.requests('anilist', checks)).toHaveLength(3); // nothing asks by itself
+      expect(guard.requests('anilist', saves)).toHaveLength(0);
+      expect(world.accounts.rider.entries.get(ID.harbor)).toMatchObject({ status: 'DROPPED', progress: 2 });
+    });
   }
+
+  test('a show with an uncertain score too: settling that one doesn\'t hide that the checks disagree about its episode', async ({ signIn, context, world }) => {
+    const page = await signIn('rider', left([PLUS, { media: ID.harbor, sent: { score: 9 }, before: { score: 0 } }]));
+    await page.goto(`/anime.html?id=${ID.harbor}`);
+    await settled(page);
+    const own = world.hold('anilist', { match: checks, times: 1 }); // answered: Watching, ep 4
+    await page.locator('#check').click();
+    await own.arrived();
+    world.accounts.rider.entries.get(ID.harbor).progress = 6;
+    const tab = await context.newPage();
+    await tab.goto('/index.html'); // its Watching list settles the episode, and says nothing of the score
+    await settled(tab);
+    await expect.poll(async () => (await kept(tab)).map(c => c.sent)).toEqual([{ score: 9 }]);
+    own.release();
+    await expect(page.locator('#list-ctl .unsure')).toContainText('Two checks of your list just now disagree: Watching, ep 4, or Watching, ep 6.');
+    await expect(page.locator('#plus')).toHaveCount(0);
+  });
+
+  test('a line whose check answers before the other tab is heard of: the stop keeps Check list, and no + Planning', async ({ signIn, context, world, guard }) => {
+    const page = await signIn('rider', left([ADD])), stop = page.locator('.stop').filter({ has: page.locator(`a[href="anime.html?id=${ID.lantern2}"]`) });
+    await deaf(page);
+    await page.goto(`/line.html?id=${ID.lantern}`);
+    await settled(page);
+    const own = world.hold('anilist', { match: checks, times: 1 }); // answered: not on the list
+    await stop.getByRole('button', { name: 'Check list' }).click();
+    await own.arrived();
+    const other = world.accounts.rider.entries.get(ID.harbor);
+    world.accounts.rider.entries.set(ID.lantern2, { ...other, mediaId: ID.lantern2, status: 'PLANNING', progress: 0 });
+    const tab = await pass(await context.newPage());
+    await row(tab, ID.lantern2).getByRole('button', { name: /^Check list/ }).click();
+    await expect(row(tab, ID.lantern2)).toContainText('Saved');
+    await expect.poll(() => page.evaluate(() => globalThis.heard())).toBeGreaterThan(0);
+    own.release();
+    await expect(page.getByText(LINE)).toBeVisible();
+    await expect(stop.locator('[data-plan]')).toHaveCount(0);
+    await page.evaluate(() => globalThis.deliver());
+    await expect(page.getByText('Another check of your list found Planning. Check list to see what it has now.')).toBeVisible();
+    await stop.getByRole('button', { name: 'Check list' }).click();
+    await expect(stop.locator('.s-PLANNING')).toBeVisible();
+    expect(guard.requests('anilist', saves)).toHaveLength(0);
+  });
+
+  test('a line: + Planning isn\'t sent for a show another tab changed during its look', async ({ signIn, context, world, guard }) => {
+    const page = await signIn('rider'), stop = page.locator('.stop').filter({ has: page.locator(`a[href="anime.html?id=${ID.lantern2}"]`) });
+    await deaf(page);
+    await page.goto(`/line.html?id=${ID.lantern}`);
+    await settled(page);
+    const own = world.hold('anilist', { match: checks, times: 1 }); // answered: not on the list
+    await stop.locator('[data-plan]').click();
+    await own.arrived();
+    const other = world.accounts.rider.entries.get(ID.harbor);
+    world.accounts.rider.entries.set(ID.lantern2, { ...other, mediaId: ID.lantern2, status: 'COMPLETED', progress: 12 });
+    const tab = await context.newPage();
+    await tab.goto('/favicon.svg');
+    await tab.evaluate(x => { for (const [k, v] of Object.entries(x)) localStorage.setItem(k, v); }, left([{ ...ADD, sent: { status: 'COMPLETED' } }]));
+    await pass(tab);
+    await row(tab, ID.lantern2).getByRole('button', { name: /^Check list/ }).click();
+    await expect(row(tab, ID.lantern2)).toContainText('Saved');
+    own.release();
+    await expect(page.getByText('Another tab changed or checked your list just now, so nothing was added.')).toBeVisible();
+    await stop.getByRole('button', { name: 'Check list' }).click();
+    await expect(stop.locator('.s-COMPLETED')).toBeVisible();
+    expect(guard.requests('anilist', saves)).toHaveLength(0);
+    expect(world.accounts.rider.entries.get(ID.lantern2).status).toBe('COMPLETED');
+  });
 
   test('a line: the stop keeps Check list, and no + Planning', async ({ signIn, context, world, guard }) => {
     const page = await signIn('rider', left([ADD])), stop = page.locator('.stop').filter({ has: page.locator(`a[href="anime.html?id=${ID.lantern2}"]`) });
@@ -531,7 +650,7 @@ test.describe('two reads of the list that disagree', () => {
     await row(tab, ID.lantern2).getByRole('button', { name: /^Check list/ }).click();
     await expect(row(tab, ID.lantern2)).toContainText('Saved');
     own.release();
-    await expect(page.getByText('Two checks of your list just now disagree about Paper Lantern Express: Second Departure. Check list again to see.')).toBeVisible();
+    await expect(page.getByText(LINE)).toBeVisible();
     await expect(stop.locator('[data-plan]')).toHaveCount(0);
     await stop.getByRole('button', { name: 'Check list' }).click();
     await expect(stop.locator('.s-PLANNING')).toBeVisible();

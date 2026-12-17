@@ -57,7 +57,8 @@ let clock = 0;
 const store = () => unconfirmedStore({ storage: () => localStorage, now: () => Date.now() + clock, locks: null });
 const watching = (id, progress) => [id, { mediaId: id, status: 'CURRENT', progress, score: 0 }];
 const as = who => ({ identity: () => who, room: async () => {} });
-beforeEach(() => { localStorage.setItem('animetro.token', 'tok-a'); for (let i = localStorage.length; i--;) if (localStorage.key(i)?.startsWith('animetro.unconfirmed')) localStorage.removeItem(localStorage.key(i)); });
+const fresh = () => { localStorage.setItem('animetro.token', 'tok-a'); for (let i = localStorage.length; i--;) if (localStorage.key(i)?.startsWith('animetro.unconfirmed')) localStorage.removeItem(localStorage.key(i)); };
+beforeEach(fresh);
 
 test('a +1 whose answer is lost is kept; the next +1\'s own fresh check settles it, and nothing is sent again', async () => {
   const al = aniList({ list: new Map([watching(1, 4)]) }), changes = store();
@@ -174,10 +175,94 @@ test('a check says which changes another read settled while it was on its way; n
   changes.observe(A.riderId, Date.now(), new Map([[1, { status: 'PAUSED', progress: 2, score: 0 }]]), []);
   release();
   const r = await reading;
-  assert.deepEqual([r.overtaken.map(c => c.media), r.settled.map(s => s.change.media)], [[1], [2]]);
+  assert.deepEqual([r.meanwhile.changes.map(c => c.media), r.settled.map(s => s.change.media)], [[1], [2]]);
   const later = await checkList([1, 2], { ...as(A), changes });
-  assert.deepEqual([later.overtaken, later.settled], [[], []], 'asked after both were settled: this one is the newer');
+  assert.deepEqual([later.meanwhile.changes, [...later.meanwhile.settled], later.settled], [[], [], []], 'asked after both were settled: this one is the newer');
   assert.deepEqual(al.writes, []);
+});
+
+// A save's own look, answered late: `meanwhile` is what other tabs (stores of their own, over the same storage) do before.
+async function overlapped(al, changes, meanwhile, items = [{ id: 1, seen: { status: 'CURRENT', progress: 4 }, change: { progress: 5 } }]) {
+  const lookup = async (...args) => { const out = await listedStatus(...args); await new Promise(r => setTimeout(r, 5)); await meanwhile(); return out; };
+  return saveChecked(items, { ...as(A), changes, lookup });
+}
+const lost = (tab, media, sent, before = { status: 'CURRENT', progress: 4 }) => tab.sending(A, [{ media, sent, before }]).settle(media, 'unconfirmed');
+const found = (tab, media, entry) => tab.observe(A.riderId, Date.now(), new Map([[media, entry]]), []);
+
+test('a save is held back when another tab changed or checked the show during its look, without hearing of it', async () => {
+  const DROPPED = { status: 'DROPPED', progress: 2, score: 0 }, cases = {
+    'made and settled meanwhile': tab => { lost(tab, 1, { status: 'DROPPED', progress: 2 }); found(tab, 1, DROPPED); },
+    'made meanwhile, its answer lost': tab => lost(tab, 1, { status: 'DROPPED', progress: 2 }),
+    'made meanwhile, still on its way': tab => { tab.sending(A, [{ media: 1, sent: { status: 'DROPPED' }, before: null }]); },
+  };
+  for (const [what, meanwhile] of Object.entries(cases)) {
+    fresh();
+    const al = aniList({ list: new Map([watching(1, 4)]) }), changes = store(), tab = store();
+    const r = await overlapped(al, changes, () => meanwhile(tab));
+    assert.deepEqual([r.held, [...r.saved.keys()], r.unknown, al.writes], [[1], [], [], []], what);
+    if (/on its way/.test(what)) continue;
+    al.list.set(1, { mediaId: 1, ...DROPPED });
+    const next = await checkList([1], { ...as(A), changes }); // asked after it: it can tell
+    assert.deepEqual([next.list.get(1).status, next.meanwhile.changes, next.meanwhile.settled.size, changes.list(A)], ['DROPPED', [], 0, []], what);
+    const go = await saveChecked([{ id: 1, seen: { status: 'DROPPED', progress: 2 }, change: { progress: 3 } }], { ...as(A), changes });
+    assert.deepEqual([[...go.saved.keys()], go.held], [[1], []], `${what}: nothing stays held back`);
+  }
+});
+
+test('a save is held back when an older change of the show is settled or replaced by another tab during its look', async () => {
+  for (const [what, meanwhile] of Object.entries({
+    settled: tab => found(tab, 1, { status: 'DROPPED', progress: 2, score: 0 }),
+    replaced: tab => { const f = tab.sending(A, [{ media: 1, sent: { status: 'DROPPED', progress: 2 }, before: null }]); f.settle(1, 'saved'); },
+  })) {
+    fresh();
+    const al = aniList({ list: new Map([watching(1, 4)]) }), changes = store(), tab = store();
+    lost(tab, 1, { progress: 5 });
+    await new Promise(r => setTimeout(r, 5));
+    assert.deepEqual([(await overlapped(al, changes, () => meanwhile(tab))).held, al.writes], [[1], []], what);
+  }
+});
+
+test('what another tab does to another show, or to a score, holds nothing back; nor does a change that was only forgotten', async () => {
+  for (const [what, meanwhile] of Object.entries({
+    'another show': tab => lost(tab, 2, { progress: 9 }),
+    'a score': tab => lost(tab, 1, { score: 9 }, { score: 0 }),
+    'an older change of another show, settled': tab => found(tab, 3, { status: 'CURRENT', progress: 5, score: 0 }),
+  })) {
+    fresh();
+    const al = aniList({ list: new Map([watching(1, 4)]) }), changes = store(), tab = store();
+    lost(tab, 3, { progress: 5 });
+    await new Promise(r => setTimeout(r, 5));
+    const r = await overlapped(al, changes, () => meanwhile(tab));
+    assert.deepEqual([[...r.saved.keys()], r.held, al.writes], [[1], [], [{ mediaId: 1, progress: 5 }]], what);
+  }
+  fresh();
+  const changes = store();
+  aniList({ list: new Map([watching(1, 5)]) });
+  lost(changes, 1, { progress: 5 });
+  const lookup = async (...args) => { const out = await listedStatus(...args); clock = 8 * 24 * 60 * 60_000; return out; };
+  try { assert.deepEqual((await checkList([1], { ...as(A), changes, lookup })).meanwhile.changes, [], 'its 7 days were over'); } finally { clock = 0; }
+});
+
+test('a change whose page closed on its way doesn\'t hold the next save back', async () => {
+  const al = aniList({ list: new Map([watching(1, 4)]) }), changes = store();
+  store().sending(A, [{ media: 1, sent: { progress: 5 }, before: { status: 'CURRENT', progress: 4 } }]); // and the page is gone
+  await new Promise(r => setTimeout(r, 5));
+  const r = await saveChecked([{ id: 1, seen: { status: 'CURRENT', progress: 4 }, change: { progress: 5 } }], { ...as(A), changes });
+  assert.deepEqual([[...r.saved.keys()], r.held, al.writes.length], [[1], [], 1]);
+});
+
+test('+ Planning for several: only the show another tab changed is held back, and says Check list', async () => {
+  const al = aniList(), changes = store(), tab = store();
+  const add = ids => ids.map(id => ({ id, seen: undefined, change: { status: 'PLANNING' } }));
+  const r = await overlapped(al, changes, () => lost(tab, 2, { status: 'COMPLETED' }, null), add([1, 2]));
+  assert.deepEqual([[...r.saved.keys()], r.held, al.writes.map(w => w.mediaId)], [[1], [2], [1]]);
+  assert.equal(planReport(r, 2), 'Added 1 to Planning; 1 was not added, as another tab changed or checked your list just now. Check list to see.');
+  const view = { list: new Map(), uncertain: new Set() };
+  afterPlan(view, r);
+  assert.deepEqual([[...view.list.keys()], [...view.uncertain]], [[1], [2]]);
+  const all = await overlapped(al, changes, () => { lost(tab, 3, { status: 'COMPLETED' }, null); found(tab, 3, { status: 'COMPLETED', progress: 1, score: 0 }); }, add([4, 5]));
+  assert.deepEqual(all.held, [4, 5], 'which show it was about isn\'t kept: it may be either');
+  assert.equal(planReport(all, 2), 'Another tab changed or checked your list just now, so nothing was added. Check list to see what it has now.');
 });
 
 test('a score whose answer is lost rejects with NotConfirmed and is kept with the score it replaced; never resent', async () => {

@@ -14,7 +14,7 @@ import { recapOn, setRecap } from '../episodes/recap.js';
 import { holdFocus, refocus } from './focus.js';
 import { refreshes } from './refresh.js';
 import { changes, openChanges, saveChecked, setsEntry, nextEpisode, markCompleted, watchingLists, watchPending, type Fields, type Settled, type Unconfirmed, type WatchEntry, type WatchLists } from '../../backend/library/index.js';
-import { checkEntry, describeEntry, foundOut, mayBe, notSaved, overtaken, sameEntry } from '../library/plan.js';
+import { checkEntry, describeEntry, foundOut, mayBe, notSaved, alsoFound, overtaken } from '../library/plan.js';
 import { toldHere } from '../library/notice.js';
 
 header();
@@ -25,7 +25,7 @@ let saves = 0; // +1 saves (and checks) started; a refresh that overlaps one is 
 // Changes AniList never confirmed: the shows with one open as the page last drew them, and what was found out about
 // those that weren't saved as you set them (kept on the card until you change the show again).
 let open = new Map<number, Unconfirmed>(), drawn = false, outdated = false;
-// again: two reads disagreed about it, so the card offers Check list as if it were still open.
+// again: two reads disagreed about it, or a save was held back, so the card offers Check list as if it were still open.
 const notes = new Map<number, { change: string; said: string; again?: true }>();
 const late = new Map<number, Settled>(); // found out about by another read while a save or check of the show was on its way
 let loading: Promise<unknown> = Promise.resolve(); // the lists being asked for, which say what cards there are
@@ -111,7 +111,9 @@ changes.on({ settled: s => {
   const id = s.change.media, m = riding.find(x => x.media.id === id)?.media;
   if (s.change.rider !== user?.id || !setsEntry(s.change)) return;
   if (pending.has(id)) { toldHere(s); late.set(id, s); return; }
-  if (s.outcome === 'saved') notes.delete(id); else notes.set(id, { change: s.change.id, said: foundOut(s) });
+  const odd = !!notes.get(id)?.again; // the card already can't say which check saw the list last: only its own next one can
+  if (odd) notes.set(id, { change: s.change.id, said: alsoFound(s), again: true });
+  else if (s.outcome === 'saved') notes.delete(id); else notes.set(id, { change: s.change.id, said: foundOut(s) });
   // the lists that found out may still be on their way to the page: its card says it only if it has one then
   toldHere(s, async () => {
     await loading;
@@ -119,6 +121,7 @@ changes.on({ settled: s => {
     return cardSays(id, s.change.id);
   });
   if (!m) return;
+  if (odd) { refreshCards(); return; }
   learn(id, s.now);
   // a show that leaves the platform takes its card along: then the notice says it, unless nobody is told by one
   if (drawn && (riding.some(x => x.media.id === id) || s.outcome === 'saved' || !s.auto)) toast(`${title(m)}: ${foundOut(s)}`);
@@ -255,7 +258,7 @@ async function check(id: number, button: HTMLButtonElement): Promise<void> {
   const r = await checkEntry(id, () => late.get(id));
   late.delete(id);
   if (r.entry !== undefined) { learn(id, r.entry); notes.delete(id); }
-  if (r.again) notes.set(id, { change: r.again.change.id, said: r.said, again: true });
+  if (r.again) notes.set(id, { change: '', said: r.said, again: true });
   else if (r.settled && r.settled.outcome !== 'saved') notes.set(id, { change: r.settled.change.id, said: r.said });
   toast(`${title(m)}: ${r.said}`);
   const at = `.ride[data-id="${id}"]`, to = hold.settle(focusKey, ['[data-check]', '[data-plus]', '[data-complete]', '.ride-title'].map(s => `${at} ${s}`));
@@ -283,8 +286,7 @@ async function clicked(ev: Event): Promise<void> {
     let saved: boolean;
     button.disabled = true;
     // the card shows your entry as it was when the page loaded: saved only if AniList still has it like that
-    const r = await saveChecked([{ id: m.id, seen: e, change }], { current: () => { const s = late.get(m.id); return !s || sameEntry(s.now, e); } });
-    const other = late.get(m.id);
+    const r = await saveChecked([{ id: m.id, seen: e, change }]);
     if (r.saved.has(m.id)) {
       e.progress = progress;
       if (finished) {
@@ -305,9 +307,11 @@ async function clicked(ev: Event): Promise<void> {
       learn(m.id, now);
       toast(`${title(m)} changed somewhere else: ${describeEntry(now)} now. Nothing was logged.`);
       saved = true; // redraw from it
-    } else if (r.stale && other) { // another read found something else meanwhile: held back
-      notes.set(m.id, { change: other.change.id, said: overtaken(other), again: true });
-      toast(`${title(m)}: ${overtaken(other)}`);
+    } else if (r.held.length) { // another tab changed or checked it meanwhile
+      const other = late.get(m.id), said = overtaken(other, e);
+      late.delete(m.id);
+      notes.set(m.id, { change: other?.change.id ?? '', said, again: true });
+      toast(`${title(m)}: ${said}`);
       saved = true;
     } else {
       const said = catchUp(m.id); // about an earlier change

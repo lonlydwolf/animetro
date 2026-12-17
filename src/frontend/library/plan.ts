@@ -61,26 +61,42 @@ type Listed = Pick<Fields, 'status' | 'progress'> | Pick<MediaList, 'status' | '
 const inWords = (now: Listed): string => (now ? has({ progress: 0 }, now, String) : 'not on your list');
 /** Whether two reads found the same entry (or both none). */
 export const sameEntry = (a: Listed, b: Listed): boolean => (!a || !b ? !a && !b : a.status === b.status && (a.progress ?? 0) === (b.progress ?? 0));
-/** Why a save was held back: another read found something else on your list than the page showed. */
-export const overtaken = (other: Settled): string => `Another check of your list found ${inWords(other.now)}, so nothing was saved. Check list to see what it has now.`;
+/** Why a save was held back (Checked.held): what the other read found, if this page has heard and it isn't what it shows. */
+export const overtaken = (other: Settled | undefined, shown: Listed): string => `${other && !sameEntry(other.now, shown) ? `Another check of your list found ${inWords(other.now)}` : 'Another tab changed or checked this show just now'}, so nothing was saved. Check list to see what it has now.`;
+/**
+ * Whether what `r` found for a show may be out of date already: another tab changed or checked the show while `r` was on
+ * its way, so which of them saw the list last isn't known. Not if what the other found (`other`, if heard) is the same.
+ */
+export function inDoubt(r: Pick<Rechecked, 'list' | 'meanwhile'>, id: number, other?: Settled): boolean {
+  const { changes, settled } = r.meanwhile, known = new Set(changes.map(c => c.id));
+  // one made and settled meanwhile is only known by its id: it may be about this show
+  const ids = new Set([...changes.filter(c => c.media === id && setsEntry(c)).map(c => c.id), ...[...settled].filter(x => !known.has(x))]);
+  if (other && sameEntry(r.list?.get(id), other.now)) ids.delete(other.change.id);
+  return ids.size > 0;
+}
+/** What to say when another read is heard of while a page already can't say what the list has: Check list still can. */
+export const alsoFound = (s: Settled): string => `Another check of your list found ${inWords(s.now)}. Check list to see what it has now.`;
 const instead = (id: number, s: Settled) => ({ said: foundOut(s), entry: s.now ? { mediaId: id, updatedAt: null, status: s.now.status ?? null, progress: s.now.progress ?? 0 } : null, settled: s });
 // Check list for one show a page shows: one fresh read, as the account that clicked, that sends nothing (checkList()).
 // entry: what your list has now (null: it isn't on it), or undefined if that couldn't be learned, and then the change
 // stays unconfirmed. settled: what became of the change, if this read settled it.
 // heard: what another read (the automatic check, another tab) found out about the change while this one was on its way.
-// It stands in for an answer that never came. If the two overlapped (overtaken) and disagree, which of them saw the list
-// last isn't known, so neither is taken for what it has now: again is that other one, and the page offers Check list once more.
-export async function checkEntry(id: number, heard: () => Settled | undefined = () => undefined): Promise<{ said: string; entry?: Entry | null; settled?: Settled; again?: Settled }> {
+// It stands in for an answer that never came. If another tab changed or checked the show meanwhile and the two don't
+// agree, or what it found isn't known here (yet), nothing is taken for what the list has now: again is set, and the page
+// offers Check list once more. That one is asked after the other was over, so it can tell.
+export async function checkEntry(id: number, heard: () => Settled | undefined = () => undefined): Promise<{ said: string; entry?: Entry | null; settled?: Settled; again?: true }> {
   const r = await checkList([id]);
   if (r.accountChanged) return { said: NOT_CHECKED };
-  const other = r.settled.length ? undefined : heard();
+  const late = heard(), other = late && r.settled.some(s => s.change.id === late.change.id) ? undefined : late; // this read's own
   if (!r.list) return other ? instead(id, other) : { said: "Still couldn't check your list, so it may or may not be saved. Check again in a moment." };
   const entry = r.list.get(id) ?? null, settled = r.settled.filter(s => setsEntry(s.change)).at(-1);
   const readable = !entry || (isListStatus(entry.status) && Number.isInteger(entry.progress));
   if (other && !readable) return instead(id, other);
-  const same = other && sameEntry(entry, other.now);
-  if (other && !same && r.overtaken.some(c => c.id === other.change.id)) return { said: `Two checks of your list just now disagree: ${inWords(entry)}, or ${inWords(other.now)}. Check list again to see which it is.`, again: other };
-  if (other && same) return { said: foundOut(other), entry, settled: other };
+  if (readable && inDoubt(r, id, other)) {
+    return { said: other && !sameEntry(entry, other.now) ? `Two checks of your list just now disagree: ${inWords(entry)}, or ${inWords(other.now)}. Check list again to see which it is.`
+      : "Another tab changed or checked this show during that check, so it can't say what your list has now. Check list again.", again: true };
+  }
+  if (other && sameEntry(entry, other.now)) return { said: foundOut(other), entry, settled: other };
   return {
     said: settled ? foundOut(settled) : readable ? `Checked: ${entry ? `AniList has ${has({ progress: 0 }, entry, String)}` : "it isn't on your list"}.` : "Checked, but AniList didn't say what it is on your list. Check again in a moment.",
     ...(readable ? { entry } : {}), ...(settled ? { settled } : {}),
@@ -93,15 +109,17 @@ export async function checkEntry(id: number, heard: () => Settled | undefined = 
 //   conflict: it is on your list with another status (or changed since the page showed it), so it was left alone;
 //   unavailable: nothing was sent: the list couldn't be checked, AniList was busy, the account changed, nobody who can
 //     write is signed in, or the page no longer wanted the answer;
+//   held: nothing was sent: another tab changed or checked your list during the check, so only Check list can tell;
 //   unconfirmed: it was sent and AniList never confirmed it (its answer was lost, or it failed that show): it may or
 //     may not be in Planning. Only Check list (checkList()) finds out; nothing resends it.
 //   refused: it was sent and AniList answered that it didn't add it (r.error says why). Nothing was saved.
-export type PlanOutcome = 'saved' | 'unchanged' | 'conflict' | 'unavailable' | 'unconfirmed' | 'refused';
+export type PlanOutcome = 'saved' | 'unchanged' | 'conflict' | 'unavailable' | 'held' | 'unconfirmed' | 'refused';
 export function planOutcomes(r: Checked, ids: number[]): Map<number, PlanOutcome> {
-  const lost = new Set(r.unconfirmed), refused = new Set(r.refused);
+  const lost = new Set(r.unconfirmed), refused = new Set(r.refused), held = new Set(r.held);
   return new Map(ids.map((id): [number, PlanOutcome] => {
     if (r.saved.has(id)) return [id, 'saved'];
     if (lost.has(id)) return [id, 'unconfirmed'];
+    if (held.has(id)) return [id, 'held'];
     if (refused.has(id)) return [id, 'refused'];
     if (r.changed.has(id)) return [id, r.changed.get(id)?.status === 'PLANNING' ? 'unchanged' : 'conflict'];
     return [id, 'unavailable'];
@@ -114,14 +132,15 @@ export function planReport(r: Checked, asked: number): string {
   if (r.accountChanged) return ACCOUNT_CHANGED;
   if (r.rateLimited) return 'AniList is busy right now, so nothing was added. Try again in a moment.';
   if (r.readOnly) return 'Log in with AniList on My pass to add shows to your list.';
-  const n = { saved: 0, unchanged: 0, conflict: 0, unavailable: 0, unconfirmed: 0, refused: 0 };
+  const n = { saved: 0, unchanged: 0, conflict: 0, unavailable: 0, held: 0, unconfirmed: 0, refused: 0 };
   // every show the save was asked about, in whichever result it landed
-  const ids = [...new Set([...r.saved.keys(), ...r.changed.keys(), ...r.unknown, ...r.unconfirmed, ...r.refused])];
+  const ids = [...new Set([...r.saved.keys(), ...r.changed.keys(), ...r.unknown, ...r.held, ...r.unconfirmed, ...r.refused])];
   for (const o of planOutcomes(r, ids).values()) n[o]++;
   if (!ids.length) return 'Nothing was added.';
+  if (n.held === ids.length) return 'Another tab changed or checked your list just now, so nothing was added. Check list to see what it has now.';
   const listed = n.unchanged + n.conflict;
-  if (!n.saved && !listed && !n.unconfirmed && n.unavailable) return "Couldn't check your list, so nothing was added. Try again in a moment.";
-  if (!n.saved && !n.unavailable && !n.unconfirmed && listed) {
+  if (!n.saved && !listed && !n.unconfirmed && !n.held && n.unavailable) return "Couldn't check your list, so nothing was added. Try again in a moment.";
+  if (!n.saved && !n.unavailable && !n.unconfirmed && !n.held && listed) {
     const where = n.conflict ? 'on your list' : 'in Planning';
     return listed === 1 && asked === 1 ? `It's already ${where}, so nothing was changed.` : `${listed !== asked ? listed : listed === 2 ? 'Both' : `All ${listed}`} ${was(listed)} already ${where}, so nothing was added.`;
   }
@@ -132,25 +151,26 @@ export function planReport(r: Checked, asked: number): string {
   if (n.unchanged) parts.push(`${n.unchanged} ${was(n.unchanged)} already in Planning`);
   if (n.conflict) parts.push(`${n.conflict} ${was(n.conflict)} already on your list`);
   if (n.unavailable) parts.push(`${n.unavailable} couldn't be checked, so ${n.unavailable === 1 ? 'it was' : 'they were'} not added; try again`);
+  if (n.held) parts.push(`${n.held} ${was(n.held)} not added, as another tab changed or checked your list just now`);
   if (n.unconfirmed) parts.push(`${n.unconfirmed} may or may not have been added (AniList didn't confirm ${n.unconfirmed === 1 ? 'it' : 'them'})`);
   if (n.refused) parts.push(`AniList didn't add ${n.refused} (${why(r)})`);
-  return parts.join('; ') + '.' + (n.unconfirmed ? ` ${CHECK}` : '');
+  return parts.join('; ') + '.' + (n.unconfirmed ? ` ${CHECK}` : n.held ? ' Check list to see.' : '');
 }
 
 // A page that offers + Planning from your list (Line): `list` is your entries as it knows them, `uncertain` the shows
 // a save may or may not have added. An uncertain show offers Check list, never + Planning, until a check settles it.
 const NOT_CHECKED = "You signed in as a different AniList account since that click, so your list wasn't checked.";
 export interface PlanView { list: Map<number, Entry | SavedEntry>; uncertain: Set<number> }
-// What a + Planning's result tells the page: saved and found entries go on the list, unconfirmed shows become uncertain.
+// What a + Planning's result tells the page: saved and found entries go on the list, unconfirmed and held shows become uncertain.
 export function afterPlan(view: PlanView, r: Checked): void {
   r.saved.forEach((e, id) => { view.list.set(id, e); view.uncertain.delete(id); });
   r.changed.forEach((e, id) => { if (e) view.list.set(id, e); else view.list.delete(id); view.uncertain.delete(id); });
-  for (const id of r.unconfirmed) { view.list.delete(id); view.uncertain.add(id); }
+  for (const id of [...r.unconfirmed, ...r.held]) { view.list.delete(id); view.uncertain.add(id); }
 }
 // What a Check list of `ids` tells the page, and the sentence that says so. A check that couldn't read the list, or
 // read it as someone else, settles nothing: the shows stay uncertain. One whose entry came back with a status we
 // can't read is on your list, but as what is unknown, so it stays uncertain too.
-export function afterCheck(view: PlanView, ids: number[], r: Rechecked): string {
+export function afterCheck(view: PlanView, ids: number[], r: Pick<Rechecked, 'list' | 'accountChanged'>): string {
   const one = ids.length === 1;
   if (r.accountChanged) return NOT_CHECKED;
   if (!r.list) return `Still couldn't check your list, so ${one ? 'it' : 'they'} may or may not have been added. Check again in a moment.`;
@@ -236,7 +256,7 @@ export function planBoard({ rider = me, token: tok = token, identity: ident = id
         if (r.stale || r.readOnly) return state(id);
         if (r.changed.has(id)) { info.set(id, { entry: r.changed.get(id), known: true }); return state(id); } // never overwrite it
         if (r.accountChanged) { record(id, null, false); return 'account-changed'; }
-        if (r.unknown.length) { record(id, null, false); return 'unknown'; } // couldn't check
+        if (r.unknown.length || r.held.length) { record(id, null, false); return 'unknown'; } // couldn't check, or another tab did meanwhile
         next(id); // a save was attempted: anything asked before it is out of date now
         // refused: nothing was done, so + Planning again; the next click runs the whole check again
         if (r.rateLimited) { info.set(id, { known: true }); return 'rate-limited'; }

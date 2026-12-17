@@ -1,7 +1,7 @@
 // Rapid rating: scores go out one at a time and in order, an undo takes one back, one AniList refused returns to the
 // line, one whose answer never came is listed to confirm (not counted as rated) and is checked before an undo, and none of them can land on another
 // account.
-import { test, expect, settled } from './fixtures.mjs';
+import { test, expect, settled, deaf } from './fixtures.mjs';
 
 const saves = r => r.mutation;
 const open = async page => { await page.goto('/rate.html'); await settled(page); return page; };
@@ -362,14 +362,6 @@ const otherTabChecks = async (context, finds) => {
   await tab.locator('#pending').getByRole('button', { name: /^Check list/ }).click();
   await expect(tab.locator('#pending li')).toContainText(finds);
 };
-// What other tabs tell this one waits until deliver(), as if this tab were slow to hear it.
-const deaf = page => page.addInitScript(() => {
-  const set = Object.getOwnPropertyDescriptor(BroadcastChannel.prototype, 'onmessage').set, kept = [];
-  let open = false;
-  Object.defineProperty(BroadcastChannel.prototype, 'onmessage', { set(f) { set.call(this, ev => (open ? f.call(this, ev) : kept.push(() => f.call(this, ev)))); } });
-  globalThis.heard = () => kept.length;
-  globalThis.deliver = () => { open = true; kept.splice(0).forEach(f => f()); };
-});
 const asks = {
   'Undo': async (page, first) => { first.release(); await expect(toConfirm(page).locator('li')).toBeVisible(); await page.keyboard.press('u'); },
   'an Undo given while the score was on its way': async (page, first) => { await page.keyboard.press('u'); first.release(); },
@@ -468,6 +460,80 @@ test('Check list overtaken by another tab it never hears from: pressed again, it
   await expect(page.locator('.rate-count')).toHaveText('3 to rate · 1 rated now');
   expect(guard.requests('anilist', checks)).toHaveLength(3);
   expect(guard.requests('anilist', saves)).toHaveLength(1);
+});
+
+// The 9 is this page's, but while Undo checks it another tab gives a 7, loses the answer and finds out it was saved.
+// This page may not have heard, and the 7's record is gone again: only that one was settled meanwhile is still kept.
+for (const word of ['before', 'after', 'never']) test(`Undo, while another tab gives a 7 and settles it, heard of ${word === 'never' ? word : `${word} the answer`}: the 7 is never cleared`, async ({ signIn, context, world, guard }) => {
+  const page = await signIn('rider');
+  if (word !== 'before') await deaf(page);
+  await open(page);
+  world.lose('anilist', { match: saves, times: 1 });
+  const [show] = await rateAll(page, ['9']);
+  const row = toConfirm(page).locator('li');
+  await expect(row).toBeVisible();
+  const own = world.hold('anilist', { match: checks, times: 1 }); // AniList has answered: 9
+  await page.keyboard.press('u');
+  await own.arrived();
+  world.accounts.rider.entries.get(9508).score = 7;
+  const tab = await context.newPage();
+  await tab.goto('/favicon.svg');
+  await tab.evaluate(now => {
+    const old = Object.keys(localStorage).find(k => k.startsWith('animetro.unconfirmed.')), c = JSON.parse(localStorage.getItem(old)), id = 'theirs';
+    localStorage.removeItem(old); // replaced by the newer score
+    localStorage.setItem(`animetro.unconfirmed.${c.rider}.${id}`, JSON.stringify({ ...c, id, sent: { score: 7 }, before: {}, at: now, end: now }));
+  }, await tab.evaluate(() => Date.now()));
+  await tab.close();
+  await otherTabChecks(context, 'Saved: AniList has a score of 7 out of 10');
+  await page.bringToFront();
+  own.release();
+  await expect(page.getByText(`Couldn't check ${show} with AniList, so nothing was undone.`).first()).toBeVisible();
+  if (word === 'after') await page.evaluate(() => globalThis.deliver());
+  await expect(row).toHaveText([`${show} Your 9 may or may not be saved.`]);
+  expect(guard.requests('anilist', ZERO)).toHaveLength(0);
+  await page.keyboard.press('u'); // asked after all that: it can tell
+  await expect(page.getByText(`AniList has 7 for ${show}, given somewhere else, so it was left as it is.`).first()).toBeVisible();
+  await page.keyboard.press('u');
+  await page.waitForTimeout(200);
+  expect(guard.requests('anilist', ZERO)).toHaveLength(0);
+  expect(world.accounts.rider.entries.get(9508).score).toBe(7);
+});
+
+// The same with nothing kept of this page's 9 when Undo asks: another tab had settled it, unheard.
+test('Undo of a 9 another tab settled unheard, while a third gives a 7 and settles it: the 7 is never cleared', async ({ signIn, context, world, guard }) => {
+  const page = await signIn('rider');
+  await deaf(page);
+  await open(page);
+  world.lose('anilist', { match: saves, times: 1 });
+  const [show] = await rateAll(page, ['9']);
+  const row = toConfirm(page).locator('li'), check = toConfirm(page).getByRole('button', { name: 'Check list' });
+  const [change] = await kept(page);
+  let own = world.hold('anilist', { match: checks, times: 1 });
+  await check.click();
+  await own.arrived();
+  await otherTabChecks(context, 'Saved');
+  await page.bringToFront();
+  own.release();
+  await expect(check).not.toHaveAttribute('aria-disabled');
+  expect(await kept(page)).toEqual([]);
+  own = world.hold('anilist', { match: checks, times: 1 }); // AniList has answered: 9
+  await page.keyboard.press('u');
+  await own.arrived();
+  world.accounts.rider.entries.get(9508).score = 7;
+  const tab = await context.newPage();
+  await tab.goto('/favicon.svg');
+  await tab.evaluate(c => { const at = Date.now(); localStorage.setItem(`animetro.unconfirmed.${c.rider}.theirs`, JSON.stringify({ ...c, id: 'theirs', sent: { score: 7 }, before: {}, at, end: at })); }, change);
+  await tab.close();
+  await otherTabChecks(context, 'Saved: AniList has a score of 7 out of 10');
+  await page.bringToFront();
+  own.release();
+  await expect(page.getByText(`Couldn't check ${show} with AniList, so nothing was undone.`).first()).toBeVisible();
+  await page.evaluate(() => globalThis.deliver()); // "your 9 was saved", from before the 7: not this page's to undo by
+  await expect(row).toHaveText([`${show} Your 9 may or may not be saved.`]);
+  await page.keyboard.press('u'); // asked after all that: it can tell
+  await expect(page.getByText(`AniList has 7 for ${show}, given somewhere else, so it was left as it is.`).first()).toBeVisible();
+  expect(guard.requests('anilist', ZERO)).toHaveLength(0);
+  expect(world.accounts.rider.entries.get(9508).score).toBe(7);
 });
 
 test('what another tab found out about an earlier 9 says nothing about a later one', async ({ signIn, context, world, guard }) => {

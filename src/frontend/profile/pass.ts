@@ -15,7 +15,7 @@ import { picker } from '../shell/themes.js';
 import { lock } from './lock.js';
 import { saveChecked, nextEpisode, changes, openChanges, setsEntry, watchPending, type Fields, type Settled } from '../../backend/library/index.js';
 import { scoreText } from '../../backend/history/index.js';
-import { checkEntry, describeEntry, mayBe, notSaved, overtaken, sameEntry } from '../library/plan.js';
+import { checkEntry, describeEntry, mayBe, notSaved, alsoFound, overtaken } from '../library/plan.js';
 import { holdFocus, refocus } from '../home/focus.js';
 import { pendingSection } from './pending.js';
 
@@ -189,7 +189,7 @@ function renderCurrent(user: Rider, list: Current[]): void {
   const shows = new Map(list.map(({ media: m }) => [m.id, m]));
   const saving = new Set<number>(), once = lock<number>(); // one save or check per show at a time
   const late = new Map<number, Settled>(); // found out about by another read while a card's own job was on its way
-  const odd = new Map<number, string>(); // what two reads disagreed about: the card offers Check list until one can say
+  const odd = new Map<number, string>(); // what two reads disagreed about, or why a save was held back: the card offers Check list until one can say
   const buttons = new Map<number, string>(); // what each card's button was last drawn as
   const card = (id: number) => $maybe(`.journey[data-id="${id}"]`, el);
   const draw = (id: number, unsure = openChanges().get(id)): void => {
@@ -241,8 +241,7 @@ function renderCurrent(user: Rider, list: Current[]): void {
     const seen = shown.get(id), change = nextEpisode(seen, shows.get(id));
     if (!change) { b.remove(); return; } // already at the final episode: nothing to log
     void run(id, b, async () => {
-      const r = await saveChecked([{ id, seen, change }], { current: () => { const s = late.get(id); return !s || sameEntry(s.now, seen); } });
-      const now = r.saved.get(id), other = late.get(id);
+      const r = await saveChecked([{ id, seen, change }]), now = r.saved.get(id);
       if (now) {
         const p = now.progress ?? change.progress, finished = now.status === 'COMPLETED';
         late.delete(id);
@@ -254,10 +253,11 @@ function renderCurrent(user: Rider, list: Current[]): void {
         const now = r.changed.get(id) ?? null;
         learn(id, now);
         toast(`Changed somewhere else: ${describeEntry(now)} now. Nothing was logged.`);
-      } else if (r.stale && other) { // another read found something else meanwhile: held back
+      } else if (r.held.length) { // another tab changed or checked it meanwhile
+        const said = overtaken(late.get(id), seen);
         late.delete(id);
-        odd.set(id, overtaken(other));
-        toast(overtaken(other));
+        odd.set(id, said);
+        toast(said);
       } else toast(notSaved(r, change));
     });
   });
@@ -266,7 +266,8 @@ function renderCurrent(user: Rider, list: Current[]): void {
     const id = s.change.media;
     if (s.change.rider !== user.id || !shown.has(id) || !setsEntry(s.change)) return;
     if (saving.has(id)) { late.set(id, s); return; }
-    learn(id, s.now);
+    if (odd.has(id)) odd.set(id, alsoFound(s)); // which check saw the list last isn't known: only the card's next one can tell
+    else learn(id, s.now);
     draw(id);
   } });
   let open = openChanges();

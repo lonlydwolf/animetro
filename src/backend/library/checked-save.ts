@@ -7,8 +7,9 @@ import { gql, RateLimited, type GqlOptions, type Variables } from '../integratio
 import { me, identity, type Identity } from '../account/index.js';
 import { reserve } from '../integrations/anilist/rate-limit.js';
 import { saveEntries, PartialSave, type EntryChange, type Saved } from './save-entries.js';
-import { changes as kept, fateOf, type Changes, type Settled } from './unconfirmed.js';
-import { isListStatus, type Unconfirmed } from './unconfirmed-rules.js';
+import { changes as kept, fateOf, type Changes, type Overlap, type Settled } from './unconfirmed.js';
+import { isListStatus } from './unconfirmed-rules.js';
+import { setsEntry } from './pending.js';
 
 export { isListStatus };
 /** What a lookup knows about one of your entries. */
@@ -86,6 +87,8 @@ export const unchanged = (seen: Pick<MediaList, 'status' | 'progress'> | null | 
 //   unconfirmed: [ids] sent, but AniList never confirmed them (its answer was lost, or it failed or left them out):
 //            each may or may not be saved. error says what went wrong. Never resent here: checkList() finds out, and
 //            each is kept in this browser for its account until a fresh read does (unconfirmed.ts),
+//   held: [ids] not sent: another tab changed or checked the show while the lookup was on its way, so what the lookup
+//            found may be from before that. The next lookup is asked after it, and can tell,
 //   refused: [ids] sent, and AniList answered that it didn't save them (every error a 4xx). error says why,
 //   rateLimited: AniList refused the save for now; nothing was saved,
 //   readOnly: nobody who can write is signed in; stale: current() said no. Nothing was saved for either.
@@ -101,11 +104,14 @@ export const unchanged = (seen: Pick<MediaList, 'status' | 'progress'> | null | 
 // The fresh check is also a read of the list as that account, asked after any earlier change of these shows was over,
 // so it settles the ones kept as unconfirmed (changes.observe()). And each change is written down right before it goes
 // out (changes.sending()), so one whose answer never comes, even because the page closed, can still be found out about.
+// A show another tab changed or checked while the check was on its way isn't saved (held). That goes by what this browser
+// keeps (changes.overlap()), as the other tab's word may come too late. What it can't see: a change another tab made in
+// that time and AniList confirmed, of which nothing is kept.
 export interface Item { id: number; seen: Pick<MediaList, 'status' | 'progress'> | null | undefined; change: Omit<EntryChange, 'mediaId'> }
 export interface Deps { identity?: () => Identity | undefined; lookup?: Lookup; save?: Save; current?: () => boolean; room?: (n: number) => Promise<void>; changes?: Changes; now?: () => number }
 export type SavedEntry = Partial<Entry> & { mediaId: number | string };
 export interface Checked {
-  saved: Map<number, SavedEntry>; changed: Map<number, Entry | null>; unknown: number[]; unconfirmed: number[]; refused: number[];
+  saved: Map<number, SavedEntry>; changed: Map<number, Entry | null>; unknown: number[]; held: number[]; unconfirmed: number[]; refused: number[];
   rateLimited: boolean; readOnly: boolean; stale: boolean; accountChanged: boolean; error: Error | null;
 }
 let turn: Promise<unknown> = Promise.resolve();
@@ -116,7 +122,7 @@ export function saveChecked(items: Item[], deps: Deps = {}): Promise<Checked> {
   return run;
 }
 async function checkAndSave(items: Item[], { identity: who = identity, lookup = listedStatus, save = saveEntries, current = () => true, room = reserve, changes = kept, now = Date.now }: Deps, as: Identity | undefined): Promise<Checked> {
-  const out: Checked = { saved: new Map(), changed: new Map(), unknown: [], unconfirmed: [], refused: [], rateLimited: false, readOnly: false, stale: false, accountChanged: false, error: null };
+  const out: Checked = { saved: new Map(), changed: new Map(), unknown: [], held: [], unconfirmed: [], refused: [], rateLimited: false, readOnly: false, stale: false, accountChanged: false, error: null };
   const ids = items.map(x => x.id);
   if (!items.length) return out;
   if (!as) { out.unknown = ids; return out; } // can't tell who clicked
@@ -128,16 +134,20 @@ async function checkAndSave(items: Item[], { identity: who = identity, lookup = 
   await changes.refresh(); // which saves other pages still have on their way, before the check is asked
   await room(2); // the check and its save
   if (moved()) return drop(); // switched while waiting for rate-limit room
-  const asked = now();
+  const overlap = changes.overlap(rider), asked = now();
   const mine = await lookup({ id: rider, canWrite: true }, ids, undefined, { viewer: true, fresh: true, reserved: true });
   // an answer for someone who isn't signed in now settles nothing, here or below
-  if (mine && !moved()) changes.observe(rider, asked, mine, ids.filter(id => !mine.has(id)));
+  const settled = mine && !moved() ? changes.observe(rider, asked, mine, ids.filter(id => !mine.has(id))) : [];
   if (!current()) { out.stale = true; return out; }
   // nothing is awaited between this check and the save call, so the save goes out as the account just checked
   if (moved()) return drop();
-  if (!mine) { out.unknown = ids; return out; }
+  const meanwhile = overlap(settled), seen = new Set(meanwhile.changes.map(c => c.id));
+  const risky = new Set(meanwhile.changes.filter(setsEntry).map(c => c.media));
+  const any = [...meanwhile.settled].some(id => !seen.has(id)); // made and settled meanwhile: of which show isn't kept
   const go: Item[] = [];
   for (const x of items) {
+    if (any || risky.has(x.id)) { out.held.push(x.id); continue; }
+    if (!mine) { out.unknown.push(x.id); continue; }
     const now = mine.get(x.id);
     // AniList can answer with an entry whose status or progress an error nulled; comparing that with the entry the
     // page showed would read as "progress 0" and let an old screen write over newer progress. Not knowing is unknown:
@@ -146,7 +156,7 @@ async function checkAndSave(items: Item[], { identity: who = identity, lookup = 
     else if (unchanged(x.seen, now)) go.push(x);
     else out.changed.set(x.id, now ?? null);
   }
-  if (!go.length) return out;
+  if (!mine || !go.length) return out;
   // written down before it goes out, as the entry the check just found: what the change replaces
   const flight = changes.sending(as, go.map(x => {
     const e = mine.get(x.id);
@@ -193,10 +203,10 @@ export const addToPlanning = (ids: number[], deps?: Deps): Promise<Checked> => s
 // claim: reconcile.ts's automatic check, which may spend its one try per change only on a request that really goes out:
 // called after every wait and right before the lookup, it returns the shows still to ask about (none: nothing is asked).
 // That lookup is sent once: a 429 isn't resent (gql() pauses for it), so it reads as "couldn't learn" and they stay open.
-// settled: the unconfirmed changes what it found settled. overtaken: the ones open when it was asked that it found nothing
-// left of: another read settled them meanwhile, and which of the two saw the list last isn't known. A change settled
-// before this was asked isn't there: then this one is the newer.
-export interface Rechecked { list: Map<number, Entry> | null; accountChanged: boolean; settled: Settled[]; overtaken: Unconfirmed[] }
+// settled: the unconfirmed changes what it found settled. meanwhile: what happened to the account's changes while it was on
+// its way (changes.overlap()): another read may have settled one, and which of the two saw the list last isn't known. A
+// change settled before this was asked isn't there: then this one is the newer.
+export interface Rechecked { list: Map<number, Entry> | null; accountChanged: boolean; settled: Settled[]; meanwhile: Overlap }
 export type CheckDeps = Pick<Deps, 'identity' | 'lookup' | 'room' | 'changes' | 'now'> & { claim?: (ids: number[]) => number[] };
 export function checkList(ids: number[], deps: CheckDeps = {}): Promise<Rechecked> {
   const as = (deps.identity || identity)();
@@ -205,7 +215,7 @@ export function checkList(ids: number[], deps: CheckDeps = {}): Promise<Rechecke
   return run;
 }
 async function recheck(ids: number[], { identity: who = identity, lookup = listedStatus, room = reserve, changes = kept, now = Date.now, claim }: CheckDeps, as: Identity | undefined): Promise<Rechecked> {
-  const out: Rechecked = { list: null, accountChanged: false, settled: [], overtaken: [] };
+  const out: Rechecked = { list: null, accountChanged: false, settled: [], meanwhile: { changes: [], settled: new Set() } };
   if (!as) return out; // can't tell who clicked
   const moved = () => { const now = who(); return now?.riderId !== as.riderId || now?.account !== as.account; };
   if (moved()) return { ...out, accountChanged: true };
@@ -215,11 +225,10 @@ async function recheck(ids: number[], { identity: who = identity, lookup = liste
   if (moved()) return { ...out, accountChanged: true };
   const ask = claim ? claim(ids) : ids;
   if (!ask.length) return out;
-  const open = changes.list(as).filter(c => ask.includes(c.media)), asked = now();
+  const rider = as.canWrite ? as.riderId : null, overlap = rider == null ? null : changes.overlap(rider), asked = now();
   // the automatic check is one request: one AniList turns away (429) isn't sent again, and the changes stay open
   const mine = await lookup({ id: as.riderId, canWrite: as.canWrite }, ask, undefined, { viewer: true, fresh: true, reserved: true, ...(claim ? { retry: false } : {}) }).catch(() => null);
   if (moved()) return { ...out, accountChanged: true }; // an answer for someone who isn't signed in now
-  const settled = mine && as.canWrite && as.riderId != null ? changes.observe(as.riderId, asked, mine, ask.filter(id => !mine.has(id)), undefined, !!claim) : [];
-  const done = new Set([...settled.map(s => s.change.id), ...changes.list(as).map(c => c.id)]);
-  return { ...out, list: mine, settled, overtaken: mine ? open.filter(c => !done.has(c.id)) : [] };
+  const settled = mine && rider != null ? changes.observe(rider, asked, mine, ask.filter(id => !mine.has(id)), undefined, !!claim) : [];
+  return { ...out, list: mine, settled, ...(overlap ? { meanwhile: overlap(settled) } : {}) };
 }
