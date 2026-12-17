@@ -1106,7 +1106,7 @@ kbd { font: 700 .7rem var(--body); color: var(--dim); padding: 0 6px; border-rad
 .rate-done .roundel { width: 76px; height: 76px; margin: 0 auto 18px; font-size: 1.6rem; border-width: 10px; }
 .rate-done .hint { font-size: 1rem; max-width: 52ch; margin: 10px auto 22px; }
 .rate-stopped .roundel { border-color: var(--led); }
-.rate-unsaved { list-style: none; padding: 0; margin: 10px auto 22px; max-width: 52ch; display: grid; gap: 6px; }
+.rate-unsaved, .rate-maybe { list-style: none; padding: 0; margin: 10px auto 22px; max-width: 52ch; display: grid; gap: 6px; }
 
 /* ---------- ticket stubs ---------- */
 /* A stub is printed paper in every livery: the livery's ink color as paper (light in dark mode), white paper in

@@ -1,12 +1,16 @@
-// Rapid rating: scores go out one at a time and in order, an undo takes one back, a failed one returns to the line, and
-// none of them can land on another account.
-import { test, expect, knownBug, settled } from './fixtures.mjs';
+// Rapid rating: scores go out one at a time and in order, an undo takes one back, one AniList refused returns to the
+// line, one whose answer never came stays rated and is checked before an undo, and none of them can land on another
+// account.
+import { test, expect, settled } from './fixtures.mjs';
 
 const saves = r => r.mutation;
 const open = async page => { await page.goto('/rate.html'); await settled(page); return page; };
 const current = page => page.locator('.rate-card h2');
 const scores = world => world.writes.map(w => [w.mediaId, w.score]);
 const stopped = page => page.locator('.rate-stopped');
+// a fresh, account-checked read of some of your entries (Check list, the check before an undo, the automatic check)
+const checks = r => !r.mutation && r.fields?.includes('Viewer') && r.fields.includes('Page');
+const kept = page => page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('animetro.unconfirmed.')).map(k => JSON.parse(localStorage.getItem(k))));
 const unsaved = page => page.locator('.rate-unsaved li');
 // Rates with each key in turn and gives back the shows it rated, in that order.
 const rateAll = async (page, keys) => { const shows = []; for (const k of keys) { shows.push(await current(page).innerText()); await page.keyboard.press(k); } return shows; };
@@ -35,28 +39,100 @@ test('a score and its undo are saved in that order', async ({ signIn, world }) =
 
 test('a score AniList refuses puts the show back and keeps the rest', async ({ signIn, world }) => {
   const page = await open(await signIn('rider'));
-  world.fail('anilist', { status: 500, body: '{"errors":[{"message":"Internal Server Error","status":500}],"data":null}', match: r => r.mutation && r.variables.id === 9508 });
+  world.fail('anilist', { status: 400, body: '{"errors":[{"message":"Validation error.","status":400}],"data":null}', match: r => r.mutation && r.variables.id === 9508 });
   const refused = await current(page).innerText();
   const held = world.hold('anilist', { match: saves, before: true });
   await page.keyboard.press('8');
   await page.keyboard.press('7');
   held.release();
-  await expect(page.getByText(`Couldn't save ${refused}: Internal Server Error`)).toBeVisible();
+  await expect(page.getByText(`Couldn't save ${refused}: Validation error.`)).toBeVisible();
   await expect(current(page)).toHaveText(refused);
   await expect(page.locator('.rate-count')).toContainText('3 to rate · 1 rated now');
   await expect.poll(() => scores(world)).toEqual([[9509, 7]]);
+  expect(await kept(page)).toEqual([]); // refused: nothing to find out
 });
 
-test('a score AniList saved but whose answer was lost is sent once, and reported as not saved', async ({ signIn, world, guard }) => {
+test('a score AniList saved but whose answer was lost stays rated, is sent once, and is kept to be checked', async ({ signIn, world, guard }) => {
   const page = await open(await signIn('rider'));
   world.lose('anilist', { match: saves, times: 1 }); // saved, then the answer is cut off after its headers
   const show = await current(page).innerText();
   await page.keyboard.press('9');
-  await expect(page.getByText(`Couldn't save ${show}: AniList returned an empty response.`)).toBeVisible();
+  await expect(page.getByText(`AniList didn't confirm ${show}'s score, so it may or may not be saved. Nothing is sent again by itself.`)).toBeVisible();
   expect(scores(world)).toEqual([[9508, 9]]); // AniList has the score
+  await expect(current(page)).not.toHaveText(show); // the line moved on
+  await expect(page.locator('.rate-count')).toContainText('3 to rate · 1 rated now');
+  expect(await kept(page)).toEqual([expect.objectContaining({ rider: 101, media: 9508, sent: { score: 9 }, before: { score: 0 } })]);
+  await page.keyboard.press('8'); // rating goes on
+  await expect.poll(() => scores(world)).toEqual([[9508, 9], [9509, 8]]);
+  expect(guard.requests('anilist', saves)).toHaveLength(2);
+});
+
+test('a score that failed with a 5xx may be saved: it stays rated, as one whose answer was lost', async ({ signIn, world }) => {
+  const page = await open(await signIn('rider'));
+  world.fail('anilist', { status: 500, body: '{"errors":[{"message":"Internal Server Error","status":500}],"data":null}', match: saves, times: 1 });
+  const show = await current(page).innerText();
+  await page.keyboard.press('8');
+  await expect(page.getByText(`AniList didn't confirm ${show}'s score`)).toBeVisible();
+  await expect(page.locator('.rate-count')).toContainText('3 to rate · 1 rated now');
+  expect(world.writes).toEqual([]); // AniList never ran it, though the page can't know that
+  expect((await kept(page)).map(c => c.media)).toEqual([9508]);
+});
+
+// Undo after a lost answer: AniList is asked what it has first, once, and only a score it really has is undone.
+const lostScore = async (signIn, world) => {
+  const page = await open(await signIn('rider'));
+  world.lose('anilist', { match: saves, times: 1 });
+  const show = await current(page).innerText();
+  await page.keyboard.press('9');
+  await expect(page.getByText(`AniList didn't confirm ${show}'s score`)).toBeVisible();
+  return { page, show };
+};
+
+test('undoing a score AniList never confirmed, which it has: checked first, then undone as usual', async ({ signIn, world, guard }) => {
+  const { page, show } = await lostScore(signIn, world);
+  await page.keyboard.press('u');
+  await expect(current(page)).toHaveText(show);
+  await expect(page.getByText(`${show} is back on the line.`)).toBeVisible();
+  await expect.poll(() => scores(world)).toEqual([[9508, 9], [9508, 0]]);
+  expect(guard.requests('anilist', checks)).toHaveLength(1);
+  expect(guard.requests('anilist', saves)).toHaveLength(2);
+  await expect.poll(() => kept(page)).toEqual([]); // the check settled it; the undo was confirmed
+});
+
+test('undoing a score AniList never got: checked first, back on the line, and nothing is sent', async ({ signIn, world, guard }) => {
+  const page = await open(await signIn('rider'));
+  world.fail('anilist', { status: 500, body: '{"errors":[{"message":"Internal Server Error","status":500}],"data":null}', match: saves, times: 1 });
+  const show = await current(page).innerText();
+  await page.keyboard.press('9');
+  await expect(page.getByText(`AniList didn't confirm ${show}'s score`)).toBeVisible();
+  await page.keyboard.press('u');
+  await expect(page.getByText(`AniList never got your score for ${show}, so nothing needed undoing. It's back on the line.`)).toBeVisible();
+  await expect(current(page)).toHaveText(show);
+  expect(world.writes).toEqual([]);
   expect(guard.requests('anilist', saves)).toHaveLength(1);
-  await knownBug('a score whose answer was lost is put back in line as not saved, though AniList may have it (+ Planning calls this unconfirmed)',
-    async () => expect(await current(page).innerText()).not.toBe(show));
+  expect(guard.requests('anilist', checks)).toHaveLength(1);
+  expect(await kept(page)).toEqual([]);
+});
+
+test('undoing a score AniList never confirmed, changed somewhere else since: left as AniList has it', async ({ signIn, world, guard }) => {
+  const { page, show } = await lostScore(signIn, world);
+  world.accounts.rider.entries.get(9508).score = 6; // scored again on another device
+  await page.keyboard.press('u');
+  await expect(page.getByText(`AniList has 6 for ${show}, given somewhere else, so it was left as it is.`)).toBeVisible();
+  await expect(current(page)).not.toHaveText(show);
+  expect(scores(world)).toEqual([[9508, 9]]); // no undo was sent over the 6
+  expect(guard.requests('anilist', saves)).toHaveLength(1);
+  expect(await kept(page)).toEqual([]);
+});
+
+test('undoing a score AniList never confirmed while the check can\'t be answered: nothing is undone', async ({ signIn, world, guard }) => {
+  const { page, show } = await lostScore(signIn, world);
+  world.fail('anilist', { status: 500, body: '{"errors":[{"message":"Internal Server Error","status":500}],"data":null}', match: checks, times: 1 });
+  await page.keyboard.press('u');
+  await expect(page.getByText(`Couldn't check ${show} with AniList, so nothing was undone. Try again in a moment.`)).toBeVisible();
+  await expect(current(page)).not.toHaveText(show);
+  expect(guard.requests('anilist', saves)).toHaveLength(1);
+  expect((await kept(page)).map(c => c.media)).toEqual([9508]); // still open
 });
 
 test('rating everything reaches the end of the line', async ({ signIn, world }) => {
