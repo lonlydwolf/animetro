@@ -221,9 +221,10 @@ export function unconfirmedStore({ storage = () => localStorage, now = Date.now,
       for (const c of all()) {
         // one of this page's saves still on its way: whatever a read found now, it couldn't settle it (observe())
         if (c.rider !== rider || !want.has(c.id) || c.auto != null || flying.has(keyOf(c.rider, c.id))) continue;
-        // not written down, for a change that is: another tab or the next start would check it again, so this page doesn't
-        // (and won't try again: it has the mark in memory)
-        if (!put(checkedKey(c.rider, c.id), { at: t, until: c.until }) && !memory.has(keyOf(c.rider, c.id))) continue;
+        // not written down, for a change storage has (whatever this page's memory has of it): another tab or the next start
+        // would check it again, so this page doesn't (and won't try again: it has the mark in memory). One only this page
+        // has (storage refused it) is claimed here.
+        if (!put(checkedKey(c.rider, c.id), { at: t, until: c.until }) && raw(keyOf(c.rider, c.id)) != null) continue;
         out.push({ ...c, auto: t });
       }
       if (out.length) tell([]);

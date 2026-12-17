@@ -197,6 +197,29 @@ test('storage full when a claim is written: this page doesn\'t check it, ever, a
   assert.deepEqual(w.tab().claim(101, [c.id]).map(x => x.id), [c.id], 'another page (or a restart) checks it once');
 });
 
+test('storage filling up between a save going out and its answer: the claim still has to be written down', () => {
+  const w = world(), page = w.tab();
+  const f = page.sending(A, [plus(1)]); // written down
+  w.storage.full = true;
+  f.settle(1, 'unconfirmed'); // its end kept in this page's memory only
+  const [c] = page.list(A);
+  w.clock.t += FLIGHT;
+  assert.deepEqual(page.claim(101, [c.id]), [], 'storage has it unclaimed: not this page\'s to check');
+  w.storage.full = false;
+  assert.deepEqual(page.claim(101, [c.id]), []);
+  assert.deepEqual(w.tab().claim(101, [c.id]).map(x => x.id), [c.id], 'checked once, by another page');
+});
+
+test('a change storage refused from the start is claimed in this page\'s memory', () => {
+  const w = world(), page = w.tab();
+  w.storage.refuse = true;
+  page.sending(A, [plus(1)]).settle(1, 'unconfirmed');
+  const [c] = page.list(A);
+  w.clock.t += FLIGHT;
+  assert.deepEqual(page.claim(101, [c.id]).map(x => x.id), [c.id]);
+  assert.deepEqual(page.claim(101, [c.id]), [], 'once');
+});
+
 test('a late answer in a tab that hadn\'t seen Disconnect yet writes its change back: it doesn\'t count, and is dropped', () => {
   const w = world(), page = w.tab(), other = w.tab();
   page.sending(A, [plus(1)]).settle(1, 'unconfirmed');
