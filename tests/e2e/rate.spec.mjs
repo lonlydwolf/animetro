@@ -121,7 +121,13 @@ test('undoing a score AniList never confirmed, changed somewhere else since: lef
   await expect(page.getByText(`AniList has 6 for ${show}, given somewhere else, so it was left as it is.`)).toBeVisible();
   await expect(current(page)).not.toHaveText(show);
   expect(scores(world)).toEqual([[9508, 9]]); // no undo was sent over the 6
+  await expect(page.locator('.rate-count')).not.toContainText('rated now'); // the 6 isn't this page's to undo
+  await page.keyboard.press('u'); // nor does another Undo reach it
+  await page.keyboard.press('Control+z');
+  await expect(page.locator('.rate-count')).toContainText('3 to rate');
+  expect(scores(world)).toEqual([[9508, 9]]);
   expect(guard.requests('anilist', saves)).toHaveLength(1);
+  expect(guard.requests('anilist', checks)).toHaveLength(1);
   expect(await kept(page)).toEqual([]);
 });
 
@@ -133,6 +139,40 @@ test('undoing a score AniList never confirmed while the check can\'t be answered
   await expect(current(page)).not.toHaveText(show);
   expect(guard.requests('anilist', saves)).toHaveLength(1);
   expect((await kept(page)).map(c => c.media)).toEqual([9508]); // still open
+});
+
+test('an undo given while its score is on its way, whose answer is then lost: checked before it is sent', async ({ signIn, world, guard }) => {
+  const page = await open(await signIn('rider'));
+  world.lose('anilist', { match: saves, times: 1 });
+  const held = world.hold('anilist', { match: saves, times: 1 }); // the 9 is saved, its answer held, then cut off
+  const show = await current(page).innerText();
+  await page.keyboard.press('9');
+  await held.arrived();
+  await page.keyboard.press('u'); // waits its turn behind the 9
+  await expect(current(page)).toHaveText(show);
+  world.accounts.rider.entries.get(9508).score = 6; // scored again on another device meanwhile
+  held.release();
+  await expect(page.getByText(`AniList has 6 for ${show}, given somewhere else, so it was left as it is.`)).toBeVisible();
+  await expect(current(page)).not.toHaveText(show);
+  expect(scores(world)).toEqual([[9508, 9]]); // no undo was sent over the 6
+  expect(guard.requests('anilist', saves)).toHaveLength(1);
+  expect(guard.requests('anilist', checks)).toHaveLength(1);
+  await expect.poll(() => kept(page)).toEqual([]); // the check settled the 9 (it differs)
+});
+
+test('an undo given while its score is on its way, whose answer is then lost, is sent once AniList shows the score', async ({ signIn, world, guard }) => {
+  const page = await open(await signIn('rider'));
+  world.lose('anilist', { match: saves, times: 1 });
+  const held = world.hold('anilist', { match: saves, times: 1 });
+  const show = await current(page).innerText();
+  await page.keyboard.press('9');
+  await held.arrived();
+  await page.keyboard.press('u');
+  held.release();
+  await expect.poll(() => scores(world)).toEqual([[9508, 9], [9508, 0]]);
+  await expect(current(page)).toHaveText(show);
+  expect(guard.requests('anilist', checks)).toHaveLength(1);
+  await expect.poll(() => kept(page)).toEqual([]);
 });
 
 test('rating everything reaches the end of the line', async ({ signIn, world }) => {
@@ -201,6 +241,27 @@ test('an undo still waiting when another account signs in is listed as not saved
   await expect(unsaved(page)).toHaveText([`${show} · your undo (AniList keeps 9)`]);
   expect(world.writes).toEqual([{ account: 'test_rider', mediaId: 9508, score: 9 }]);
   expect(guard.requests('anilist', saves)).toHaveLength(1);
+});
+
+test('a score AniList never confirmed before another account signed in is listed apart from the unsaved ones', async ({ signIn, context, world, guard }) => {
+  const page = await open(await signIn('rider'));
+  world.lose('anilist', { match: saves, times: 1 });
+  page.on('dialog', d => void d.dismiss());
+  const [first] = await rateAll(page, ['9']);
+  await expect(page.getByText(`AniList didn't confirm ${first}'s score`)).toBeVisible(); // before the switch
+  const held = world.hold('anilist', { match: saves, times: 1 });
+  const [second] = await rateAll(page, ['8']);
+  await held.arrived();
+  await signInElsewhere(context, world, 'other');
+  await expect(stopped(page)).toContainText('Your AniList login changed');
+  await expect(page.locator('.rate-maybe li')).toHaveText([`${first} · your 9`]);
+  held.release();
+  await expect(stopped(page).locator('.rate-sending')).toHaveCount(0);
+  await expect(page.locator('.rate-maybe li')).toHaveText([`${first} · your 9`]);
+  await expect(unsaved(page)).toHaveCount(0); // the 8 was saved
+  expect(scores(world)).toEqual([[9508, 9], [9509, 8]]);
+  expect(guard.requests('anilist', saves)).toHaveLength(2);
+  expect(second).not.toEqual(first);
 });
 
 test('a score that waits out a rate-limit pause is saved after it, once', async ({ signIn, world, guard }) => {
