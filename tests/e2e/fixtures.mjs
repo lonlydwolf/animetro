@@ -79,7 +79,8 @@ export const test = base.extend({
     const count = {};
     for (const e of log) { (count[e.service] ??= { mocked: 0, blocked: 0, live: 0 }); if (e.kind !== 'app') count[e.service][e.kind]++; else delete count.app; }
     info.annotations.push({ type: 'network', description: JSON.stringify(count) });
-    const wrong = [...surprises.map(e => `blocked ${e.method ?? ''} ${e.url}: ${e.reason}`), ...problems.filter(p => !ok(expected.errors, p))];
+    const asked = backupSync ? [] : log.filter(e => e.kind === 'mocked' && e.service === 'simkl'); // paused: not one request, whatever the test is about
+    const wrong = [...surprises.map(e => `blocked ${e.method ?? ''} ${e.url}: ${e.reason}`), ...asked.map(e => `asked Simkl while backup sync is paused: ${e.method} ${e.url}`), ...problems.filter(p => !ok(expected.errors, p))];
     if (wrong.length || info.status !== info.expectedStatus) {
       for (const [name, what] of [['network.json', log], ['console.json', console_]]) {
         const path = info.outputPath(name);
