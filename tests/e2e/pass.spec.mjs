@@ -32,14 +32,20 @@ async function fits(stamp, how) {
   await expect(tip, how).toHaveCSS('opacity', '1');
   const at = await tip.evaluate(t => {
     const middle = r => r.left + r.width / 2, box = t.getBoundingClientRect(), arrow = getComputedStyle(t, '::after');
+    const words = document.createRange(), clips = [];
+    words.selectNodeContents(t);
+    const text = words.getBoundingClientRect();
+    for (let e = t.parentElement; e !== document.body; e = e.parentElement) if (getComputedStyle(e).overflow !== 'visible') clips.push(e.className || e.localName);
     return {
-      left: box.left, right: innerWidth - box.right, cut: t.scrollWidth - t.clientWidth, wider: document.documentElement.scrollWidth - innerWidth,
+      left: box.left, right: innerWidth - box.right, clips, wider: document.documentElement.scrollWidth - innerWidth,
+      spills: Math.max(box.left - text.left, text.right - box.right, box.top - text.top, text.bottom - box.bottom),
       off: box.left + parseFloat(arrow.left) + parseFloat(arrow.marginLeft) + parseFloat(arrow.borderLeftWidth) - middle(t.closest('.stamp').querySelector('.ink').getBoundingClientRect()),
     };
   });
   expect.soft(at.left, `${how}: room on the left`).toBeGreaterThanOrEqual(0);
   expect.soft(at.right, `${how}: room on the right`).toBeGreaterThanOrEqual(0);
-  expect.soft(at.cut, `${how}: text cut off`).toBeLessThanOrEqual(0);
+  expect.soft(at.spills, `${how}: the text doesn't fit the tooltip`).toBeLessThanOrEqual(0);
+  expect.soft(at.clips, `${how}: something around the tooltip can cut it off`).toEqual([]);
   expect.soft(Math.abs(at.off), `${how}: the arrow is off its stamp`).toBeLessThanOrEqual(1);
   expect.soft(at.wider, `${how}: the page is wider than the window`).toBeLessThanOrEqual(0);
 }
