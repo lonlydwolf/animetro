@@ -1,8 +1,9 @@
 // Rapid rating: one finished, unscored show at a time. Press a number and the next one pulls in.
 // Scores save in the background, one after another, so fast rating can't trip AniList's rate limit or land
 // out of order. A show goes back in line if AniList refused its score. One whose answer never came may be saved, so it
-// stays rated, is never sent again by itself, and is kept for checking (backend/library/unconfirmed.ts); undoing it
-// asks AniList what it has first. Scores belong to the account the page was built for: if another tab signs in as
+// isn't counted as rated or put back in line, is never sent again by itself, and is kept for checking
+// (backend/library/unconfirmed.ts): it is listed under the line until Check list, or the one automatic check, finds out;
+// undoing it asks AniList what it has first. Scores belong to the account the page was built for: if another tab signs in as
 // someone else or signs out, the ones not sent yet are dropped, and the page stops and lists them instead of saving
 // them anywhere.
 import { me, identity, type Identity } from '../../backend/account/index.js';
@@ -15,7 +16,9 @@ import { FORMAT } from '../shell/labels.js';
 import { cover, tint, nsfw } from '../shell/cards.js';
 import { toast, fail } from '../shell/messages.js';
 import { reportSavesInFlight } from '../../platform/window.js';
-import { unscored, saveScore, checkList, AccountChanged, NotConfirmed, finishedOn, scale, type ScoreButton, type Unscored } from '../../backend/library/index.js';
+import { foundOut } from '../library/plan.js';
+import { toldHere } from '../library/notice.js';
+import { changes, unscored, saveScore, checkList, AccountChanged, NotConfirmed, finishedOn, scale, type ScoreButton, type Unscored } from '../../backend/library/index.js';
 
 // A show waiting for its score. seq numbers its saves; saved is the score AniList last confirmed (none: it had none);
 // unsure is the score of its latest save if AniList never confirmed it (0: an undo), until AniList is asked.
@@ -28,17 +31,26 @@ const page = $('#page');
 let queue: Entry[] = [], done: { e: Entry; v: number }[] = [], steps: ScoreButton[] = [], saving: Promise<unknown> = Promise.resolve(), pending = 0;
 // Who the page was built for, and what it gave up when that stopped being who is signed in: the scores still waiting
 // (not sent yet), and for each show its latest score that wasn't saved (0: an undo). maybe: for each show, its latest
-// score AniList never confirmed (listed once the page stops, while still unsure).
+// score AniList never confirmed (listed while still unsure). results: what was found out about those, until the list is
+// put away. sending: the one on its way now. checking: shows a check is asking about.
 let owner: Identity | undefined, rider = '', waiting: Job[] = [], stopped = false, given = 0;
 const lost = new Map<Entry, Job>(), maybe = new Map<Entry, Job>(), checking = new Set<Entry>();
+const results = new Map<Entry, { at: number; said: string; again: boolean }>();
+let sending: Job | undefined;
 const changed = (): boolean => { const now = identity(); return !owner || now?.riderId !== owner.riderId || now?.account !== owner.account; };
+
+// A newer change for the show is waiting or on its way, and decides what it ends up as: nothing to confirm yet.
+const moving = (e: Entry): boolean => sending?.e === e || waiting.some(j => j.e === e);
+const unsureJobs = (): Job[] => [...maybe.values()].filter(j => j.e.unsure !== undefined && !moving(j.e)).sort((a, b) => a.at - b.at);
+// rated here, as far as anyone knows: confirmed, or on its way. One AniList never confirmed doesn't count.
+const rated = (): { e: Entry; v: number }[] => done.filter(x => x.e.unsure === undefined || moving(x.e));
 
 const label = (v: number): string | number => steps.find(s => s.value === v)?.label ?? v;
 // one line instead of a key under every button: the keys are the numbers, except 0 for the tenth
 const keysHint = () => (steps.length < 10 ? `Keys 1–${steps.length}`
   : steps[0]?.label === '1' ? 'Keys 1–9, and 0 for 10' : `Keys 1–9 for ${steps[0]?.label}–${steps[8]?.label}, and 0 for ${steps[9]?.label}`);
 // screen readers hear what happened and which show is up now (the toast is for errors)
-const say = (msg: string): void => { $('#rate-live').textContent = `${msg} ${queue[0] ? `Now: ${title(queue[0].media)}. ${queue.length} to rate.` : 'All rated.'}`; };
+const say = (msg: string): void => { $('#rate-live').textContent = `${msg} ${queue[0] ? `Now: ${title(queue[0].media)}. ${queue.length} to rate.` : unsureJobs().length || [...results.values()].some(r => r.again) ? 'The line is empty.' : 'All rated.'}`; };
 // The Mac app can't run beforeunload when its window closes or quits, so it asks before leaving while this is above 0.
 const busy = (): void => reportSavesInFlight(pending);
 
@@ -61,10 +73,67 @@ async function boot(): Promise<void> {
   draw();
 }
 
+const countHTML = (): string => {
+  const n = rated().length, unsure = unsureJobs().length;
+  return `<b>${queue.length}</b> to rate${n ? `<span> · ${n} rated now</span>` : ''}${unsure ? `<span> · ${unsure} to confirm</span>` : ''}`;
+};
+// The scores AniList never confirmed and what was found out about them, apart from the line and from the ones you rated.
+function confirmHTML(): string {
+  const unsure = unsureJobs(), busyNow = unsure.some(j => checking.has(j.e)), one = unsure.length === 1;
+  const rows = [
+    ...unsure.map(j => ({ at: j.at, e: j.e, said: j.v ? `Your ${label(j.v)} may or may not be saved.` : `Your undo may or may not be saved${j.e.saved ? `: AniList had ${label(j.e.saved)}` : ''}.`, again: false })),
+    ...[...results].map(([e, r]) => ({ e, ...r })),
+  ].sort((a, b) => a.at - b.at);
+  return rows.length ? `<section class="rate-confirm" aria-labelledby="confirm-h">
+      <div class="section-head"><h3 id="confirm-h">${unsure.length ? 'To confirm' : 'Checked'}</h3>${unsure.length
+        ? `<button class="btn ghost" type="button" data-key="check" data-check${busyNow ? ' aria-disabled="true"' : ''}>${busyNow ? 'Checking…' : '↻ Check list'}</button>`
+        : '<button class="btn ghost" type="button" data-key="check" data-away>Done</button>'}</div>
+      ${unsure.length ? `<p class="hint">AniList never confirmed ${one ? 'this one' : 'these'}. Checking only reads your list; nothing is sent again.</p>` : ''}
+      <ul>${rows.map(r => `<li class="${nsfw(r.e.media).trim()}"><span><a data-key="show-${r.e.media.id}" href="anime.html?id=${r.e.media.id}">${esc(title(r.e.media))}</a> <small>${esc(r.said)}</small></span>${r.again
+        ? `<button class="tag add" type="button" data-key="again-${r.e.media.id}" data-again="${r.e.media.id}">Rate again</button>` : ''}</li>`).join('')}</ul>
+    </section>` : '';
+}
+const logHTML = (fresh: boolean): string => {
+  const now = rated();
+  return now.length ? `<section class="rate-log"><h3>Punched just now</h3><div>${now.slice(0, 12).map((x, i) => `
+      <a href="anime.html?id=${x.e.media.id}" class="${fresh && i === 0 ? 'new' : ''}${nsfw(x.e.media)}" title="${esc(title(x.e.media))}" aria-label="${esc(`${title(x.e.media)}, rated ${label(x.v)}`)}"><img src="${cover(x.e.media)}" alt="" loading="lazy"><b>${esc(label(x.v))}</b></a>`).join('')}</div></section>` : '';
+};
+// The end of the line says every show has a score only when that is known.
+function endHTML(): string {
+  const n = rated().length, unsure = unsureJobs().length, missing = [...results.values()].filter(r => r.again).length;
+  const rest = [unsure ? `${unsure === 1 ? "One show's score isn't" : `${unsure} shows' scores aren't`} confirmed yet: check below.` : '', missing ? `${missing === 1 ? "One score wasn't" : `${missing} scores weren't`} saved: you can rate ${missing === 1 ? 'it' : 'them'} again below.` : ''].filter(Boolean).join(' ');
+  return `
+      <p class="hint">${n ? `You rated ${n} ${n === 1 ? 'show' : 'shows'}. ` : ''}${rest || "Every show you've finished has a score."} Your scores sharpen the picks on For you.</p>
+      <p><a class="btn" data-key="foryou" href="foryou.html">See what fits you</a> ${done.length ? '<button class="btn ghost" type="button" data-key="undo" data-undo>Undo last</button>' : ''}</p>`;
+}
+// What AniList has for the show that's up, when it has a score after all (an undo that wasn't saved).
+const hasHTML = (e: Entry): string => (e.saved && e.unsure === undefined && !moving(e) ? `<p class="rate-has">AniList has ${esc(label(e.saved))} for it now.</p>` : '');
+// The parts refresh() can redraw on their own, and what each one shows.
+const parts = (): [id: string, html: string][] => [['#rate-count', countHTML()], ['#rate-confirm', confirmHTML()], ['#rate-log', logHTML(false)],
+  queue[0] ? ['#rate-has', hasHTML(queue[0])] : ['#rate-end', endHTML()]];
+let drawn = new Map<string, string>();
+// Shows what became of a score without drawing the card again, so nothing moves under a rider who is still rating.
+function refresh(): void {
+  if (stopped) { draw(); return; }
+  const put = (id: string, html: string): void => {
+    if (drawn.get(id) === html) return;
+    drawn.set(id, html);
+    const el = $(id);
+    const f = el.contains(document.activeElement) ? document.activeElement as HTMLElement : null;
+    el.innerHTML = html;
+    if (f) (el.querySelector<HTMLElement>(`[data-key="${f.dataset['key']}"]`) ?? page.querySelector<HTMLElement>('#rate-confirm button, .rate-scale button, #rate-end .btn'))?.focus({ preventScroll: true });
+  };
+  for (const [id, html] of parts()) put(id, html);
+  if (!queue[0]) return;
+  const b = $<HTMLButtonElement>('[data-undo]'), had = document.activeElement === b;
+  b.disabled = !done.length;
+  if (had && b.disabled) page.querySelector<HTMLElement>('.rate-scale button')?.focus({ preventScroll: true });
+}
+
 // Redraw, keeping keyboard focus on the same control (or the first score button) if it was on this page.
 function draw(): void {
   const f = page.contains(document.activeElement) ? document.activeElement as HTMLElement : null; // a button, or a link like the poster
-  const again = f?.matches('button') && (f.dataset.v ? `[data-v="${f.dataset.v}"]` : 'skip' in f.dataset ? '[data-skip]' : 'undo' in f.dataset ? '[data-undo]' : null);
+  const again = f && (f.dataset.v ? `[data-v="${f.dataset.v}"]` : 'skip' in f.dataset ? '[data-skip]' : 'undo' in f.dataset ? '[data-undo]' : f.dataset['key'] ? `[data-key="${f.dataset['key']}"]` : null);
   paint();
   if (f) ((again && page.querySelector<HTMLElement>(`${again}:not(:disabled)`)) || page.querySelector<HTMLElement>('.rate-scale button, .rate-done .btn'))?.focus({ preventScroll: true });
 }
@@ -76,7 +145,7 @@ function paint(): void {
     <section class="rate-head">
       <div><h1>Rapid rating</h1>
         <p class="hint">Shows you've finished but never scored, most recent first. Rated ones leave the line.</p></div>
-      <p class="rate-count"><b>${queue.length}</b> to rate${done.length ? `<span> · ${done.length} rated now</span>` : ''}</p>
+      <p class="rate-count" id="rate-count">${countHTML()}</p>
     </section>
     ${e && m ? `
     <div class="rate-stage"><article class="rate-card${nsfw(m)}" style="--c:${tint(m, 'var(--platform)')}">
@@ -86,6 +155,7 @@ function paint(): void {
         <h2>${esc(title(m))}</h2>
         ${m.title?.romaji && m.title.romaji !== title(m) ? `<p class="rate-alt">${esc(m.title.romaji)}</p>` : ''}
         <p class="hint">Finished ${finishedOn(e).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}${m.averageScore ? ` · AniList average ${m.averageScore}%` : ''}</p>
+        <div id="rate-has">${hasHTML(e)}</div>
         ${m.genres?.length ? `<div class="tags">${m.genres.slice(0, 4).map(g => `<span class="tag">${esc(g)}</span>`).join('')}</div>` : ''}
         <div class="rate-scale" role="group" aria-label="Your score" style="--n:${steps.length}">
           ${steps.map(s => `<button type="button" data-v="${s.value}" aria-label="Score ${s.value}" aria-keyshortcuts="${s.key}"><b>${esc(s.label)}</b></button>`).join('')}
@@ -103,11 +173,11 @@ function paint(): void {
     : `<section class="rate-done">
       <span class="roundel" aria-hidden="true">終</span>
       <h2>End of the line</h2>
-      <p class="hint">${done.length ? `You rated ${done.length} ${done.length === 1 ? 'show' : 'shows'}. ` : ''}Every show you've finished has a score. Your scores sharpen the picks on For you.</p>
-      <p><a class="btn" href="foryou.html">See what fits you</a> ${done.length ? '<button class="btn ghost" type="button" data-undo>Undo last</button>' : ''}</p>
+      <div id="rate-end">${endHTML()}</div>
     </section>`}
-    ${done.length ? `<section class="rate-log"><h3>Punched just now</h3><div>${done.slice(0, 12).map((x, i) => `
-      <a href="anime.html?id=${x.e.media.id}" class="${i === 0 ? 'new' : ''}${nsfw(x.e.media)}" title="${esc(title(x.e.media))}" aria-label="${esc(`${title(x.e.media)}, rated ${label(x.v)}`)}"><img src="${cover(x.e.media)}" alt="" loading="lazy"><b>${esc(label(x.v))}</b></a>`).join('')}</div></section>` : ''}`;
+    <div id="rate-confirm">${confirmHTML()}</div>
+    <div id="rate-log">${logHTML(true)}</div>`;
+  drawn = new Map(parts());
 }
 
 // The login changed under the page: what it shows and what it has queued belong to an account that is no longer signed
@@ -148,11 +218,13 @@ function stop(first?: Job): void {
 function send(e: Entry, v: number): void {
   const job: Job = { e, v, n: e.seq = (e.seq || 0) + 1, at: given++ };
   waiting.push(job);
+  results.delete(e); // rated again: what was found out about the last one is history
   pending++;
   busy();
   saving = saving.then(async () => {
     if (!waiting.includes(job)) return; // dropped by stop() while it waited its turn (and already counted down)
     waiting = waiting.filter(j => j !== job);
+    sending = job;
     try {
       // an undo given while its score was on its way, whose answer was then lost: find out first (sendUndo())
       if (!v && e.unsure && !await sendUndo(job)) return;
@@ -160,8 +232,8 @@ function send(e: Entry, v: number): void {
       const before = e.unsure === undefined ? e.saved ?? 0 : undefined;
       await saveScore(e.media.id, v, owner, before === undefined ? {} : { before })
         // confirmed: what AniList has now, whatever an earlier change left unsure (scores go out one at a time)
-        .then(() => { e.saved = v; e.unsure = undefined; }, err => failed(job, err));
-    } finally { pending--; busy(); if (stopped) draw(); }
+        .then(() => { e.saved = v; e.unsure = undefined; }, err => { sending = undefined; failed(job, err); });
+    } finally { pending--; sending = undefined; busy(); refresh(); }
   });
 }
 // An undo that was given while its score was still on its way, and that score's answer was lost: AniList may have it, or
@@ -200,7 +272,7 @@ function failed(job: Job, err: unknown): void {
     maybe.set(e, job);
     if (e.seq !== n) return; // that newer change decides what it ends up as
     if (stopped || changed()) { if (stopped) draw(); else stop(); return; }
-    toast(`AniList didn't confirm ${job.v ? `${title(e.media)}'s score` : `the undo for ${title(e.media)}`}, so it may or may not be saved. Nothing is sent again by itself.`);
+    toast(`AniList didn't confirm ${job.v ? `${title(e.media)}'s score` : `the undo for ${title(e.media)}`}, so it may or may not be saved. It's listed below to check; nothing is sent again by itself.`);
     say(`${title(e.media)} may not be saved.`);
     return;
   }
@@ -247,13 +319,16 @@ function undo(): void {
 // another (given somewhere else), so it is left as it is. A read that fails, or can't say, undoes nothing.
 async function undoUnsure(x: { e: Entry; v: number }): Promise<void> {
   const { e } = x, id = e.media.id;
-  if (checking.has(e)) return;
+  if (checking.has(e)) { toast(`Still checking ${title(e.media)} with AniList.`); return; }
   checking.add(e);
+  refresh();
   say(`Checking ${title(e.media)} with AniList first.`);
   const r = await checkList([id]);
   checking.delete(e);
   if (r.accountChanged || changed()) { stop(); return; }
-  if (stopped || !done.includes(x) || e.unsure === undefined) return; // moved on meanwhile
+  if (stopped) return;
+  refresh();
+  if (!done.includes(x) || e.unsure === undefined) return; // moved on meanwhile
   const score = r.list?.get(id)?.score;
   if (!r.list || typeof score !== 'number') { toast(`Couldn't check ${title(e.media)} with AniList, so nothing was undone. Try again in a moment.`); return; }
   e.unsure = undefined;
@@ -278,6 +353,58 @@ async function undoUnsure(x: { e: Entry; v: number }): Promise<void> {
     say(`${title(e.media)} kept AniList's ${label(score)}.`);
   }
 }
+// What a fresh read found out about a score (or an undo, 0) AniList never confirmed: `now` is the score it has, null if
+// the show isn't on the list any more. Saved: it counts as rated. Not saved: it isn't, and Rate again puts it back on
+// the line; nothing does that by itself. Another score, or an undo that wasn't saved: left as AniList has it. The show
+// that's up never changes under the rider for any of it.
+function found(e: Entry, now: number | null): string {
+  const v = e.unsure ?? 0, saved = now === v, at = maybe.get(e)?.at ?? 0;
+  e.unsure = undefined;
+  e.saved = now ?? 0;
+  if (!saved) done = done.filter(x => x.e !== e);
+  const said = v ? foundOut({ change: { sent: { score: v } }, outcome: saved ? 'saved' : now === 0 ? 'not-saved' : 'differs', now: now === null ? null : { score: now } }, label)
+    : saved ? 'Undone: AniList has no score for it.' : now === null ? "It isn't on your list any more, so there is no score to undo." : `Not undone: AniList has ${label(now)} for it.`;
+  results.set(e, { at, said, again: !!v && now === 0 });
+  return said;
+}
+// Check list for every score still to confirm: one fresh read as this account, which sends nothing. The rider can go on
+// rating meanwhile; a show given another score since is left to that one.
+async function checkScores(): Promise<void> {
+  const asked = unsureJobs().filter(j => !checking.has(j.e)).map(({ e }) => ({ e, seq: e.seq }));
+  if (!asked.length) return;
+  for (const { e } of asked) checking.add(e);
+  refresh();
+  $('#rate-live').textContent = 'Checking your list.';
+  const r = await checkList(asked.map(x => x.e.media.id));
+  for (const { e } of asked) checking.delete(e);
+  if (r.accountChanged || changed()) { stop(); return; }
+  if (stopped) return;
+  const said: string[] = [];
+  let left = 0;
+  for (const { e, seq } of asked) {
+    if (e.seq !== seq || e.unsure === undefined) continue;
+    const entry = r.list?.get(e.media.id), score = !r.list ? undefined : entry ? entry.score : null;
+    if (score === undefined || (entry && typeof score !== 'number')) { left++; continue; }
+    said.push(`${title(e.media)}: ${found(e, score)}`);
+  }
+  refresh();
+  const still = left ? `Couldn't check ${left === 1 ? 'one score' : `${left} scores`} just now, so ${left === 1 ? 'it' : 'they'} may or may not be saved. Try again in a moment.` : '';
+  if (said.length > 1 || (said.length && still)) toast([`Checked ${said.length} ${said.length === 1 ? 'score' : 'scores'}.`, still].filter(Boolean).join(' '));
+  else toast(said[0] ?? (still || 'Nothing is left to check.'));
+  $('#rate-live').textContent = [...said, still].filter(Boolean).join(' ');
+}
+// Found out about by the one automatic check or another read, here or in another tab. A show a check here is asking
+// about, or with a newer change on its way, is left to that.
+changes.on({ settled: s => {
+  if (stopped || !owner || changed() || s.change.rider !== owner.riderId) return;
+  const e = [...maybe.keys()].find(x => x.media.id === s.change.media), score = s.now ? s.now.score : null;
+  if (!e || e.unsure === undefined || e.unsure !== s.change.sent.score) return;
+  toldHere(s);
+  if (checking.has(e) || moving(e) || score === undefined) return;
+  const said = found(e, s.now ? score ?? 0 : null);
+  refresh();
+  $('#rate-live').textContent = `${title(e.media)}: ${said}`;
+} });
 function skip(): void {
   if (queue.length < 2) return;
   queue.push(queue.shift()!); // there are at least two
@@ -294,6 +421,17 @@ page.addEventListener('click', ev => {
   else if (v) rate(+v);
   else if ('skip' in b.dataset) skip();
   else if ('undo' in b.dataset) undo();
+  else if ('check' in b.dataset) { if (changed()) stop(); else void checkScores(); }
+  else if ('away' in b.dataset) { results.clear(); draw(); }
+  else if (b.dataset['again']) {
+    const e = [...results.keys()].find(x => x.media.id === Number(b.dataset['again']));
+    if (!e) return;
+    results.delete(e);
+    queue.unshift(e);
+    draw();
+    page.querySelector<HTMLElement>('.rate-scale button')?.focus({ preventScroll: true });
+    say(`${title(e.media)} is back on the line.`);
+  }
   else if (jump) { queue.unshift(...queue.splice(+jump, 1)); draw(); say(''); }
 });
 addEventListener('keydown', ev => {

@@ -1,5 +1,5 @@
 // Rapid rating: scores go out one at a time and in order, an undo takes one back, one AniList refused returns to the
-// line, one whose answer never came stays rated and is checked before an undo, and none of them can land on another
+// line, one whose answer never came is listed to confirm (not counted as rated) and is checked before an undo, and none of them can land on another
 // account.
 import { test, expect, settled } from './fixtures.mjs';
 
@@ -11,6 +11,7 @@ const stopped = page => page.locator('.rate-stopped');
 // a fresh, account-checked read of some of your entries (Check list, the check before an undo, the automatic check)
 const checks = r => !r.mutation && r.fields?.includes('Viewer') && r.fields.includes('Page');
 const kept = page => page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('animetro.unconfirmed.')).map(k => JSON.parse(localStorage.getItem(k))));
+const toConfirm = page => page.locator('.rate-confirm');
 const unsaved = page => page.locator('.rate-unsaved li');
 // Rates with each key in turn and gives back the shows it rated, in that order.
 const rateAll = async (page, keys) => { const shows = []; for (const k of keys) { shows.push(await current(page).innerText()); await page.keyboard.press(k); } return shows; };
@@ -52,28 +53,31 @@ test('a score AniList refuses puts the show back and keeps the rest', async ({ s
   expect(await kept(page)).toEqual([]); // refused: nothing to find out
 });
 
-test('a score AniList saved but whose answer was lost stays rated, is sent once, and is kept to be checked', async ({ signIn, world, guard }) => {
+test('a score AniList saved but whose answer was lost is listed to confirm, not as rated, and is sent once', async ({ signIn, world, guard }) => {
   const page = await open(await signIn('rider'));
   world.lose('anilist', { match: saves, times: 1 }); // saved, then the answer is cut off after its headers
   const show = await current(page).innerText();
   await page.keyboard.press('9');
-  await expect(page.getByText(`AniList didn't confirm ${show}'s score, so it may or may not be saved. Nothing is sent again by itself.`)).toBeVisible();
+  await expect(page.getByText(`AniList didn't confirm ${show}'s score, so it may or may not be saved. It's listed below to check; nothing is sent again by itself.`)).toBeVisible();
   expect(scores(world)).toEqual([[9508, 9]]); // AniList has the score
   await expect(current(page)).not.toHaveText(show); // the line moved on
-  await expect(page.locator('.rate-count')).toContainText('3 to rate · 1 rated now');
+  await expect(page.locator('.rate-count')).toHaveText('3 to rate · 1 to confirm');
+  await expect(toConfirm(page).locator('li')).toHaveText([`${show} Your 9 may or may not be saved.`]);
+  await expect(page.locator('.rate-log')).toHaveCount(0);
   expect(await kept(page)).toEqual([expect.objectContaining({ rider: 101, media: 9508, sent: { score: 9 }, before: { score: 0 } })]);
   await page.keyboard.press('8'); // rating goes on
   await expect.poll(() => scores(world)).toEqual([[9508, 9], [9509, 8]]);
+  await expect(page.locator('.rate-count')).toHaveText('2 to rate · 1 rated now · 1 to confirm');
   expect(guard.requests('anilist', saves)).toHaveLength(2);
 });
 
-test('a score that failed with a 5xx may be saved: it stays rated, as one whose answer was lost', async ({ signIn, world }) => {
+test('a score that failed with a 5xx may be saved: it is listed to confirm, as one whose answer was lost', async ({ signIn, world }) => {
   const page = await open(await signIn('rider'));
   world.fail('anilist', { status: 500, body: '{"errors":[{"message":"Internal Server Error","status":500}],"data":null}', match: saves, times: 1 });
   const show = await current(page).innerText();
   await page.keyboard.press('8');
   await expect(page.getByText(`AniList didn't confirm ${show}'s score`)).toBeVisible();
-  await expect(page.locator('.rate-count')).toContainText('3 to rate · 1 rated now');
+  await expect(page.locator('.rate-count')).toHaveText('3 to rate · 1 to confirm');
   expect(world.writes).toEqual([]); // AniList never ran it, though the page can't know that
   expect((await kept(page)).map(c => c.media)).toEqual([9508]);
 });
@@ -193,6 +197,147 @@ test('score, undo, score again and undo while the first answer is lost: the late
   await expect(page.locator('.rate-count')).toContainText('4 to rate');
   expect(guard.requests('anilist', checks)).toHaveLength(0);
   await expect.poll(() => kept(page)).toEqual([]); // the confirmed 8 made the lost 9 moot, and the undo was confirmed
+});
+
+// Scores still to confirm: one Check list for all of them, which sends nothing, while rating goes on.
+const FAILED = { status: 500, body: '{"errors":[{"message":"Internal Server Error","status":500}],"data":null}' };
+const unsure = r => r.mutation && [9508, 9509, 9510].includes(r.variables.id);
+
+test('Check list finds out about them together: saved counts as rated, not saved waits for Rate again, another score is left alone', async ({ signIn, world, guard }) => {
+  const page = await open(await signIn('rider'));
+  world.lose('anilist', { match: unsure, times: 2 }); // 9508 and 9509: saved, answers lost
+  const shows = await rateAll(page, ['9', '8']);
+  await expect(page.locator('.rate-count')).toHaveText('2 to rate · 2 to confirm');
+  world.fail('anilist', { ...FAILED, match: saves, times: 1 }); // 9510 never gets there
+  shows.push(...await rateAll(page, ['7']));
+  await expect(page.locator('.rate-count')).toHaveText('1 to rate · 3 to confirm');
+  world.accounts.rider.entries.get(9509).score = 4; // scored again on another device
+  const last = await current(page).innerText(), held = world.hold('anilist', { match: checks });
+  await toConfirm(page).getByRole('button', { name: 'Check list' }).focus();
+  await page.keyboard.press('Enter');
+  await held.arrived();
+  await expect(toConfirm(page).getByRole('button', { name: 'Checking…' })).toHaveAttribute('aria-disabled', 'true');
+  await expect(toConfirm(page).getByRole('button')).toBeFocused();
+  held.release();
+  await expect(toConfirm(page).locator('li')).toHaveText([
+    `${shows[0]} Saved: AniList has a score of 9.`,
+    `${shows[1]} AniList has a score of 4 now, not your score of 8. It was left as it is.`,
+    `${shows[2]} Not saved: AniList still has no score for it.Rate again`]);
+  await expect(page.locator('.rate-count')).toHaveText('1 to rate · 1 rated now');
+  await expect(current(page)).toHaveText(last); // the line never moved
+  expect(guard.requests('anilist', checks).map(r => r.variables.ids)).toEqual([[9508, 9509, 9510]]);
+  expect(guard.requests('anilist', saves)).toHaveLength(3); // the check sent nothing
+  await toConfirm(page).getByRole('button', { name: 'Rate again' }).click();
+  await expect(current(page)).toHaveText(shows[2]);
+  await expect(page.locator('.rate-scale button').first()).toBeFocused();
+  expect(guard.requests('anilist', saves)).toHaveLength(3); // nor does that, until it's scored
+  await page.keyboard.press('6');
+  await expect.poll(() => scores(world)).toEqual([[9508, 9], [9509, 8], [9510, 6]]);
+  await expect(page.locator('.rate-count')).toHaveText('1 to rate · 2 rated now');
+  await toConfirm(page).getByRole('button', { name: 'Done' }).click();
+  await expect(toConfirm(page)).toHaveCount(0);
+  await page.keyboard.press('u'); // the 6, then the 9; never the 4 from the other device
+  await page.keyboard.press('u');
+  await page.keyboard.press('u');
+  await expect.poll(() => scores(world)).toEqual([[9508, 9], [9509, 8], [9510, 6], [9510, 0], [9508, 0]]);
+  expect(world.accounts.rider.entries.get(9509).score).toBe(4);
+});
+
+test('rating goes on while a check waits, and a show scored again meanwhile is left to that score', async ({ signIn, world, guard }) => {
+  const page = await open(await signIn('rider'));
+  world.lose('anilist', { match: saves, times: 1 });
+  await rateAll(page, ['9']);
+  await expect(page.locator('.rate-count')).toHaveText('3 to rate · 1 to confirm');
+  const held = world.hold('anilist', { match: checks });
+  await toConfirm(page).getByRole('button', { name: 'Check list' }).click();
+  await held.arrived();
+  await rateAll(page, ['8', '7']);
+  await expect.poll(() => scores(world)).toEqual([[9508, 9], [9509, 8], [9510, 7]]);
+  await expect(page.locator('.rate-count')).toHaveText('1 to rate · 2 rated now · 1 to confirm');
+  held.release();
+  await expect(page.locator('.rate-count')).toHaveText('1 to rate · 3 rated now');
+  expect(guard.requests('anilist', saves)).toHaveLength(3);
+});
+
+test('a check that can\'t be answered leaves them to confirm', async ({ signIn, world }) => {
+  const { page, show } = await lostScore(signIn, world);
+  world.fail('anilist', { ...FAILED, match: checks, times: 1 });
+  await toConfirm(page).getByRole('button', { name: 'Check list' }).click();
+  await expect(page.getByText("Couldn't check one score just now, so it may or may not be saved. Try again in a moment.", { exact: true }).last()).toBeVisible();
+  await expect(toConfirm(page).locator('li')).toHaveText([`${show} Your 9 may or may not be saved.`]);
+  expect(await kept(page)).toHaveLength(1);
+});
+
+test('the one automatic check settles it on the page, without moving the line or the focus', async ({ signIn, world, guard }) => {
+  const { page, show } = await lostScore(signIn, world);
+  const now = await current(page).innerText(), eight = page.locator('[data-v="8"]');
+  await eight.focus();
+  await page.clock.fastForward(10_000);
+  await expect(toConfirm(page).locator('li')).toHaveText([`${show} Saved: AniList has a score of 9.`]);
+  await expect(page.locator('.rate-count')).toHaveText('3 to rate · 1 rated now');
+  await expect(current(page)).toHaveText(now);
+  await expect(eight).toBeFocused();
+  expect(guard.requests('anilist', checks)).toHaveLength(1);
+  expect(guard.requests('anilist', saves)).toHaveLength(1);
+});
+
+test('an undo whose answer is lost and that AniList never ran: its score is shown, and nothing is sent by itself', async ({ signIn, world, guard }) => {
+  const page = await open(await signIn('rider'));
+  const [show] = await rateAll(page, ['9']);
+  await expect.poll(() => scores(world)).toEqual([[9508, 9]]);
+  world.fail('anilist', { ...FAILED, match: saves, times: 1 });
+  await page.keyboard.press('u');
+  await expect(toConfirm(page).locator('li')).toHaveText([`${show} Your undo may or may not be saved: AniList had 9.`]);
+  await toConfirm(page).getByRole('button', { name: 'Check list' }).click();
+  await expect(toConfirm(page).locator('li')).toHaveText([`${show} Not undone: AniList has 9 for it.`]);
+  await expect(current(page)).toHaveText(show);
+  await expect(page.locator('.rate-has')).toHaveText('AniList has 9 for it now.');
+  expect(guard.requests('anilist', saves)).toHaveLength(2);
+});
+
+test('the end of the line doesn\'t say every show has a score while one is to confirm or wasn\'t saved', async ({ signIn, world }) => {
+  const page = await open(await signIn('rider'));
+  world.fail('anilist', { ...FAILED, match: saves, times: 1 });
+  const [first] = await rateAll(page, ['1', '2', '3', '4']);
+  const end = page.locator('.rate-done');
+  await expect(end).toContainText("You rated 3 shows. One show's score isn't confirmed yet: check below.");
+  await expect(end).not.toContainText('Every show');
+  await toConfirm(page).getByRole('button', { name: 'Check list' }).click();
+  await expect(end).toContainText("You rated 3 shows. One score wasn't saved: you can rate it again below.");
+  await toConfirm(page).getByRole('button', { name: 'Rate again' }).click();
+  await expect(current(page)).toHaveText(first);
+  await page.keyboard.press('5');
+  await expect(end).toContainText("You rated 4 shows. Every show you've finished has a score.");
+  expect(world.accounts.rider.entries.get(9508).score).toBe(5);
+});
+
+test('another account signing in during a check stops the page; what was asked is listed, not guessed', async ({ signIn, context, world, guard }) => {
+  const { page, show } = await lostScore(signIn, world);
+  page.on('dialog', d => void d.dismiss());
+  const held = world.hold('anilist', { match: r => checks(r) || saves(r) });
+  await toConfirm(page).getByRole('button', { name: 'Check list' }).click();
+  await rateAll(page, ['8']); // on its way, so the page stays up when the login changes
+  await held.arrived(2);
+  await signInElsewhere(context, world, 'other');
+  await expect(stopped(page)).toContainText('Your AniList login changed');
+  held.release();
+  await expect(stopped(page).locator('.rate-sending')).toHaveCount(0);
+  await expect(page.locator('.rate-maybe li')).toHaveText([`${show} · your 9`]);
+  expect((await kept(page)).map(c => [c.rider, c.media])).toEqual([[101, 9508]]);
+  expect(guard.requests('anilist', saves)).toHaveLength(2);
+});
+
+test('scores to confirm fit a 360 px window', async ({ signIn, world }) => {
+  const page = await signIn('rider');
+  await page.setViewportSize({ width: 360, height: 740 });
+  await open(page);
+  world.fail('anilist', { ...FAILED, match: saves, times: 2 });
+  await rateAll(page, ['9', '8']);
+  await expect(page.locator('.rate-count')).toHaveText('2 to rate · 2 to confirm');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
+  await toConfirm(page).getByRole('button', { name: 'Check list' }).click();
+  await expect(toConfirm(page).getByRole('button', { name: 'Rate again' })).toHaveCount(2);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
 });
 
 test('rating everything reaches the end of the line', async ({ signIn, world }) => {
