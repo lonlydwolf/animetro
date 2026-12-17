@@ -38,10 +38,10 @@
     "@fontsource/dotgothic16": "5.3.2",
     "@fontsource/zen-kaku-gothic-new": "5.3.2",
     "@playwright/test": "1.66.0",
-    "eslint": "^10.14.0",
-    "globals": "^17.14.0",
-    "graphql": "16.15.0",
-    "typescript": "~6.0.3",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.0",
+    "graphql": "17.1.0",
+    "typescript": "~7.0.2",
     "typescript-eslint": "^8.75.0"
   },
   "overrides": {
