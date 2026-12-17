@@ -36,7 +36,6 @@ for (const [path, texts] of Object.entries(PAGES)) {
 // too wide for the large account at 360 px, and why
 const WIDE = {
   'index.html': "the greeting doesn't wrap a 20-letter username", 'foryou.html': "the heading doesn't wrap a 20-letter username",
-  'pass.html': "a station stamp's tooltip sticks out past the edge",
 };
 // The lists that break layouts: none, a very long one with a long name, and one that can only be read.
 for (const [account, width] of [['empty', 360], ['large', 360], ['reader', 768]]) {
