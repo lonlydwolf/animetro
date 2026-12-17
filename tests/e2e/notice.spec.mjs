@@ -297,14 +297,17 @@ test('two tabs: the one in use says what the other\'s list found out', async ({ 
 });
 
 // The automatic check and the page's own list can be on their way together: whichever answers first, it's said once.
-for (const [first, late] of [['the list', checks], ['the check', lists]]) {
+// Both wait until both are on their way: a list that answers before the check has left settles the change, and spares it.
+for (const [first, sooner, later] of [['the list', lists, checks], ['the check', checks, lists]]) {
+  const both = world => [sooner, later].map(match => world.hold('anilist', { match, times: 1 }));
   test(`Rapid rating, ${first} answering first: one notice, at most one check`, async ({ signIn, world, guard }) => {
     world.accounts.rider.entries.get(9508).score = 7;
-    const page = await signIn('rider', left(SCORE)), held = world.hold('anilist', { match: late, times: 1 });
+    const page = await signIn('rider', left(SCORE)), [one, other] = both(world);
     await page.goto('/rate.html');
-    await held.arrived();
+    await Promise.all([one.arrived(), other.arrived()]);
+    one.release();
     await expect(notice(page)).toHaveCount(1);
-    held.release();
+    other.release();
     await settled(page);
     await page.waitForTimeout(200);
     await expect(notice(page)).toHaveText([/AniList has a score of 7 now, not your score of 9\./]);
@@ -312,11 +315,12 @@ for (const [first, late] of [['the list', checks], ['the check', lists]]) {
   });
 
   test(`Home, ${first} answering first: the card says it, no notice does`, async ({ signIn, world, guard }) => {
-    const page = await signIn('rider', left(PLUS)), held = world.hold('anilist', { match: late, times: 1 });
+    const page = await signIn('rider', left(PLUS)), [one, other] = both(world);
     await page.goto('/index.html');
-    await held.arrived();
+    await Promise.all([one.arrived(), other.arrived()]);
+    one.release();
     await expect.poll(() => kept(page)).toBe(0);
-    held.release();
+    other.release();
     await expect(page.locator(`.ride[data-id="${ID.harbor}"] .unsure`)).toHaveText('Not saved: AniList still has Watching, ep 4, not episode 5.');
     await settled(page);
     await page.waitForTimeout(200);
