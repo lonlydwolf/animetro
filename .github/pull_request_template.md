@@ -2,6 +2,10 @@
 
 <!-- One change per pull request; say what and why. -->
 
+## Screenshots
+
+<!-- Can people see the change? Show it before and after: same page, account, window width and theme, so the change is the only difference. A short video only when movement or a series of steps is the point. Made-up accounts only. Nothing to see? Delete this section. -->
+
 ## Checks
 
 - [ ] `npm run typecheck`, `npm run lint` and `npm test` pass
