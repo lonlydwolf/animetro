@@ -14,7 +14,7 @@ import { recapOn, setRecap } from '../episodes/recap.js';
 import { holdFocus, refocus } from './focus.js';
 import { refreshes } from './refresh.js';
 import { changes, openChanges, saveChecked, setsEntry, nextEpisode, markCompleted, watchingLists, watchPending, type Fields, type Settled, type Unconfirmed, type WatchEntry, type WatchLists } from '../../backend/library/index.js';
-import { checkEntry, describeEntry, foundOut, mayBe, notSaved } from '../library/plan.js';
+import { checkEntry, describeEntry, foundOut, mayBe, notSaved, overtaken, sameEntry } from '../library/plan.js';
 import { toldHere } from '../library/notice.js';
 
 header();
@@ -25,7 +25,8 @@ let saves = 0; // +1 saves (and checks) started; a refresh that overlaps one is 
 // Changes AniList never confirmed: the shows with one open as the page last drew them, and what was found out about
 // those that weren't saved as you set them (kept on the card until you change the show again).
 let open = new Map<number, Unconfirmed>(), drawn = false, outdated = false;
-const notes = new Map<number, { change: string; said: string }>();
+// again: two reads disagreed about it, so the card offers Check list as if it were still open.
+const notes = new Map<number, { change: string; said: string; again?: true }>();
 const late = new Map<number, Settled>(); // found out about by another read while a save or check of the show was on its way
 let loading: Promise<unknown> = Promise.resolve(); // the lists being asked for, which say what cards there are
 
@@ -50,6 +51,7 @@ function apply(d: WatchLists): void {
   riding = shown(d.riding);
   planning = shown(d.planning);
   paused = shown(d.paused); // most recently paused first
+  for (const [id, n] of notes) if (n.again) notes.delete(id); // these lists are newer than both reads
 }
 
 // Keeping Home current: ask AniList again after you've been away a while, or when a countdown reaches zero.
@@ -210,8 +212,8 @@ function ride({ e, r }: Row): string {
     : m.status === 'NOT_YET_RELEASED' ? 'Not aired yet'
     : r.airing ? 'Caught up'
     : 'Every episode watched';
-  const unsure = canWrite ? open.get(m.id) : undefined, note = notes.get(m.id), off = pending.has(m.id) ? ' disabled' : '';
-  const canPlus = canWrite && !unsure && (r.more || (!r.airing && total && progress < total));
+  const unsure = canWrite ? open.get(m.id) : undefined, note = notes.get(m.id), off = pending.has(m.id) ? ' disabled' : '', ask = unsure || (canWrite && note?.again);
+  const canPlus = canWrite && !ask && (r.more || (!r.airing && total && progress < total));
   return `
     <div class="ride${r.last ? ' is-last' : ''}${nsfw(m)}" style="--c:${tint(m, 'var(--platform)')}" data-id="${m.id}">
       <a class="ride-cover" href="anime.html?id=${m.id}"><img src="${cover(m)}" alt="" loading="lazy"></a>
@@ -220,8 +222,8 @@ function ride({ e, r }: Row): string {
         <div class="bar"><i style="width:${pct}%"></i></div>
         <p class="ride-status">Ep ${e.progress}${total ? ` / ${total}` : ''} · ${status}</p>
         ${next ? `<p class="ride-next">Ep ${next.episode} airs in <b data-at="${next.airingAt}">${countdown(next.airingAt - Date.now() / 1000)}</b></p>` : ''}
-        ${unsure ? `<p class="unsure">${esc(mayBe(unsure.sent))} <button class="tag" data-check${off}>↻ Check list</button></p>` : note ? `<p class="unsure">${esc(note.said)}</p>` : ''}
-        ${!r.left && !r.airing && canWrite && !unsure && e.status !== 'COMPLETED' ? `<button class="tag add" data-complete${off}>Mark completed</button>` : ''}
+        ${ask ? `<p class="unsure">${esc(unsure ? mayBe(unsure.sent) : note?.said)} <button class="tag" data-check${off}>↻ Check list</button></p>` : note ? `<p class="unsure">${esc(note.said)}</p>` : ''}
+        ${!r.left && !r.airing && canWrite && !ask && e.status !== 'COMPLETED' ? `<button class="tag add" data-complete${off}>Mark completed</button>` : ''}
         ${recapOn() && progress > 0 ? `<a class="ride-recap" href="anime.html?id=${m.id}&recap=1">Recap ↩</a>` : ''}
       </div>
       ${canPlus ? `<button class="ride-plus" data-plus aria-label="Watched episode ${progress + 1}"${off}>+1</button>` : ''}
@@ -250,11 +252,12 @@ async function check(id: number, button: HTMLButtonElement): Promise<void> {
   saves++;
   const hold = holdFocus(document, page, button);
   button.disabled = true;
-  const r = await checkEntry(id);
-  if (r.entry !== undefined) learn(id, r.entry);
-  if (r.settled && r.settled.outcome !== 'saved') notes.set(id, { change: r.settled.change.id, said: r.said });
-  const other = r.entry === undefined && !r.settled ? catchUp(id) : undefined;
-  toast(`${title(m)}: ${other ?? r.said}`);
+  const r = await checkEntry(id, () => late.get(id));
+  late.delete(id);
+  if (r.entry !== undefined) { learn(id, r.entry); notes.delete(id); }
+  if (r.again) notes.set(id, { change: r.again.change.id, said: r.said, again: true });
+  else if (r.settled && r.settled.outcome !== 'saved') notes.set(id, { change: r.settled.change.id, said: r.said });
+  toast(`${title(m)}: ${r.said}`);
   const at = `.ride[data-id="${id}"]`, to = hold.settle(focusKey, ['[data-check]', '[data-plus]', '[data-complete]', '.ride-title'].map(s => `${at} ${s}`));
   pending.delete(id);
   redraw();
@@ -280,7 +283,8 @@ async function clicked(ev: Event): Promise<void> {
     let saved: boolean;
     button.disabled = true;
     // the card shows your entry as it was when the page loaded: saved only if AniList still has it like that
-    const r = await saveChecked([{ id: m.id, seen: e, change }]);
+    const r = await saveChecked([{ id: m.id, seen: e, change }], { current: () => { const s = late.get(m.id); return !s || sameEntry(s.now, e); } });
+    const other = late.get(m.id);
     if (r.saved.has(m.id)) {
       e.progress = progress;
       if (finished) {
@@ -301,10 +305,14 @@ async function clicked(ev: Event): Promise<void> {
       learn(m.id, now);
       toast(`${title(m)} changed somewhere else: ${describeEntry(now)} now. Nothing was logged.`);
       saved = true; // redraw from it
+    } else if (r.stale && other) { // another read found something else meanwhile: held back
+      notes.set(m.id, { change: other.change.id, said: overtaken(other), again: true });
+      toast(`${title(m)}: ${overtaken(other)}`);
+      saved = true;
     } else {
-      const other = catchUp(m.id); // about an earlier change; said here too, as its card may be gone with it
-      toast([other && `${title(m)}: ${other}`, notSaved(r, change)].filter(Boolean).join(' '));
-      saved = !!other || r.unconfirmed.length > 0; // the card shows what was found out, or offers Check list
+      const said = catchUp(m.id); // about an earlier change
+      toast([said && `${title(m)}: ${said}`, notSaved(r, change)].filter(Boolean).join(' '));
+      saved = !!said || r.unconfirmed.length > 0; // the card shows what was found out, or offers Check list
     }
     // read focus just before the redraw; the clicked control falls back to the nearest one left on its card
     // (an airing show that just caught up loses its +1)

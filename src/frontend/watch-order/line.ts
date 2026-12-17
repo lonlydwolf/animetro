@@ -11,7 +11,7 @@ import { toast, fail, listNote } from '../shell/messages.js';
 import { findSeries, getLine, buildItinerary, ROLE, type Itinerary, type Junction, type Level, type LineStop, type Order, type Stop } from '../../backend/watch-order/index.js';
 import { lineCard, showCard } from '../sharing/share.js';
 import { addToPlanning, changes, checkList, openChanges, riderList, setsEntry, type Entry, type SavedEntry, type Settled } from '../../backend/library/index.js';
-import { planReport, planSlot, afterPlan, afterCheck } from '../library/plan.js';
+import { planReport, planSlot, afterPlan, afterCheck, sameEntry } from '../library/plan.js';
 import { toldHere } from '../library/notice.js';
 
 interface LineData {
@@ -167,7 +167,12 @@ async function check(): Promise<void> {
   planning = true;
   lock();
   const ids = [...d.uncertain];
-  const said = afterCheck(d, ids, await checkList(ids));
+  const r = await checkList(ids);
+  // another read found something else for these at the same time: neither is taken for what the list has now
+  const odd = late.filter(({ change: c, now }) => r.list && r.overtaken.some(o => o.id === c.id) && !sameEntry(r.list.get(c.media), now)).map(s => s.change.media);
+  late = late.filter(s => !odd.includes(s.change.media));
+  const plain = ids.filter(id => !odd.includes(id));
+  const said = [plain.length && afterCheck(d, plain, r), odd.length && `Two checks of your list just now disagree about ${odd.length === 1 ? nameOf(d, odd[0]!) : `${odd.length} shows`}. Check list again to see.`].filter(Boolean).join(' ');
   planning = false;
   const more = catchUp(d);
   render();
@@ -175,10 +180,10 @@ async function check(): Promise<void> {
   // a check that got no answer has nothing to add to what the other read found out
   toast(more.length && !d.uncertain.size ? more.join(' ') : [said, ...more].join(' '));
 }
+const nameOf = (d: LineData, id: number): string => title([...d.stops, ...d.transfers].find(x => x.id === id));
 // What a fresh read somewhere else found out about a show that is still uncertain here, and the sentence that says so.
 function hear(d: LineData, { change: { media: id }, now }: Settled): string {
-  const m = [...d.stops, ...d.transfers].find(x => x.id === id);
-  return `${title(m)}: ${afterCheck(d, [id], { list: new Map(now ? [[id, { mediaId: id, updatedAt: null, status: now.status ?? null, progress: now.progress ?? 0 }]] : []), accountChanged: false, settled: [] })}`;
+  return `${nameOf(d, id)}: ${afterCheck(d, [id], { list: new Map(now ? [[id, { mediaId: id, updatedAt: null, status: now.status ?? null, progress: now.progress ?? 0 }]] : []), accountChanged: false, settled: [], overtaken: [] })}`;
 }
 const catchUp = (d: LineData): string[] => { const l = late; late = []; return l.filter(s => d.uncertain.has(s.change.media)).map(s => hear(d, s)); };
 

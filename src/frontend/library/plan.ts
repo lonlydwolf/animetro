@@ -57,15 +57,30 @@ export function foundOut({ change: { sent, before }, outcome, now }: { change: P
   return now ? `AniList has ${has(sent, now, score)} now, not your ${intended(sent, score).replace(/^an? /, '')}. It was left as it is.`
     : `It isn't on your list any more, so AniList doesn't have your ${intended(sent, score).replace(/^an? /, '')}. Nothing was changed.`;
 }
+type Listed = Pick<Fields, 'status' | 'progress'> | Pick<MediaList, 'status' | 'progress'> | null | undefined;
+const inWords = (now: Listed): string => (now ? has({ progress: 0 }, now, String) : 'not on your list');
+/** Whether two reads found the same entry (or both none). */
+export const sameEntry = (a: Listed, b: Listed): boolean => (!a || !b ? !a && !b : a.status === b.status && (a.progress ?? 0) === (b.progress ?? 0));
+/** Why a save was held back: another read found something else on your list than the page showed. */
+export const overtaken = (other: Settled): string => `Another check of your list found ${inWords(other.now)}, so nothing was saved. Check list to see what it has now.`;
+const instead = (id: number, s: Settled) => ({ said: foundOut(s), entry: s.now ? { mediaId: id, updatedAt: null, status: s.now.status ?? null, progress: s.now.progress ?? 0 } : null, settled: s });
 // Check list for one show a page shows: one fresh read, as the account that clicked, that sends nothing (checkList()).
 // entry: what your list has now (null: it isn't on it), or undefined if that couldn't be learned, and then the change
 // stays unconfirmed. settled: what became of the change, if this read settled it.
-export async function checkEntry(id: number): Promise<{ said: string; entry?: Entry | null; settled?: Settled }> {
+// heard: what another read (the automatic check, another tab) found out about the change while this one was on its way.
+// It stands in for an answer that never came. If the two overlapped (overtaken) and disagree, which of them saw the list
+// last isn't known, so neither is taken for what it has now: again is that other one, and the page offers Check list once more.
+export async function checkEntry(id: number, heard: () => Settled | undefined = () => undefined): Promise<{ said: string; entry?: Entry | null; settled?: Settled; again?: Settled }> {
   const r = await checkList([id]);
   if (r.accountChanged) return { said: NOT_CHECKED };
-  if (!r.list) return { said: "Still couldn't check your list, so it may or may not be saved. Check again in a moment." };
+  const other = r.settled.length ? undefined : heard();
+  if (!r.list) return other ? instead(id, other) : { said: "Still couldn't check your list, so it may or may not be saved. Check again in a moment." };
   const entry = r.list.get(id) ?? null, settled = r.settled.filter(s => setsEntry(s.change)).at(-1);
   const readable = !entry || (isListStatus(entry.status) && Number.isInteger(entry.progress));
+  if (other && !readable) return instead(id, other);
+  const same = other && sameEntry(entry, other.now);
+  if (other && !same && r.overtaken.some(c => c.id === other.change.id)) return { said: `Two checks of your list just now disagree: ${inWords(entry)}, or ${inWords(other.now)}. Check list again to see which it is.`, again: other };
+  if (other && same) return { said: foundOut(other), entry, settled: other };
   return {
     said: settled ? foundOut(settled) : readable ? `Checked: ${entry ? `AniList has ${has({ progress: 0 }, entry, String)}` : "it isn't on your list"}.` : "Checked, but AniList didn't say what it is on your list. Check again in a moment.",
     ...(readable ? { entry } : {}), ...(settled ? { settled } : {}),

@@ -19,7 +19,7 @@ import { holdFocus, refocus } from '../home/focus.js';
 import { memo } from './memo.js';
 import { changes, openChanges, saveChecked, setsEntry, watchPending, riderList, nextEpisode, watchedUpTo, chooseStatus, listHistory, finishOdds, type Change, type Entry, type SavedEntry, type Settled } from '../../backend/library/index.js';
 import { getAnime, streamingEpisodes, siteLinks, youtubeId, type AnimeMedia, type SiteLink } from '../../backend/anime/index.js';
-import { checkEntry, foundOut, mayBe, notSaved, describeEntry } from '../library/plan.js';
+import { checkEntry, foundOut, mayBe, notSaved, describeEntry, overtaken, sameEntry } from '../library/plan.js';
 import { toldHere } from '../library/notice.js';
 import { jinglesOn, setJingles, onJinglesChange, findThemes, pickSource, withoutOgg, unplayable, lengthTrusted, type CanPlay, type Source, type Theme, type Themes } from '../../backend/jingles/index.js';
 
@@ -37,7 +37,7 @@ const isStatus = (s: string): s is MediaListStatus => Object.hasOwn(STATUS, s);
 let media: AnimeMedia | undefined, entry: Entry | SavedEntry | undefined, user: Rider | null = null;
 // What was found out about a change AniList never confirmed, if it wasn't saved as you set it: said beside the controls
 // until you change the show again.
-let note = '';
+let note = '', again = false; // again: two reads disagreed, so it offers Check list as if the change were still open
 let listError: unknown; // who you are or your list couldn't be read, so the page is read-only
 
 async function boot(): Promise<void> {
@@ -219,14 +219,14 @@ function renderListControls(): void {
   // total = episodes out so far, for the stepper; only a known final count completes the show (backend/library)
   const total = m.episodes || (m.nextAiringEpisode ? m.nextAiringEpisode.episode - 1 : 0);
   // a change AniList never confirmed: what your list has isn't known, so there's Check list and nothing to change yet
-  const unsure = openChanges().get(id), off = unsure || saving ? ' disabled' : '';
+  const unsure = openChanges().get(id), ask = unsure || again, off = ask || saving ? ' disabled' : '';
   el.innerHTML = `
     <select id="status" aria-label="List status"${off}>
       <option value="">Add to list…</option>
       ${Object.entries(STATUS).map(([k, v]) => `<option value="${k}"${entry?.status === k ? ' selected' : ''}>${v}</option>`).join('')}
     </select>
-    ${entry ? `<span class="stepper">Ep ${entry.progress}${total ? ` / ${total}` : ''}${entry.progress !== undefined && (entry.progress ?? 0) < Math.min(total || Infinity, airedCount(m) ?? Infinity) && !unsure ? ` <button id="plus" aria-label="Watched one more episode"${off}>+1</button>` : ''}</span>` : ''}
-    ${unsure ? `<span class="unsure">${esc(mayBe(unsure.sent))} <button class="tag" id="check"${saving ? ' disabled' : ''}>↻ Check list</button></span>` : note ? `<span class="unsure">${esc(note)}</span>` : ''}`;
+    ${entry ? `<span class="stepper">Ep ${entry.progress}${total ? ` / ${total}` : ''}${entry.progress !== undefined && (entry.progress ?? 0) < Math.min(total || Infinity, airedCount(m) ?? Infinity) && !ask ? ` <button id="plus" aria-label="Watched one more episode"${off}>+1</button>` : ''}</span>` : ''}
+    ${ask ? `<span class="unsure">${esc(unsure ? mayBe(unsure.sent) : note)} <button class="tag" id="check"${saving ? ' disabled' : ''}>↻ Check list</button></span>` : note ? `<span class="unsure">${esc(note)}</span>` : ''}`;
   const check = $maybe<HTMLButtonElement>('#check');
   if (check) check.onclick = () => void recheck();
   $<HTMLSelectElement>('#status').onchange = e => {
@@ -253,7 +253,7 @@ async function save(change: Change): Promise<void> {
   late = undefined;
   note = '';
   const back = lockControls(document.activeElement);
-  const r = await saveChecked([{ id, seen: entry, change }]);
+  const r = await saveChecked([{ id, seen: entry, change }], { current: () => !late || sameEntry(late.now, entry) });
   const now = r.saved.get(id);
   if (now) {
     entry = now;
@@ -262,13 +262,17 @@ async function save(change: Change): Promise<void> {
   } else if (r.changed.has(id)) {
     entry = r.changed.get(id) || undefined;
     toast(`Your list changed somewhere else: this show is ${describeEntry(entry)} now. Nothing was changed here.`);
+  } else if (r.stale && late) { // another read found something else meanwhile: held back
+    note = overtaken(late);
+    again = true;
+    toast(note);
   } else {
     if (late) hear(late);
     toast([late && foundOut(late), notSaved(r, change)].filter(Boolean).join(' '));
   }
   saving = false;
   redrawEntry();
-  if (r.unconfirmed.length) back(); // the control you used is off now: go to Check list, not to the top of the page
+  if (r.unconfirmed.length || again) back(); // the control you used is off now: go to Check list, not to the top of the page
 }
 // The controls go off while a save or a check is on its way. Returns what puts focus back on them after the redraw, if
 // it was on `from` and you haven't moved it since.
@@ -292,10 +296,10 @@ async function recheck(): Promise<void> {
   saving = true;
   late = undefined;
   const back = lockControls(document.activeElement);
-  const r = await checkEntry(id);
-  if (r.entry !== undefined) entry = r.entry ?? undefined;
-  if (r.settled) note = r.settled.outcome === 'saved' ? '' : r.said;
-  if (r.entry === undefined && !r.settled && late) { hear(late); toast(foundOut(late)); } else toast(r.said);
+  const r = await checkEntry(id, () => late);
+  if (r.entry !== undefined) { entry = r.entry ?? undefined; note = ''; again = false; }
+  if (r.again) { note = r.said; again = true; } else if (r.settled && r.settled.outcome !== 'saved') note = r.said;
+  toast(r.said);
   saving = false;
   redrawEntry();
   back();
@@ -312,6 +316,7 @@ changes.on({ settled: s => {
 function hear(s: Settled): void {
   entry = s.now ? { ...entry, mediaId: id, updatedAt: entry?.updatedAt ?? null, status: s.now.status ?? null, progress: s.now.progress ?? 0 } : undefined;
   note = s.outcome === 'saved' ? '' : foundOut(s);
+  again = false;
 }
 
 // ---- Welcome Back Carriage (frontend/episodes/recap.ts) ---------------------------------------
@@ -550,7 +555,7 @@ type Row = EpisodeRow & { state: EpState };
 function drawEps(): void {
   const m = media, shown = eps.rows;
   if (!m || !shown) return; // drawn once a range has loaded
-  const progress = entry?.progress || 0, canMark = user?.canWrite && !openChanges().has(id);
+  const progress = entry?.progress || 0, canMark = user?.canWrite && !again && !openChanges().has(id);
   const list = shown.map((r): Row => ({ ...r, state: epState(r, progress) }));
   const when = ({ state, at, unknown }: Row) => (state === 'upcoming' ? (at !== null && at > Date.now() ? `airs in <span data-at="${at / 1000}">${countdown(at / 1000 - Date.now() / 1000)}</span>` : unknown ? 'air date unknown' : 'not aired yet')
     : at ? new Date(at).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : '');

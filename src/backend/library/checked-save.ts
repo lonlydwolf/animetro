@@ -8,7 +8,7 @@ import { me, identity, type Identity } from '../account/index.js';
 import { reserve } from '../integrations/anilist/rate-limit.js';
 import { saveEntries, PartialSave, type EntryChange, type Saved } from './save-entries.js';
 import { changes as kept, fateOf, type Changes, type Settled } from './unconfirmed.js';
-import { isListStatus } from './unconfirmed-rules.js';
+import { isListStatus, type Unconfirmed } from './unconfirmed-rules.js';
 
 export { isListStatus };
 /** What a lookup knows about one of your entries. */
@@ -193,8 +193,10 @@ export const addToPlanning = (ids: number[], deps?: Deps): Promise<Checked> => s
 // claim: reconcile.ts's automatic check, which may spend its one try per change only on a request that really goes out:
 // called after every wait and right before the lookup, it returns the shows still to ask about (none: nothing is asked).
 // That lookup is sent once: a 429 isn't resent (gql() pauses for it), so it reads as "couldn't learn" and they stay open.
-// settled: the unconfirmed changes what it found settled.
-export interface Rechecked { list: Map<number, Entry> | null; accountChanged: boolean; settled: Settled[] }
+// settled: the unconfirmed changes what it found settled. overtaken: the ones open when it was asked that it found nothing
+// left of: another read settled them meanwhile, and which of the two saw the list last isn't known. A change settled
+// before this was asked isn't there: then this one is the newer.
+export interface Rechecked { list: Map<number, Entry> | null; accountChanged: boolean; settled: Settled[]; overtaken: Unconfirmed[] }
 export type CheckDeps = Pick<Deps, 'identity' | 'lookup' | 'room' | 'changes' | 'now'> & { claim?: (ids: number[]) => number[] };
 export function checkList(ids: number[], deps: CheckDeps = {}): Promise<Rechecked> {
   const as = (deps.identity || identity)();
@@ -203,7 +205,7 @@ export function checkList(ids: number[], deps: CheckDeps = {}): Promise<Rechecke
   return run;
 }
 async function recheck(ids: number[], { identity: who = identity, lookup = listedStatus, room = reserve, changes = kept, now = Date.now, claim }: CheckDeps, as: Identity | undefined): Promise<Rechecked> {
-  const out: Rechecked = { list: null, accountChanged: false, settled: [] };
+  const out: Rechecked = { list: null, accountChanged: false, settled: [], overtaken: [] };
   if (!as) return out; // can't tell who clicked
   const moved = () => { const now = who(); return now?.riderId !== as.riderId || now?.account !== as.account; };
   if (moved()) return { ...out, accountChanged: true };
@@ -213,10 +215,11 @@ async function recheck(ids: number[], { identity: who = identity, lookup = liste
   if (moved()) return { ...out, accountChanged: true };
   const ask = claim ? claim(ids) : ids;
   if (!ask.length) return out;
-  const asked = now();
+  const open = changes.list(as).filter(c => ask.includes(c.media)), asked = now();
   // the automatic check is one request: one AniList turns away (429) isn't sent again, and the changes stay open
   const mine = await lookup({ id: as.riderId, canWrite: as.canWrite }, ask, undefined, { viewer: true, fresh: true, reserved: true, ...(claim ? { retry: false } : {}) }).catch(() => null);
   if (moved()) return { ...out, accountChanged: true }; // an answer for someone who isn't signed in now
   const settled = mine && as.canWrite && as.riderId != null ? changes.observe(as.riderId, asked, mine, ask.filter(id => !mine.has(id)), undefined, !!claim) : [];
-  return { ...out, list: mine, settled };
+  const done = new Set([...settled.map(s => s.change.id), ...changes.list(as).map(c => c.id)]);
+  return { ...out, list: mine, settled, overtaken: mine ? open.filter(c => !done.has(c.id)) : [] };
 }

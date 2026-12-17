@@ -407,6 +407,69 @@ for (const slow of [false, true]) for (const [how, ask] of Object.entries(asks))
     expect(world.accounts.rider.entries.get(9508).score).toBe(7);
   });
 
+// The same Check list, but Undo is pressed before this tab hears what the other one found, which may be never: the 9 that
+// check read isn't taken for this page's, so Undo asks again. That read left after the other tab's was over: it can tell.
+for (const { since, hears, then } of [
+  { since: 7, hears: true, then: 'the 7 is left alone' },
+  { since: 7, hears: false, then: 'the 7 is left alone' },
+  { since: 9, hears: false, then: 'the 9 is undone, once' },
+]) test(`Check list answered with a 9 while another tab found a ${since}, then Undo before hearing of it${hears ? '' : ' (it never does)'}: ${then}`, async ({ signIn, context, world, guard }) => {
+  const page = await signIn('rider');
+  await deaf(page);
+  await open(page);
+  world.lose('anilist', { match: saves, times: 1 });
+  const [show] = await rateAll(page, ['9']);
+  const row = toConfirm(page).locator('li'), check = toConfirm(page).getByRole('button', { name: 'Check list' });
+  await expect(row).toBeVisible();
+  const own = world.hold('anilist', { match: checks, times: 1 }); // AniList has answered: 9
+  await check.click();
+  await own.arrived();
+  world.accounts.rider.entries.get(9508).score = since;
+  await otherTabChecks(context, `AniList has a score of ${since} out of 10`);
+  await page.bringToFront();
+  await expect.poll(() => page.evaluate(() => globalThis.heard())).toBeGreaterThan(0);
+  own.release();
+  await expect(check).not.toHaveAttribute('aria-disabled'); // the check is over
+  await expect(row).toHaveText([`${show} Your 9 may or may not be saved.`]);
+  await expect(page.locator('.rate-count')).toHaveText('3 to rate · 1 to confirm');
+  await page.keyboard.press('u');
+  if (since === 9) {
+    await expect.poll(() => guard.requests('anilist', ZERO).length).toBe(1);
+    await expect(current(page)).toHaveText(show);
+  } else {
+    await expect(page.getByText(`AniList has 7 for ${show}, given somewhere else, so it was left as it is.`).first()).toBeVisible();
+    await expect(page.locator('.rate-count')).toHaveText('3 to rate');
+  }
+  await page.keyboard.press('u');
+  if (hears) await page.evaluate(() => globalThis.deliver());
+  await page.waitForTimeout(300);
+  expect(guard.requests('anilist', ZERO)).toHaveLength(since === 9 ? 1 : 0);
+  expect(guard.requests('anilist', checks)).toHaveLength(3); // Check list, the other tab's, and the one Undo asked for
+  expect(world.accounts.rider.entries.get(9508).score).toBe(since === 9 ? 0 : 7);
+});
+
+test('Check list overtaken by another tab it never hears from: pressed again, it can tell', async ({ signIn, context, world, guard }) => {
+  const page = await signIn('rider');
+  await deaf(page);
+  await open(page);
+  world.lose('anilist', { match: saves, times: 1 });
+  const [show] = await rateAll(page, ['9']);
+  const row = toConfirm(page).locator('li'), check = toConfirm(page).getByRole('button', { name: 'Check list' });
+  const own = world.hold('anilist', { match: checks, times: 1 });
+  await check.click();
+  await own.arrived();
+  await otherTabChecks(context, 'Saved');
+  await page.bringToFront();
+  own.release();
+  await expect(check).not.toHaveAttribute('aria-disabled');
+  await expect(row).toHaveText([`${show} Your 9 may or may not be saved.`]);
+  await check.click();
+  await expect(row).toHaveText([`${show} Saved: AniList has a score of 9.`]);
+  await expect(page.locator('.rate-count')).toHaveText('3 to rate · 1 rated now');
+  expect(guard.requests('anilist', checks)).toHaveLength(3);
+  expect(guard.requests('anilist', saves)).toHaveLength(1);
+});
+
 test('what another tab found out about an earlier 9 says nothing about a later one', async ({ signIn, context, world, guard }) => {
   const page = await signIn('rider');
   await deaf(page);

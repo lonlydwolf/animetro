@@ -162,6 +162,24 @@ test('a lookup that left before a lost save ended settles nothing, even when it 
   assert.equal(al.reads, 1);
 });
 
+test('a check says which changes another read settled while it was on its way; not those settled before it was asked', async () => {
+  const al = aniList({ list: new Map([watching(1, 5), watching(2, 5)]) }), changes = store();
+  for (const id of [1, 2]) changes.sending(A, [{ media: id, sent: { progress: 5 }, before: { status: 'CURRENT', progress: 4 } }]).settle(id, 'unconfirmed');
+  await new Promise(r => setTimeout(r, 5));
+  let release;
+  const held = new Promise(r => { release = r; });
+  const slow = async (u, ids, q, o) => { const out = await listedStatus(u, ids, q, o); await held; return out; };
+  const reading = checkList([1, 2], { ...as(A), changes, lookup: slow });
+  await new Promise(r => setTimeout(r, 5)); // the read has left
+  changes.observe(A.riderId, Date.now(), new Map([[1, { status: 'PAUSED', progress: 2, score: 0 }]]), []);
+  release();
+  const r = await reading;
+  assert.deepEqual([r.overtaken.map(c => c.media), r.settled.map(s => s.change.media)], [[1], [2]]);
+  const later = await checkList([1, 2], { ...as(A), changes });
+  assert.deepEqual([later.overtaken, later.settled], [[], []], 'asked after both were settled: this one is the newer');
+  assert.deepEqual(al.writes, []);
+});
+
 test('a score whose answer is lost rejects with NotConfirmed and is kept with the score it replaced; never resent', async () => {
   const al = aniList({ list: new Map([[5, { mediaId: 5, status: 'COMPLETED', progress: 12, score: 0 }]]) }), changes = store();
   al.next.push('lose');

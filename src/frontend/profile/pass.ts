@@ -13,9 +13,9 @@ import { chime } from '../shell/chime.js';
 import { passCard, showCard } from '../sharing/share.js';
 import { picker } from '../shell/themes.js';
 import { lock } from './lock.js';
-import { saveChecked, nextEpisode, changes, openChanges, setsEntry, watchPending, type Fields } from '../../backend/library/index.js';
+import { saveChecked, nextEpisode, changes, openChanges, setsEntry, watchPending, type Fields, type Settled } from '../../backend/library/index.js';
 import { scoreText } from '../../backend/history/index.js';
-import { checkEntry, describeEntry, mayBe, notSaved } from '../library/plan.js';
+import { checkEntry, describeEntry, mayBe, notSaved, overtaken, sameEntry } from '../library/plan.js';
 import { holdFocus, refocus } from '../home/focus.js';
 import { pendingSection } from './pending.js';
 
@@ -188,7 +188,8 @@ function renderCurrent(user: Rider, list: Current[]): void {
   const shown = new Map(list.map(({ progress, media: m }): [number, Shown] => [m.id, { status: 'CURRENT', progress }]));
   const shows = new Map(list.map(({ media: m }) => [m.id, m]));
   const saving = new Set<number>(), once = lock<number>(); // one save or check per show at a time
-  const late = new Map<number, Fields | null>(); // found out about by another read while a card's own job was on its way
+  const late = new Map<number, Settled>(); // found out about by another read while a card's own job was on its way
+  const odd = new Map<number, string>(); // what two reads disagreed about: the card offers Check list until one can say
   const buttons = new Map<number, string>(); // what each card's button was last drawn as
   const card = (id: number) => $maybe(`.journey[data-id="${id}"]`, el);
   const draw = (id: number, unsure = openChanges().get(id)): void => {
@@ -197,9 +198,9 @@ function renderCurrent(user: Rider, list: Current[]): void {
     const p = e.progress ?? 0, total = outSoFar(m), off = saving.has(id) ? ' disabled' : '';
     $('[data-progress]', c).textContent = String(p);
     $('.bar i', c).style.width = `${total ? Math.min(100, (p / total) * 100) : 0}%`;
-    $('[data-unsure]', c).textContent = unsure ? mayBe(unsure.sent) : '';
+    $('[data-unsure]', c).textContent = unsure ? mayBe(unsure.sent) : odd.get(id) ?? '';
     // no +1 once you've caught up with what's out, or the show was finished, paused or removed elsewhere
-    const html = !user.canWrite ? '' : unsure ? `<button class="tag" data-check aria-label="Check list for ${esc(title(m))}"${off}>↻ Check list</button>`
+    const html = !user.canWrite ? '' : unsure || odd.has(id) ? `<button class="tag" data-check aria-label="Check list for ${esc(title(m))}"${off}>↻ Check list</button>`
       : e.status === 'CURRENT' && (!total || p < total) ? `<button class="tag add" data-plus="${id}"${off}>+1</button>` : '';
     if (buttons.get(id) === html) return; // the same button stays, and keeps keyboard focus
     buttons.set(id, html);
@@ -208,7 +209,7 @@ function renderCurrent(user: Rider, list: Current[]): void {
     if (had) refocus(c, ['[data-do] button:enabled', 'a[href^="anime.html"]']);
   };
   list.forEach(({ media: m }) => draw(m.id));
-  const learn = (id: number, now: Fields | null | undefined): void => { late.delete(id); shown.set(id, now ? { status: now.status ?? null, progress: now.progress ?? 0 } : { status: null, progress: shown.get(id)?.progress ?? 0 }); };
+  const learn = (id: number, now: Fields | null | undefined): void => { late.delete(id); odd.delete(id); shown.set(id, now ? { status: now.status ?? null, progress: now.progress ?? 0 } : { status: null, progress: shown.get(id)?.progress ?? 0 }); };
   // A card's one job: its button is off while it runs, and focus comes back to the button that takes its place.
   const run = (id: number, b: HTMLButtonElement, job: () => Promise<void>) => once(id, async () => {
     const hold = holdFocus(document, el, b);
@@ -217,7 +218,8 @@ function renderCurrent(user: Rider, list: Current[]): void {
     b.disabled = true;
     buttons.delete(id); // not as drawn any more
     try { await job(); } finally { saving.delete(id); }
-    if (late.has(id)) learn(id, late.get(id)); // the job itself didn't find out
+    const other = late.get(id);
+    if (other) learn(id, other.now); // the job itself didn't find out
     const to = hold.settle(() => null, [`.journey[data-id="${id}"] button`, `.journey[data-id="${id}"] a`]);
     draw(id);
     refocus(el, to);
@@ -227,8 +229,10 @@ function renderCurrent(user: Rider, list: Current[]): void {
     if (!b || !id) return;
     if ('check' in b.dataset) {
       void run(id, b, async () => {
-        const r = await checkEntry(id);
+        const r = await checkEntry(id, () => late.get(id));
+        late.delete(id);
         if (r.entry !== undefined) learn(id, r.entry);
+        if (r.again) odd.set(id, r.said);
         toast(r.said);
       });
       return;
@@ -237,7 +241,8 @@ function renderCurrent(user: Rider, list: Current[]): void {
     const seen = shown.get(id), change = nextEpisode(seen, shows.get(id));
     if (!change) { b.remove(); return; } // already at the final episode: nothing to log
     void run(id, b, async () => {
-      const r = await saveChecked([{ id, seen, change }]), now = r.saved.get(id);
+      const r = await saveChecked([{ id, seen, change }], { current: () => { const s = late.get(id); return !s || sameEntry(s.now, seen); } });
+      const now = r.saved.get(id), other = late.get(id);
       if (now) {
         const p = now.progress ?? change.progress, finished = now.status === 'COMPLETED';
         late.delete(id);
@@ -249,6 +254,10 @@ function renderCurrent(user: Rider, list: Current[]): void {
         const now = r.changed.get(id) ?? null;
         learn(id, now);
         toast(`Changed somewhere else: ${describeEntry(now)} now. Nothing was logged.`);
+      } else if (r.stale && other) { // another read found something else meanwhile: held back
+        late.delete(id);
+        odd.set(id, overtaken(other));
+        toast(overtaken(other));
       } else toast(notSaved(r, change));
     });
   });
@@ -256,7 +265,7 @@ function renderCurrent(user: Rider, list: Current[]): void {
   changes.on({ settled: s => {
     const id = s.change.media;
     if (s.change.rider !== user.id || !shown.has(id) || !setsEntry(s.change)) return;
-    if (saving.has(id)) { late.set(id, s.now); return; }
+    if (saving.has(id)) { late.set(id, s); return; }
     learn(id, s.now);
     draw(id);
   } });
