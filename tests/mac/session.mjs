@@ -19,7 +19,9 @@ export async function session(t, { expected = [], ...options } = {}) {
     await d.drain();
     const bad = !t.passed || unexpected().length;
     if (bad) await d.snapshot('at-the-end').catch(() => {});
-    const left = await d.close(), wrong = unexpected(); // read last: nothing can be added to it now
+    const left = await d.close(); // the problems are read last: nothing can be added to them now
+    const asked = d.guard.log.filter(e => e.kind === 'mocked' && e.service === 'simkl').map(e => `asked Simkl while backup sync is paused: ${e.method} ${e.url}`);
+    const wrong = [...unexpected(), ...asked];
     if (bad || wrong.length) {
       writeFileSync(join(dir, 'events.json'), JSON.stringify(redactJson(d.events), null, 1));
       writeFileSync(join(dir, 'network.json'), JSON.stringify(redactJson(d.guard.log), null, 1));

@@ -23,9 +23,10 @@ In the browser, keep `npm run watch` running so every save recompiles. Mac app: 
 npm run typecheck
 npm run test:setup    # once: the pinned test browsers, into .playwright/ here (about 550 MB)
 npm run test:review   # lint, unit, browser, picture and (on a Mac) Mac app tests
+npm run test:simkl    # only if you changed Simkl backup sync or something it uses; test:all runs both
 ```
 
-None of these asks a real service anything, opens a window or touches your accounts; [AGENTS.md](AGENTS.md) explains how, and lists the smaller commands (`npm run test:fast` takes seconds). CI runs the same checks, plus a secret scan, and opens the packaged Mac app on GitHub's Mac with its network closed (`npm run test:startup`, which refuses to run here).
+None of these asks a real service anything, opens a window or touches your accounts; [AGENTS.md](AGENTS.md) explains how, and lists the smaller commands (`npm run test:fast` takes seconds). CI runs the same checks (the Simkl ones unless a pull request can't affect them), plus a secret scan, and opens the packaged Mac app on GitHub's Mac with its network closed (`npm run test:startup`, which refuses to run here).
 
 To see for yourself, after a change to how the Mac app starts: `./macos/build.sh && ./macos/selftest.sh` opens the built app on your screen and asks the real AniList. Releases run it.
 

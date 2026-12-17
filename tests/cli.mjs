@@ -5,21 +5,23 @@ import { basename, join } from 'node:path';
 import { doctor } from './doctor.mjs';
 import { whyNotHere } from './mac/startup.mjs';
 import { Run, repo } from './support/runs.mjs';
+import { DORMANT, namesDormant, unitArgs } from './support/suites.mjs';
 
 const [command, ...args] = process.argv.slice(2);
 const bin = name => join(repo, 'node_modules', name);
 const mac = process.platform === 'darwin';
 
 const reporters = name => ['--test-reporter=spec', '--test-reporter-destination=stdout', `--test-reporter=${join(repo, 'tests/support/node-reporter.mjs')}`, '--test-reporter-destination=' + join(run.results, `${name}.json`)];
+// Each names its step, and with it its log, its results and (Playwright's) its folder of artifacts.
+const unit = (name, args) => run.step(name, process.execPath, ['--test', '--test-timeout=60000', ...reporters(name), ...args], { cwd: run.app, env: { ...run.sealed, ANIMETRO_TEST_COMMAND: 'fast' }, timeout: 5 * 60_000 });
+const e2e = (name, suite, args) => run.step(name, process.execPath, [bin('@playwright/test/cli.js'), 'test', '--config', join(repo, 'tests/e2e/playwright.config.mjs'), ...args], { env: { ...run.sealed, ANIMETRO_TEST_SUITE: suite } });
 const CHECKS = {
   async fast(only) {
-    const files = only.filter(a => !a.startsWith('-')), options = only.filter(a => a.startsWith('-'));
     if (!only.length) await run.step('lint', process.execPath, [bin('eslint/bin/eslint.js'), '.'], { cwd: run.app, reproduce: 'npm run lint' });
-    await run.step('unit', process.execPath, ['--test', '--test-timeout=60000', ...reporters('unit'), ...options, ...files], { cwd: run.app, env: { ...run.sealed, ANIMETRO_TEST_COMMAND: 'fast' }, timeout: 5 * 60_000 });
+    await unit('unit', unitArgs(only, run.app));
   },
   async e2e(only) {
-    if (!browsers()) return;
-    await run.step('e2e', process.execPath, [bin('@playwright/test/cli.js'), 'test', '--config', join(repo, 'tests/e2e/playwright.config.mjs'), ...only], { env: run.sealed });
+    if (browsers()) await e2e('e2e', namesDormant(only, repo) ? 'any' : 'everyday', only);
   },
 };
 // The Mac app's Swift code: its picture route's limits, then its pages and native rules in the windowless driver.
@@ -46,6 +48,9 @@ CHECKS.visual = async (only, { asked = true } = {}) => {
   if (update) console.log(`\nLook at every picture that changed in tests/e2e/baselines/${process.platform}/ before you commit it.`);
 };
 CHECKS.review = async () => { await CHECKS.fast([]); await CHECKS.e2e([]); await CHECKS.visual([], { asked: false }); await CHECKS.mac([]); };
+// Backup sync as it is when it's on. It's paused, so review leaves these out (see support/suites.mjs).
+CHECKS.simkl = async () => { await unit('simkl-unit', DORMANT.unit); if (browsers('simkl-e2e')) await e2e('simkl-e2e', 'simkl', []); };
+CHECKS.all = async () => { await CHECKS.review(); await CHECKS.simkl(); };
 
 // The packaged app, opened for real: only on GitHub's own Macs, so it isn't part of review (see mac/startup.mjs).
 CHECKS.startup = async () => {
@@ -68,6 +73,10 @@ if (!Object.hasOwn(CHECKS, command)) {
 }
 if (command === 'startup' && whyNotHere()) {
   console.error(whyNotHere());
+  process.exit(2);
+}
+if (['simkl', 'all'].includes(command) && args.length) { // not left out in silence: they'd look as if they had worked
+  console.error(`test:${command} always runs all of its tests. For some of backup sync's: npm run test:fast -- ${DORMANT.unit.at(-1)}, or npm run test:e2e -- simkl.spec.mjs`);
   process.exit(2);
 }
 const run = new Run(command, args);
