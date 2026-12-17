@@ -16,7 +16,7 @@ export type Entry = Pick<MediaList, 'status' | 'progress' | 'updatedAt'> & { med
 /** Who the lookup is for: me()'s rider, or the account a click belongs to. */
 export interface Who { id: number | null; canWrite?: boolean }
 export type Query = <T>(query: string, variables: Variables, options: GqlOptions) => Promise<T>;
-export interface LookupOptions { viewer?: boolean; fresh?: boolean; reserved?: boolean }
+export interface LookupOptions { viewer?: boolean; fresh?: boolean; reserved?: boolean; retry?: boolean }
 export type Lookup = (user: Who | null | undefined, ids: number[], query?: Query, options?: LookupOptions) => Promise<Map<number, Entry> | null>;
 export type Save = (entries: EntryChange[], options: Pick<GqlOptions, 'retry' | 'reserved'>) => Promise<Record<string, Saved | null> | undefined>;
 
@@ -24,13 +24,13 @@ export type Save = (entries: EntryChange[], options: Pick<GqlOptions, 'retry' | 
 // listStatus() a failed lookup is never an empty Map: "couldn't check" must not read as "not on your list".
 // `viewer` also asks AniList whose token this is and gives null unless it's `user`; `fresh` skips the cache;
 // `reserved`: its room was booked with reserve() (see saveChecked).
-export const listedStatus: Lookup = async (user, ids, query = gql, { viewer = false, fresh = false, reserved = false } = {}) => {
+export const listedStatus: Lookup = async (user, ids, query = gql, { viewer = false, fresh = false, reserved = false, retry = true } = {}) => {
   if (!user || !ids.length) return new Map();
   const parts = Array.from({ length: Math.ceil(ids.length / 50) }, (_, i) =>
     `p${i}: Page(page:${i + 1},perPage:50){ mediaList(userId:$u,type:ANIME,mediaId_in:$ids){ mediaId status progress score updatedAt } }`);
   try {
     type Answer = Record<string, { mediaList?: (Entry | null)[] | null } | null | undefined> & { Viewer?: { id: number } | null };
-    const d = await query<Answer | null>(`query($u:Int,$ids:[Int]){ ${viewer ? 'Viewer{ id } ' : ''}${parts.join(' ')} }`, { u: user.id, ids }, { fresh, ...(reserved ? { reserved } : {}) });
+    const d = await query<Answer | null>(`query($u:Int,$ids:[Int]){ ${viewer ? 'Viewer{ id } ' : ''}${parts.join(' ')} }`, { u: user.id, ids }, { fresh, ...(reserved ? { reserved } : {}), ...(retry ? {} : { retry }) });
     if (viewer && d?.Viewer?.id !== user.id) return null; // the token belongs to someone else now
     const pages = parts.map((_, i) => d?.[`p${i}`]?.mediaList);
     if (!pages.every(p => Array.isArray(p))) return null; // a page missing from a partial answer counts as unknown
@@ -125,6 +125,7 @@ async function checkAndSave(items: Item[], { identity: who = identity, lookup = 
   const moved = () => { const now = who(); return now?.riderId !== as.riderId || now?.account !== as.account; };
   const drop = () => { out.accountChanged = true; out.unknown = ids; return out; };
   if (moved()) return drop(); // switched while this waited its turn
+  await changes.refresh(); // which saves other pages still have on their way, before the check is asked
   await room(2); // the check and its save
   if (moved()) return drop(); // switched while waiting for rate-limit room
   const asked = now();
@@ -191,6 +192,7 @@ export const addToPlanning = (ids: number[], deps?: Deps): Promise<Checked> => s
 // for an account signed in with a login (a username's read can't see a private entry, so it settles nothing).
 // claim: reconcile.ts's automatic check, which may spend its one try per change only on a request that really goes out:
 // called after every wait and right before the lookup, it returns the shows still to ask about (none: nothing is asked).
+// That lookup is sent once: a 429 isn't resent (gql() pauses for it), so it reads as "couldn't learn" and they stay open.
 // settled: the unconfirmed changes what it found settled.
 export interface Rechecked { list: Map<number, Entry> | null; accountChanged: boolean; settled: Settled[] }
 export type CheckDeps = Pick<Deps, 'identity' | 'lookup' | 'room' | 'changes' | 'now'> & { claim?: (ids: number[]) => number[] };
@@ -206,12 +208,14 @@ async function recheck(ids: number[], { identity: who = identity, lookup = liste
   const moved = () => { const now = who(); return now?.riderId !== as.riderId || now?.account !== as.account; };
   if (moved()) return { ...out, accountChanged: true };
   if (!ids.length) return { ...out, list: new Map() };
-  await room(1);
+  await changes.refresh();
+  await room(1); // nothing awaited after this: no pause can start before the one request goes out
   if (moved()) return { ...out, accountChanged: true };
   const ask = claim ? claim(ids) : ids;
   if (!ask.length) return out;
   const asked = now();
-  const mine = await lookup({ id: as.riderId, canWrite: as.canWrite }, ask, undefined, { viewer: true, fresh: true, reserved: true }).catch(() => null);
+  // the automatic check is one request: one AniList turns away (429) isn't sent again, and the changes stay open
+  const mine = await lookup({ id: as.riderId, canWrite: as.canWrite }, ask, undefined, { viewer: true, fresh: true, reserved: true, ...(claim ? { retry: false } : {}) }).catch(() => null);
   if (moved()) return { ...out, accountChanged: true }; // an answer for someone who isn't signed in now
   const settled = mine && as.canWrite && as.riderId != null ? changes.observe(as.riderId, asked, mine, ask.filter(id => !mine.has(id))) : [];
   return { ...out, list: mine, settled };

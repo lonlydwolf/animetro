@@ -30,9 +30,10 @@ export interface Unconfirmed {
 /** How long an unconfirmed change is kept at most. */
 export const KEEP = 7 * 24 * 60 * 60_000;
 /**
- * A save whose page closed before its answer came is over by then, at the latest, wherever it got to. Another page
- * can't tell a closed page from one still waiting, so a save that takes longer than this in a page that's still open
- * could be checked while on its way, and a check that finds the old value could call it not saved just before it lands.
+ * A save whose page closed before its answer came is over by then, at the latest, wherever it got to. With Web Locks,
+ * another page knows whether the save's page is still waiting (unconfirmed.ts, FLIGHT_LOCK) and never takes one still on
+ * its way for over. Without them it can't tell a closed page from one still waiting, so a save that takes longer than
+ * this in a page that's still open could be checked while on its way, and called not saved just before it lands.
  */
 export const FLIGHT = 2 * 60_000;
 /** Once a change can be checked, the reads a page makes anyway get this long to settle it before its automatic check. */

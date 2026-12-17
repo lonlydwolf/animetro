@@ -11,11 +11,11 @@
 // it and nothing is spent on a request that never left. Without Web Locks there is no automatic check at all: the
 // changes wait for reads and Check list instead.
 // The checks go through checkList(): in the same queue as saves, behind any save or check already waiting, and within
-// AniList's rate limit (reserve()). They wait until a change has been over for SETTLE, so a page's own reads come first.
+// AniList's rate limit (reserve()), as one request: a 429 is not resent (the change stays open, and gql() pauses). They wait until a change has been over for SETTLE, so a page's own reads come first.
 import { me, identity, type Identity } from '../account/index.js';
 import { checkList, type CheckDeps, type Rechecked } from './checked-save.js';
 import { changes as kept, PREFIX, type Changes, type Settled } from './unconfirmed.js';
-import { dueAt } from './unconfirmed-rules.js';
+import { dueAt, SETTLE } from './unconfirmed-rules.js';
 
 export const LEADER = 'animetro.unconfirmed.checker';
 export const BATCH = 50; // shows per check: one page of AniList's answer
@@ -57,13 +57,22 @@ export function watchUnconfirmed({ changes = kept, identity: who = identity, rea
     if (waiting !== undefined) { timer.clear(waiting); waiting = undefined; }
     const as = who();
     if (!writer(as)) return;
-    // not this page's own saves still on their way: their settling wakes this up again
-    const next = Math.min(...changes.list(as).filter(c => !changes.flying(c)).map(dueAt));
-    if (next !== Infinity) waiting = timer.set(() => { waiting = undefined; void pass(); }, Math.max(0, next - now()));
+    // not saves still on their way: this page's wake this up when they settle; another page's, when that page writes
+    // its end, or (its page closed, which writes nothing) when a look every SETTLE finds its lock gone
+    const t = now(), open = changes.list(as);
+    const next = Math.min(...open.map(c => {
+      const away = changes.flying(c);
+      return away === 'here' ? Infinity : away === 'elsewhere' ? Math.max(dueAt(c), t + SETTLE) : dueAt(c);
+    }));
+    if (next !== Infinity) waiting = timer.set(() => { waiting = undefined; void pass(); }, Math.max(0, next - t));
   };
   const pass = async (): Promise<void> => {
     const as = who();
     if (stopped || running || !writer(as)) return;
+    running = true;
+    await changes.refresh(); // which saves other pages still have on their way
+    running = false;
+    if (stopped) return;
     const due = (): Map<number, string[]> => { // show -> its changes due now, still unclaimed
       const by = new Map<number, string[]>(), t = now();
       for (const c of changes.list(as)) if (dueAt(c) <= t && !changes.flying(c)) by.set(c.media, [...(by.get(c.media) ?? []), c.id]);

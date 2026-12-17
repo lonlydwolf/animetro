@@ -14,7 +14,7 @@ const T0 = Date.UTC(2026, 4, 12, 10);
 
 // One browser: its storage, its clock (timers run only when the test moves it), Web Locks, and AniList's list.
 function browser({ list = new Map(), locks = true } = {}) {
-  const b = { t: T0, timers: [], asked: [], list, offline: false, who: A };
+  const b = { t: T0, timers: [], asked: [], list, offline: false, who: A, flights: null };
   const held = new Map(); // lock name -> queue of waiting grants
   b.locks = locks ? {
     request(name, cb) {
@@ -31,7 +31,7 @@ function browser({ list = new Map(), locks = true } = {}) {
   // every tab hears what another one stores (a browser's storage events)
   b.heard = new Set();
   b.store = () => {
-    const s = unconfirmedStore({ storage: () => localStorage, now: () => b.t });
+    const s = unconfirmedStore({ storage: () => localStorage, now: () => b.t, locks: b.flights });
     s.on({ changed: () => { for (const f of b.heard) f(); } });
     return s;
   };
@@ -154,6 +154,23 @@ test('this page\'s own save still on its way after FLIGHT is not checked, nor tr
   f.settle(6, 'unconfirmed'); // its answer, lost
   await b.wait(SETTLE);
   assert.deepEqual(b.asked, [{ as: 101, ids: [6] }]);
+  t.stop();
+});
+
+test('another page\'s save still on its way after FLIGHT is not checked; once that page closes, it is, once', async () => {
+  const b = browser();
+  const held = new Set();
+  b.flights = { request: (name, cb) => { held.add(name); return Promise.resolve().then(cb).finally(() => held.delete(name)); }, query: async () => ({ held: [...held].map(name => ({ name })) }) };
+  const t = b.tab();
+  b.store().sending(A, [{ media: 6, sent: { score: 9 }, before: { score: 0 } }]); // another tab's score, hanging
+  await b.wait(FLIGHT + SETTLE + 60_000);
+  assert.deepEqual(b.asked, []);
+  assert.ok(b.timers.every(x => x.at - b.t >= 0) && b.timers.length === 1, 'only a look every SETTLE, no request');
+  held.clear(); // that tab closes
+  await b.wait(SETTLE);
+  assert.deepEqual(b.asked, [{ as: 101, ids: [6] }]);
+  await b.wait(KEEP);
+  assert.equal(b.asked.length, 1);
   t.stop();
 });
 

@@ -14,8 +14,14 @@
 // - Several tabs share them: each change is its own key, written whole, so tabs adding or settling different changes
 //   never overwrite each other's. Tabs see each other's writes a moment late, so what must never be undone by a tab
 //   that hasn't seen it yet is its own mark, written once and never rewritten: a change's automatic check being used
-//   (CHECKED, kept as long as the change could be, even settled), and Disconnect (FORGOTTEN: no change of the account
-//   from before it counts, even one a late answer writes back; kept KEEP, as long as any of those could be).
+//   (CHECKED, kept as long as the change could be, even settled), a change a read settled (DONE: written back late by
+//   the page that sent it, it doesn't count; kept as long as the change could be), and Disconnect (FORGOTTEN: no change
+//   of the account from before it counts, even one a late answer writes back; kept KEEP, as long as any of those could
+//   be).
+// - A save still on its way holds a Web Lock (FLIGHT_LOCK) until its answer is in; the browser lets go of it when its
+//   page closes. So another page can tell a save still on its way, however long it takes, from one whose page is gone
+//   (refresh()), and never takes the first for over. Without Web Locks, a save is taken for over FLIGHT after it went
+//   out (unconfirmed-rules.ts).
 // - Storage refused or full: the change (or mark) is kept in this page's memory instead, and saving goes on as before.
 import { identity, type Identity } from '../account/index.js';
 import { AniListError, NotSent, RateLimited } from '../integrations/anilist/gql.js';
@@ -25,6 +31,9 @@ export const PREFIX = 'animetro.unconfirmed.';
 // Marks, as {at, until}: made at, dropped at until.
 export const CHECKED = 'animetro.unconfirmed-checked.'; // + rider.id: when the change's automatic check was claimed
 export const FORGOTTEN = 'animetro.unconfirmed-forgotten.'; // + rider: when Disconnect forgot the account's changes
+export const DONE = 'animetro.unconfirmed-done.'; // + rider.id: when a read settled the change
+/** + rider.id: the Web Lock a save holds while it is on its way. */
+export const FLIGHT_LOCK = 'animetro.unconfirmed-flight.';
 interface Mark { at: number; until: number }
 
 /** How a save ended for one change: AniList confirmed it, refused it, it was never sent, or nobody can say. */
@@ -62,15 +71,26 @@ export interface Changes {
   list(who?: Identity): Unconfirmed[];
   /** Marks the automatic check of these changes as used (once each, ever); returns the ones this claimed. */
   claim(rider: number, ids: readonly string[]): Unconfirmed[];
-  /** Whether `c` is one of this page's own saves still on its way (no read can settle it, nor a claim take it, yet). */
-  flying(c: Unconfirmed): boolean;
+  /**
+   * Whether `c` is a save still on its way (no read can settle it, nor a claim take it, yet): 'here', one of this page's;
+   * 'elsewhere', another page's, as of the last refresh(); null: it is over (or its page is gone).
+   */
+  flying(c: Unconfirmed): 'here' | 'elsewhere' | null;
+  /** Finds out which saves other pages still have on their way. Call it before a read that may settle changes is asked. */
+  refresh(): Promise<void>;
   /** Forgets every change of `rider` (explicit Disconnect). Returns how many. */
   forget(rider: number): number;
   /** Calls `fn` with each change a read settles, and `changed()` whenever the changes kept here change. */
   on(fn: { settled?: (s: Settled) => void; changed?: () => void }): () => void;
 }
 
-export interface StoreDeps { storage?: () => Storage; now?: () => number; random?: () => string }
+/** The part of Web Locks this uses. */
+export interface FlightLocks {
+  request(name: string, callback: () => Promise<void>): Promise<unknown>;
+  query(): Promise<{ held?: { name?: string }[] }>;
+}
+export interface StoreDeps { storage?: () => Storage; now?: () => number; random?: () => string; locks?: FlightLocks | null }
+const webLocks = (): FlightLocks | null => (typeof navigator !== 'undefined' && navigator.locks ? navigator.locks : null);
 const hex = (): string => [...crypto.getRandomValues(new Uint8Array(8))].map(b => b.toString(16).padStart(2, '0')).join('');
 
 // A stored change, checked field by field: anything this version didn't write (or that was tampered with) is dropped.
@@ -99,13 +119,20 @@ function parse(key: string, raw: string | null): Unconfirmed | null {
 }
 const keyOf = (rider: number, id: string): string => `${PREFIX}${rider}.${id}`;
 const checkedKey = (rider: number, id: string): string => `${CHECKED}${rider}.${id}`;
+const doneKey = (rider: number, id: string): string => `${DONE}${rider}.${id}`;
 const pick = (f: Fields | null | undefined): Fields | null => (f ? Object.fromEntries(FIELDS.filter(k => f[k] !== undefined).map(k => [k, f[k]])) : null);
 
 /** The unconfirmed changes kept in `storage` (one per page normally; a test makes one per stand-in tab). */
-export function unconfirmedStore({ storage = () => localStorage, now = Date.now, random = hex }: StoreDeps = {}): Changes {
+export function unconfirmedStore({ storage = () => localStorage, now = Date.now, random = hex, locks = webLocks() }: StoreDeps = {}): Changes {
   const memory = new Map<string, Unconfirmed>(); // changes the storage refused, kept for this page only
   const marks = new Map<string, Mark>(); // CHECKED and FORGOTTEN marks this page made, written down or not
   const flying = new Set<string>(); // keys of this page's changes still on their way
+  const holding = new Map<string, () => void>(), landed = new Set<string>(); // their Web Locks: held, or let go of before granted
+  let elsewhere = new Set<string>(); // keys of the changes other pages had on their way, at the last refresh()
+  const away = (c: Unconfirmed): 'here' | 'elsewhere' | null => {
+    const key = keyOf(c.rider, c.id);
+    return flying.has(key) ? 'here' : c.end == null && elsewhere.has(key) ? 'elsewhere' : null;
+  };
   const listeners = new Set<{ settled?: (s: Settled) => void; changed?: () => void }>();
   const tell = (settled: Settled[]): void => {
     // after the caller is done: a save goes out right after sending(), with nothing awaited in between
@@ -142,12 +169,12 @@ export function unconfirmedStore({ storage = () => localStorage, now = Date.now,
   // anyone), each with when its automatic check was claimed; and the marks KEEP has passed for.
   const all = (): Unconfirmed[] => {
     const keys = new Set([...memory.keys(), ...marks.keys()]);
-    try { const s = storage(); for (let i = s.length; i--;) { const k = s.key(i); if (k?.startsWith(PREFIX) || k?.startsWith(CHECKED) || k?.startsWith(FORGOTTEN)) keys.add(k); } } catch { /* memory only */ }
+    try { const s = storage(); for (let i = s.length; i--;) { const k = s.key(i); if (k?.startsWith(PREFIX) || k?.startsWith(CHECKED) || k?.startsWith(FORGOTTEN) || k?.startsWith(DONE)) keys.add(k); } } catch { /* memory only */ }
     const out: Unconfirmed[] = [], t = now();
     for (const k of keys) {
       if (!k.startsWith(PREFIX)) { const m = mark(k); if (!m || expired(m, t)) remove(k); continue; }
       const c = read(k), gone = c && mark(`${FORGOTTEN}${c.rider}`);
-      if (!c || expired(c, t) || (gone && c.at <= gone.at)) { remove(k); continue; }
+      if (!c || expired(c, t) || (gone && c.at <= gone.at) || mark(doneKey(c.rider, c.id))) { remove(k); continue; }
       const auto = mark(checkedKey(c.rider, c.id));
       out.push(auto ? { ...c, auto: auto.at } : c);
     }
@@ -176,7 +203,11 @@ export function unconfirmedStore({ storage = () => localStorage, now = Date.now,
         if (!sent || !sentFields({ sent }).length) continue;
         const c: Unconfirmed = { id: random(), rider, media: x.media, sent, before: pick(x.before), at, until: at + KEEP };
         write(c);
-        flying.add(keyOf(rider, c.id));
+        const key = keyOf(rider, c.id);
+        flying.add(key);
+        // held until its answer is in (or its page closes): other pages then know it is still on its way
+        void locks?.request(`${FLIGHT_LOCK}${rider}.${c.id}`, () => (landed.delete(key) ? Promise.resolve() : new Promise<void>(r => { holding.set(key, r); })))
+          .catch(() => { /* no lock: other pages go by FLIGHT */ });
         mine.set(x.media, c);
       }
       if (mine.size) tell([]);
@@ -187,6 +218,8 @@ export function unconfirmedStore({ storage = () => localStorage, now = Date.now,
           mine.delete(media);
           const key = keyOf(c.rider, c.id);
           flying.delete(key);
+          const let_go = holding.get(key);
+          if (let_go) { holding.delete(key); let_go(); } else if (locks) landed.add(key);
           if (fate === 'saved' || fate === 'unconfirmed') supersede(c);
           const kept = read(key); // gone if Disconnect forgot it meanwhile: never written back (nor counted: FORGOTTEN)
           if (fate !== 'unconfirmed') remove(key);
@@ -199,12 +232,14 @@ export function unconfirmedStore({ storage = () => localStorage, now = Date.now,
     observe(rider, askedAt, entries, absent, fields = FIELDS) {
       const gone = new Set(absent), out: Settled[] = [];
       for (const c of all()) {
-        if (c.rider !== rider || flying.has(keyOf(c.rider, c.id)) || !provable(c, askedAt)) continue;
+        if (c.rider !== rider || away(c) || !provable(c, askedAt)) continue;
         const entry = entries.get(c.media) ?? (gone.has(c.media) ? null : undefined);
         if (entry === undefined) continue;
         const outcome = judge(c, entry, fields);
         if (!outcome) continue;
         remove(keyOf(c.rider, c.id));
+        // settled for good: if the page that sent it writes it back late (it hadn't seen this yet), it doesn't count
+        put(doneKey(c.rider, c.id), { at: now(), until: c.until });
         out.push({ change: c, outcome, now: entry && pick(Object.fromEntries(fields.map(k => [k, entry[k]]))) });
       }
       if (out.length) tell(out);
@@ -219,8 +254,8 @@ export function unconfirmedStore({ storage = () => localStorage, now = Date.now,
     claim(rider, ids) {
       const want = new Set(ids), out: Unconfirmed[] = [], t = now();
       for (const c of all()) {
-        // one of this page's saves still on its way: whatever a read found now, it couldn't settle it (observe())
-        if (c.rider !== rider || !want.has(c.id) || c.auto != null || flying.has(keyOf(c.rider, c.id))) continue;
+        // a save still on its way (this page's, or another's as of refresh()): no read could settle it yet (observe())
+        if (c.rider !== rider || !want.has(c.id) || c.auto != null || away(c)) continue;
         // not written down, for a change storage has (whatever this page's memory has of it): another tab or the next start
         // would check it again, so this page doesn't (and won't try again: it has the mark in memory). One only this page
         // has (storage refused it) is claimed here.
@@ -231,7 +266,15 @@ export function unconfirmedStore({ storage = () => localStorage, now = Date.now,
       return out;
     },
 
-    flying(c) { return flying.has(keyOf(c.rider, c.id)); },
+    flying: away,
+
+    async refresh() {
+      if (!locks) return;
+      try {
+        const { held = [] } = await locks.query();
+        elsewhere = new Set(held.map(l => l.name ?? '').filter(n => n.startsWith(FLIGHT_LOCK)).map(n => PREFIX + n.slice(FLIGHT_LOCK.length)));
+      } catch { elsewhere = new Set(); /* can't tell: FLIGHT decides */ }
+    },
 
     forget(rider) {
       const mine = all().filter(c => c.rider === rider);

@@ -54,7 +54,7 @@ function aniList({ viewer = 101, list = new Map() } = {}) {
   return s;
 }
 let clock = 0;
-const store = () => unconfirmedStore({ storage: () => localStorage, now: () => Date.now() + clock });
+const store = () => unconfirmedStore({ storage: () => localStorage, now: () => Date.now() + clock, locks: null });
 const watching = (id, progress) => [id, { mediaId: id, status: 'CURRENT', progress, score: 0 }];
 const as = who => ({ identity: () => who, room: async () => {} });
 beforeEach(() => { localStorage.setItem('animetro.token', 'tok-a'); for (let i = localStorage.length; i--;) if (localStorage.key(i)?.startsWith('animetro.unconfirmed')) localStorage.removeItem(localStorage.key(i)); });

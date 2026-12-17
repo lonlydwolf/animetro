@@ -30,8 +30,21 @@ function disk() {
 }
 // One tab (or one page load) over a shared storage and clock.
 let ids = 0;
-const tab = (storage, clock) => unconfirmedStore({ storage: () => storage, now: () => clock.t, random: () => `r${++ids}` });
-const world = () => { const storage = disk(), clock = { t: T0 }; return { storage, clock, tab: () => tab(storage, clock) }; };
+// locks: the browser's Web Locks, shared by its tabs (null: a browser without them, where FLIGHT decides)
+const tab = (storage, clock, locks = null) => unconfirmedStore({ storage: () => storage, now: () => clock.t, random: () => `r${++ids}`, locks });
+const world = () => { const storage = disk(), clock = { t: T0 }; return { storage, clock, tab: locks => tab(storage, clock, locks) }; };
+// Web Locks as a browser keeps them: held until the holder lets go, or its page closes (close()).
+function webLocks() {
+  const held = new Map(); // name -> how many hold it
+  const drop = name => { const n = (held.get(name) ?? 0) - 1; if (n > 0) held.set(name, n); else held.delete(name); };
+  return {
+    held,
+    request: (name, cb) => { held.set(name, (held.get(name) ?? 0) + 1); return Promise.resolve().then(cb).finally(() => { if (held.has(name)) drop(name); }); },
+    query: async () => ({ held: [...held.keys()].map(name => ({ name })) }),
+    close: () => held.clear(), // the page holding them closed (or crashed)
+  };
+}
+const flush = async () => { for (let i = 0; i < 5; i++) await new Promise(r => setImmediate(r)); };
 const plus = (media, from = 4) => ({ media, sent: { progress: from + 1 }, before: { status: 'CURRENT', progress: from } });
 const entries = obj => new Map(Object.entries(obj).map(([k, v]) => [+k, v]));
 
@@ -102,6 +115,55 @@ test('a change whose page closed before its answer: another page may check it on
   const next = w.tab();
   assert.deepEqual(next.observe(101, T0 + FLIGHT - 1, new Map(), [2]), []);
   assert.deepEqual(next.observe(101, T0 + FLIGHT, new Map(), [2]).map(s => s.outcome), ['not-saved']);
+});
+
+test('a save still on its way in another page is never taken for over, however long; once its page closes, it is', async () => {
+  const w = world(), locks = webLocks(), sender = w.tab(locks), other = w.tab(locks);
+  sender.sending(A, [{ media: 2, sent: { status: 'PLANNING' }, before: null }]); // its answer takes a long time
+  await flush();
+  assert.equal(locks.held.size, 1, 'held while on its way');
+  w.clock.t = T0 + FLIGHT + 3600_000;
+  await other.refresh();
+  const [c] = other.list(A);
+  assert.equal(other.flying(c), 'elsewhere');
+  assert.deepEqual(other.observe(101, w.clock.t, new Map(), [2]), [], 'not "not saved" while it may still land');
+  assert.deepEqual(other.claim(101, [c.id]), [], 'nor checked');
+  locks.close(); // its page closes (or restarts) with the save unanswered
+  await other.refresh();
+  assert.equal(other.flying(c), null);
+  assert.deepEqual(other.observe(101, w.clock.t, new Map(), [2]).map(s => s.outcome), ['not-saved']);
+});
+
+test('a save whose answer comes lets go of its lock, even before it was granted', async () => {
+  const w = world(), locks = webLocks(), page = w.tab(locks);
+  page.sending(A, [plus(1)]).settle(1, 'saved'); // answered at once
+  page.sending(A, [plus(2)]).settle(2, 'unconfirmed');
+  const f = page.sending(A, [plus(3)]);
+  await flush();
+  assert.deepEqual([...locks.held.keys()].length, 1, 'only the one still on its way');
+  f.settle(3, 'refused');
+  await flush();
+  assert.equal(locks.held.size, 0);
+});
+
+test('a change a read settled, written back late by the page that sent it, doesn\'t come back, nor get checked again', () => {
+  const w = world(), sender = w.tab(), other = w.tab();
+  sender.sending(A, [plus(1)]); // on its way, its page not heard from (no Web Locks here: FLIGHT decides)
+  const [[key, sent]] = [...w.storage.map];
+  w.clock.t = T0 + FLIGHT;
+  assert.equal(other.claim(101, [other.list(A)[0].id]).length, 1, 'its one automatic check');
+  assert.deepEqual(other.observe(101, w.clock.t, entries({ 1: { status: 'CURRENT', progress: 5 } }), []).map(s => s.outcome), ['saved']);
+  // the sender's answer comes; it hadn't seen that yet, so it writes the change back with its end
+  w.storage.map.set(key, JSON.stringify({ ...JSON.parse(sent), end: w.clock.t + 1 }));
+  for (const page of [sender, other, w.tab()]) assert.deepEqual(page.list(A), [], 'gone, in every page');
+  assert.ok(!w.storage.map.has(key), 'and removed');
+  assert.deepEqual(w.tab().observe(101, w.clock.t + 1, entries({ 1: { status: 'CURRENT', progress: 4 } }), []), [], 'never settled twice');
+  const marks = [...w.storage.map.keys()].sort();
+  assert.equal(marks.length, 2, 'only its marks: no show, no values');
+  assert.ok(marks.every(k => /^animetro\.unconfirmed-(checked|done)\.101\.r\d+$/.test(k)), marks.join());
+  w.clock.t = T0 + KEEP;
+  w.tab().list(A);
+  assert.equal(w.storage.map.size, 0, 'the marks go when the change\'s 7 days are up');
 });
 
 test('7 days after it went out it is forgotten, checked or not; neither a check nor a claim moves that', () => {
