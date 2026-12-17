@@ -208,7 +208,7 @@ export const addToPlanning = (ids: number[], deps?: Deps): Promise<Checked> => s
 // That lookup is sent once: a 429 isn't resent (gql() pauses for it), so it reads as "couldn't learn" and they stay open.
 // settled: the unconfirmed changes what it found settled. meanwhile: what happened to the account's changes while it was on
 // its way (changes.overlap()): another read may have settled one, and which of the two saw the list last isn't known. A
-// change settled before this was asked isn't there: then this one is the newer.
+// change settled before this was asked isn't there: then this one is the newer (unless this tab is told of it only now).
 export interface Rechecked { list: Map<number, Entry> | null; accountChanged: boolean; settled: Settled[]; meanwhile: Overlap }
 export type CheckDeps = Pick<Deps, 'identity' | 'lookup' | 'room' | 'changes' | 'now'> & { claim?: (ids: number[]) => number[] };
 export function checkList(ids: number[], deps: CheckDeps = {}): Promise<Rechecked> {

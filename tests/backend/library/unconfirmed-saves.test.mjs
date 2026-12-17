@@ -272,6 +272,19 @@ test('a save another tab made and AniList confirmed during the look holds back t
   assert.deepEqual([r.held, al.writes.length], [[], 1]);
 });
 
+test('told only during the look of a save that was over before it: held back all the same, and one Check list clears it', async () => {
+  const al = aniList({ list: new Map([watching(1, 4)]) }), { told, changes } = twoTabs(), tab = store(); // tells nobody yet
+  tab.sending(A, [{ media: 1, sent: { progress: 4 }, before: null }]);
+  const key = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)).find(k => k.startsWith('animetro.unconfirmed.'));
+  const newValue = localStorage.getItem(key);
+  localStorage.removeItem(key); // confirmed: gone before the look
+  const r = await overlapped(al, changes, () => { for (const f of told) f({ key, newValue }); });
+  assert.deepEqual([r.held, al.writes], [[1], []]);
+  const check = await checkList([1], { ...as(A), changes });
+  assert.deepEqual([check.meanwhile.changes, check.meanwhile.settled.size, check.list.get(1).progress], [[], 0, 4]);
+  assert.deepEqual((await overlapped(al, changes, () => {})).held, []);
+});
+
 test('other tabs are listened to only while a look is out, however it ends', async () => {
   for (const [what, end] of Object.entries({ 'no answer': async () => null, thrown: async () => { throw new Error('gone'); } })) {
     const { told, changes } = twoTabs();

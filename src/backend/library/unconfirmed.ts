@@ -87,7 +87,9 @@ export interface Changes {
   /**
    * Call it right before a read of `rider`'s list is asked, and what it returns once the read was observe()d, with what
    * that settled. It goes by what this browser keeps, and by what other tabs were seen to write down meanwhile: a save
-   * AniList confirmed leaves nothing behind. That is listened for only until then, and kept in memory only.
+   * AniList confirmed leaves nothing behind. That is listened for only until then, and kept in memory only. A tab may be
+   * told late of one that was over before the read was asked. Nothing says so, so it counts too: at worst that costs the
+   * rider one Check list, where leaving it out could cost a change.
    */
   overlap(rider: number): (mine: readonly Settled[]) => Overlap;
   /** The signed-in account's unconfirmed changes, oldest first: none unless it is signed in with a confirmed login. */
