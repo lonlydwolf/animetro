@@ -38,7 +38,7 @@ async function boot(): Promise<void> {
   page.innerHTML = `
     <section class="fy-hero">
       <p class="hint" style="margin:0">Picked for</p>
-      <h1>${esc(user.name)}</h1>
+      <h1 style="--n:${user.name.length}">${esc(user.name)}</h1>
       ${topTags.length ? `<p class="fy-taste">Your ticket is punched for
         ${p.tags.slice(0, 8).map(k => `<a class="tag" href="explore.html?tags=${encodeURIComponent(k)}&fresh=1">${esc(k)}</a>`).join('')}</p>
         <p class="hint">Read from the tags on everything you've watched, weighted by ${scored ? 'how you scored them' : 'how much you watch them'}. Nothing below is on your list yet${list.size ? '' : ' (your list looks empty)'}.</p>`
