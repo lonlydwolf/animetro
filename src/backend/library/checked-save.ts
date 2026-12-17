@@ -104,9 +104,8 @@ export const unchanged = (seen: Pick<MediaList, 'status' | 'progress'> | null | 
 // The fresh check is also a read of the list as that account, asked after any earlier change of these shows was over,
 // so it settles the ones kept as unconfirmed (changes.observe()). And each change is written down right before it goes
 // out (changes.sending()), so one whose answer never comes, even because the page closed, can still be found out about.
-// A show another tab changed or checked while the check was on its way isn't saved (held). That goes by what this browser
-// keeps (changes.overlap()), as the other tab's word may come too late. What it can't see: a change another tab made in
-// that time and AniList confirmed, of which nothing is kept.
+// A show another tab changed or checked while the check was on its way isn't saved (held), as far as this browser shows it
+// (changes.overlap()). Another device's change isn't seen, nor one of another tab this page hasn't been told of yet.
 export interface Item { id: number; seen: Pick<MediaList, 'status' | 'progress'> | null | undefined; change: Omit<EntryChange, 'mediaId'> }
 export interface Deps { identity?: () => Identity | undefined; lookup?: Lookup; save?: Save; current?: () => boolean; room?: (n: number) => Promise<void>; changes?: Changes; now?: () => number }
 export type SavedEntry = Partial<Entry> & { mediaId: number | string };
@@ -135,13 +134,17 @@ async function checkAndSave(items: Item[], { identity: who = identity, lookup = 
   await room(2); // the check and its save
   if (moved()) return drop(); // switched while waiting for rate-limit room
   const overlap = changes.overlap(rider), asked = now();
-  const mine = await lookup({ id: rider, canWrite: true }, ids, undefined, { viewer: true, fresh: true, reserved: true });
-  // an answer for someone who isn't signed in now settles nothing, here or below
-  const settled = mine && !moved() ? changes.observe(rider, asked, mine, ids.filter(id => !mine.has(id))) : [];
+  let mine: Map<number, Entry> | null = null, settled: Settled[] = [], meanwhile: Overlap;
+  try {
+    mine = await lookup({ id: rider, canWrite: true }, ids, undefined, { viewer: true, fresh: true, reserved: true });
+    // an answer for someone who isn't signed in now settles nothing, here or below
+    const list = mine;
+    if (list && !moved()) settled = changes.observe(rider, asked, list, ids.filter(id => !list.has(id)));
+  } finally { meanwhile = overlap(settled); } // it listens until then
   if (!current()) { out.stale = true; return out; }
   // nothing is awaited between this check and the save call, so the save goes out as the account just checked
   if (moved()) return drop();
-  const meanwhile = overlap(settled), seen = new Set(meanwhile.changes.map(c => c.id));
+  const seen = new Set(meanwhile.changes.map(c => c.id));
   const risky = new Set(meanwhile.changes.filter(setsEntry).map(c => c.media));
   const any = [...meanwhile.settled].some(id => !seen.has(id)); // made and settled meanwhile: of which show isn't kept
   const go: Item[] = [];
@@ -228,7 +231,7 @@ async function recheck(ids: number[], { identity: who = identity, lookup = liste
   const rider = as.canWrite ? as.riderId : null, overlap = rider == null ? null : changes.overlap(rider), asked = now();
   // the automatic check is one request: one AniList turns away (429) isn't sent again, and the changes stay open
   const mine = await lookup({ id: as.riderId, canWrite: as.canWrite }, ask, undefined, { viewer: true, fresh: true, reserved: true, ...(claim ? { retry: false } : {}) }).catch(() => null);
-  if (moved()) return { ...out, accountChanged: true }; // an answer for someone who isn't signed in now
+  if (moved()) { overlap?.([]); return { ...out, accountChanged: true }; } // an answer for someone who isn't signed in now
   const settled = mine && rider != null ? changes.observe(rider, asked, mine, ask.filter(id => !mine.has(id)), undefined, !!claim) : [];
   return { ...out, list: mine, settled, ...(overlap ? { meanwhile: overlap(settled) } : {}) };
 }

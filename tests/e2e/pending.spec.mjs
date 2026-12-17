@@ -519,6 +519,52 @@ test.describe('two reads of the list that disagree', () => {
       expect(world.accounts.rider.entries.get(ID.harbor)).toMatchObject({ status: 'DROPPED', progress: 2 });
     });
 
+    test(`${name}: a +1 isn't sent over a change another tab saved during its look, which leaves no record`, async ({ signIn, context, world, guard }) => {
+      const page = await signIn('rider'), show = at(page);
+      await page.addInitScript(() => {
+        globalThis.stored = [];
+        addEventListener('storage', e => { if (e.key?.startsWith('animetro.unconfirmed.')) globalThis.stored.push(e.newValue ? 'made' : 'gone'); });
+      });
+      await page.goto(path);
+      await settled(page);
+      const own = world.hold('anilist', { match: checks, times: 1 }); // answered: Watching, ep 4
+      await show.locator(plus).click();
+      await own.arrived();
+      const tab = await context.newPage();
+      await tab.goto(`/anime.html?id=${ID.harbor}`);
+      await settled(tab);
+      await tab.locator('#status').selectOption('DROPPED');
+      await expect(tab.getByText('Saved: Dropped, ep 4')).toBeVisible();
+      await expect.poll(() => page.evaluate(() => globalThis.stored)).toEqual(['made', 'gone']);
+      expect(await kept(page)).toEqual([]);
+      expect(guard.requests('anilist', saves)).toHaveLength(1);
+      own.release();
+      await expect(show.locator('.unsure')).toContainText(UNHEARD);
+      await show.locator(check).click();
+      await expect(page.getByText('Checked: AniList has Dropped, ep 4.')).toBeVisible();
+      await expect(show.locator(check)).toHaveCount(0);
+      expect(guard.requests('anilist', saves)).toHaveLength(1); // the other tab's
+      expect(world.accounts.rider.entries.get(ID.harbor)).toMatchObject({ status: 'DROPPED', progress: 4 });
+    });
+
+    test(`${name}: what another tab saves for another show during its look holds no +1 back`, async ({ signIn, context, world, guard }) => {
+      const page = await signIn('rider'), show = at(page);
+      await page.goto(path);
+      await settled(page);
+      const own = world.hold('anilist', { match: checks, times: 1 });
+      await show.locator(plus).click();
+      await own.arrived();
+      const tab = await context.newPage();
+      await tab.goto(`/anime.html?id=${ID.last}`);
+      await settled(tab);
+      await tab.locator('#status').selectOption('DROPPED');
+      await expect(tab.getByText(/^Saved: Dropped/)).toBeVisible();
+      own.release();
+      await expect.poll(() => world.accounts.rider.entries.get(ID.harbor).progress).toBe(5);
+      await expect(show.locator(check)).toHaveCount(0);
+      expect(guard.requests('anilist', saves)).toHaveLength(2);
+    });
+
     test(`${name}: Check list doesn't take its answer for what the list has before the other tab is heard of`, async ({ signIn, context, world, guard }) => {
       const page = await signIn('rider'), show = at(page);
       await deaf(page);

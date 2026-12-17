@@ -222,6 +222,13 @@ test('a save is held back when an older change of the show is settled or replace
   }
 });
 
+test('a save still on its way in another tab when the look was asked, and over before it answers, holds the save back', async () => {
+  const al = aniList({ list: new Map([watching(1, 4)]) }), changes = store(), tab = store(); // no Web Locks, nothing told
+  const flight = tab.sending(A, [{ media: 1, sent: { status: 'DROPPED' }, before: { status: 'CURRENT', progress: 4 } }]);
+  await new Promise(r => setTimeout(r, 5));
+  assert.deepEqual([(await overlapped(al, changes, () => flight.settle(1, 'unconfirmed'))).held, al.writes], [[1], []]);
+});
+
 test('what another tab does to another show, or to a score, holds nothing back; nor does a change that was only forgotten', async () => {
   for (const [what, meanwhile] of Object.entries({
     'another show': tab => lost(tab, 2, { progress: 9 }),
@@ -241,6 +248,42 @@ test('what another tab does to another show, or to a score, holds nothing back; 
   lost(changes, 1, { progress: 5 });
   const lookup = async (...args) => { const out = await listedStatus(...args); clock = 8 * 24 * 60 * 60_000; return out; };
   try { assert.deepEqual((await checkList([1], { ...as(A), changes, lookup })).meanwhile.changes, [], 'its 7 days were over'); } finally { clock = 0; }
+});
+
+// What the browser does for other tabs: each write is told to the store listening, as storage events are.
+function twoTabs() {
+  const told = new Set(), tell = (key, newValue) => { for (const f of [...told]) f({ key, newValue }); };
+  const theirs = { getItem: k => localStorage.getItem(k), key: i => localStorage.key(i), get length() { return localStorage.length; },
+    setItem: (k, v) => { localStorage.setItem(k, v); if (k.startsWith('animetro.unconfirmed.')) tell(k, v); }, removeItem: k => { const had = localStorage.getItem(k) !== null; localStorage.removeItem(k); if (had && k.startsWith('animetro.unconfirmed.')) tell(k, null); } };
+  return { told, changes: unconfirmedStore({ storage: () => localStorage, locks: null, listen: f => { told.add(f); return () => told.delete(f); } }), tab: unconfirmedStore({ storage: () => theirs, locks: null }) };
+}
+
+test('a save another tab made and AniList confirmed during the look holds back that show only, by what this tab was told', async () => {
+  for (const [media, sent, held] of [[1, { status: 'DROPPED' }, [1]], [2, { status: 'DROPPED' }, []], [1, { score: 7 }, []]]) {
+    fresh();
+    const al = aniList({ list: new Map([watching(1, 4)]) }), { told, changes, tab } = twoTabs();
+    const r = await overlapped(al, changes, () => { assert.equal(told.size, 1); tab.sending(A, [{ media, sent, before: null }]).settle(media, 'saved'); assert.deepEqual(changes.list(A), []); });
+    assert.deepEqual([r.held, al.writes.length, told.size], [held, held.length ? 0 : 1, 0], JSON.stringify(sent));
+  }
+  // one made and settled by a read: told of it, this tab knows the show, so others aren't held back
+  fresh();
+  const al = aniList({ list: new Map([watching(1, 4)]) }), { changes, tab } = twoTabs();
+  const r = await overlapped(al, changes, () => { lost(tab, 2, { progress: 9 }); found(tab, 2, { status: 'CURRENT', progress: 9, score: 0 }); });
+  assert.deepEqual([r.held, al.writes.length], [[], 1]);
+});
+
+test('other tabs are listened to only while a look is out, however it ends', async () => {
+  for (const [what, end] of Object.entries({ 'no answer': async () => null, thrown: async () => { throw new Error('gone'); } })) {
+    const { told, changes } = twoTabs();
+    const lookup = async () => { assert.equal(told.size, 1); return end(); };
+    await saveChecked([{ id: 1, seen: undefined, change: { status: 'PLANNING' } }], { ...as(A), changes, lookup }).catch(() => {});
+    assert.equal(told.size, 0, `save, ${what}`);
+    await checkList([1], { ...as(A), changes, lookup });
+    assert.equal(told.size, 0, `check, ${what}`);
+    let now = A;
+    await checkList([1], { identity: () => now, room: async () => {}, changes, lookup: async () => { now = B; return new Map(); } });
+    assert.equal(told.size, 0, 'another account signed in');
+  }
 });
 
 test('a change whose page closed on its way doesn\'t hold the next save back', async () => {

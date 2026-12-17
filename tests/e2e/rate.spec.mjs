@@ -500,7 +500,7 @@ for (const word of ['before', 'after', 'never']) test(`Undo, while another tab g
 });
 
 // The same with nothing kept of this page's 9 when Undo asks: another tab had settled it, unheard.
-test('Undo of a 9 another tab settled unheard, while a third gives a 7 and settles it: the 7 is never cleared', async ({ signIn, context, world, guard }) => {
+for (const retry of [false, true]) test(`Undo of a 9 another tab settled unheard, while a third gives a 7 and settles it${retry ? ', heard of during a Check list that fails' : ''}: the 7 is never cleared`, async ({ signIn, context, world, guard }) => {
   const page = await signIn('rider');
   await deaf(page);
   await open(page);
@@ -528,9 +528,44 @@ test('Undo of a 9 another tab settled unheard, while a third gives a 7 and settl
   await page.bringToFront();
   own.release();
   await expect(page.getByText(`Couldn't check ${show} with AniList, so nothing was undone.`).first()).toBeVisible();
-  await page.evaluate(() => globalThis.deliver()); // "your 9 was saved", from before the 7: not this page's to undo by
+  // "your 9 was saved", from before the 7: not this page's to undo by
+  if (retry) {
+    const failing = world.hold('anilist', { match: checks, times: 1, before: true });
+    world.fail('anilist', { ...FAILED, match: checks, times: 1 });
+    await check.click();
+    await failing.arrived();
+    await page.evaluate(() => globalThis.deliver());
+    failing.release();
+    await expect(check).not.toHaveAttribute('aria-disabled');
+  } else await page.evaluate(() => globalThis.deliver());
   await expect(row).toHaveText([`${show} Your 9 may or may not be saved.`]);
   await page.keyboard.press('u'); // asked after all that: it can tell
+  await expect(page.getByText(`AniList has 7 for ${show}, given somewhere else, so it was left as it is.`).first()).toBeVisible();
+  expect(guard.requests('anilist', ZERO)).toHaveLength(0);
+  expect(world.accounts.rider.entries.get(9508).score).toBe(7);
+});
+
+test('Undo of an unconfirmed 9, while another tab gives a 7 that AniList confirms: the 7 is never cleared', async ({ signIn, context, world, guard }) => {
+  const page = await signIn('rider');
+  await page.addInitScript(() => { globalThis.stored = 0; addEventListener('storage', e => { if (e.key?.startsWith('animetro.unconfirmed.')) globalThis.stored++; }); });
+  await open(page);
+  const tab = await open(await context.newPage()); // the same show is up there too
+  await page.bringToFront();
+  world.lose('anilist', { match: saves, times: 1 });
+  const [show] = await rateAll(page, ['9']);
+  await expect(toConfirm(page).locator('li')).toBeVisible();
+  const own = world.hold('anilist', { match: checks, times: 1 }); // AniList has answered: 9
+  await page.keyboard.press('u');
+  await own.arrived();
+  await tab.bringToFront();
+  await expect(current(tab)).toHaveText(show);
+  await tab.keyboard.press('7');
+  await expect.poll(() => world.accounts.rider.entries.get(9508).score).toBe(7);
+  await expect.poll(() => page.evaluate(() => globalThis.stored)).toBeGreaterThanOrEqual(2);
+  await page.bringToFront();
+  own.release();
+  await expect(page.getByText(`Couldn't check ${show} with AniList, so nothing was undone.`).first()).toBeVisible();
+  await page.keyboard.press('u');
   await expect(page.getByText(`AniList has 7 for ${show}, given somewhere else, so it was left as it is.`).first()).toBeVisible();
   expect(guard.requests('anilist', ZERO)).toHaveLength(0);
   expect(world.accounts.rider.entries.get(9508).score).toBe(7);

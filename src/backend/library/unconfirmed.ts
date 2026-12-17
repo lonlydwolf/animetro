@@ -71,7 +71,7 @@ export interface Flight {
 export interface Overlap {
   /** Changes made meanwhile, still on their way from another tab when it was asked, or settled or replaced meanwhile. */
   changes: Unconfirmed[];
-  /** The ids of those another read settled, also ones made and settled meanwhile: no more than the id is kept of those. */
+  /** The ids of those another read settled. One made and settled meanwhile, unheard of here, is only known by this. */
   settled: ReadonlySet<string>;
 }
 export interface Sending { media: number; sent: Fields; before: Fields | null }
@@ -86,7 +86,8 @@ export interface Changes {
   observe(rider: number, askedAt: number, read: ReadonlyMap<number, Fields>, absent: readonly number[], fields?: readonly Field[], auto?: boolean): Settled[];
   /**
    * Call it right before a read of `rider`'s list is asked, and what it returns once the read was observe()d, with what
-   * that settled. It goes by what this browser keeps, so it doesn't depend on hearing from the other tab in time.
+   * that settled. It goes by what this browser keeps, and by what other tabs were seen to write down meanwhile: a save
+   * AniList confirmed leaves nothing behind. That is listened for only until then, and kept in memory only.
    */
   overlap(rider: number): (mine: readonly Settled[]) => Overlap;
   /** The signed-in account's unconfirmed changes, oldest first: none unless it is signed in with a confirmed login. */
@@ -117,7 +118,7 @@ export interface FlightLocks {
 }
 /** How tabs tell each other what a read settled (the part of BroadcastChannel this uses). */
 export interface Tabs { post(settled: Settled[]): void; hear(fn: (data: unknown) => void): void }
-export interface StoreDeps { storage?: () => Storage; now?: () => number; random?: () => string; locks?: FlightLocks | null; tabs?: Tabs | null; identity?: () => Identity | undefined }
+export interface StoreDeps { storage?: () => Storage; now?: () => number; random?: () => string; locks?: FlightLocks | null; tabs?: Tabs | null; listen?: typeof storedElsewhere | null; identity?: () => Identity | undefined }
 export const TABS = 'animetro.unconfirmed.settled';
 function otherTabs(): Tabs | null {
   if (typeof BroadcastChannel === 'undefined') return null;
@@ -126,8 +127,8 @@ function otherTabs(): Tabs | null {
   return { post: s => channel.postMessage(s), hear: fn => { channel.onmessage = e => fn(e.data); } };
 }
 /** Calls fn when another tab adds or settles a change. */
-export function storedElsewhere(fn: () => void): () => void {
-  const on = (e: StorageEvent): void => { if (e.key === null || e.key.startsWith(PREFIX)) fn(); };
+export function storedElsewhere(fn: (e: Pick<StorageEvent, 'key' | 'newValue'>) => void): () => void {
+  const on = (e: StorageEvent): void => { if (e.key === null || e.key.startsWith(PREFIX)) fn(e); };
   addEventListener('storage', on);
   return () => removeEventListener('storage', on);
 }
@@ -171,7 +172,7 @@ function settledThere(x: unknown): Settled | null {
 const pick = (f: Fields | null | undefined): Fields | null => (f ? Object.fromEntries(FIELDS.filter(k => f[k] !== undefined).map(k => [k, f[k]])) : null);
 
 /** The unconfirmed changes kept in `storage` (one per page normally; a test makes one per stand-in tab). */
-export function unconfirmedStore({ storage = () => localStorage, now = Date.now, random = hex, locks = webLocks(), tabs = null, identity: who = identity }: StoreDeps = {}): Changes {
+export function unconfirmedStore({ storage = () => localStorage, now = Date.now, random = hex, locks = webLocks(), tabs = null, listen = null, identity: who = identity }: StoreDeps = {}): Changes {
   const memory = new Map<string, Unconfirmed>(); // changes the storage refused, kept for this page only
   const marks = new Map<string, Mark>(); // CHECKED and FORGOTTEN marks this page made, written down or not
   const flying = new Set<string>(); // keys of this page's changes still on their way
@@ -319,10 +320,15 @@ export function unconfirmedStore({ storage = () => localStorage, now = Date.now,
     overlap(rider) {
       const of = (): Map<string, Unconfirmed> => new Map(all().filter(c => c.rider === rider).map(c => [c.id, c]));
       const before = of(), done = doneIds(rider), flew = new Set([...before.values()].filter(c => away(c) === 'elsewhere').map(c => c.id));
+      const written = new Map<string, Unconfirmed>(); // made, or their request over, in another tab meanwhile
+      const off = listen?.(({ key, newValue }) => { const c = key && parse(key, newValue); if (c && c.rider === rider) written.set(c.id, c); });
       return mine => {
+        off?.();
         const own = new Set(mine.map(s => s.change.id)), after = of(), t = now();
+        // its request was over only meanwhile (without Web Locks, nothing else says it was on its way when this was asked)
+        const ended = (id: string): boolean => before.get(id)?.end == null && after.get(id)?.end != null;
         return {
-          changes: [...new Map([...before, ...after]).values()].filter(c => !own.has(c.id) && !expired(c, t) && (!before.has(c.id) || !after.has(c.id) || flew.has(c.id))),
+          changes: [...new Map([...before, ...written, ...after]).values()].filter(c => !own.has(c.id) && !expired(c, t) && (!before.has(c.id) || !after.has(c.id) || written.has(c.id) || flew.has(c.id) || ended(c.id))),
           settled: new Set([...doneIds(rider)].filter(id => !done.has(id) && !own.has(id))),
         };
       };
@@ -376,4 +382,4 @@ export function unconfirmedStore({ storage = () => localStorage, now = Date.now,
 }
 
 /** This page's unconfirmed changes, in localStorage. */
-export const changes: Changes = unconfirmedStore({ tabs: otherTabs() });
+export const changes: Changes = unconfirmedStore({ tabs: otherTabs(), listen: storedElsewhere });

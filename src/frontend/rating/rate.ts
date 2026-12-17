@@ -41,6 +41,9 @@ const results = new Map<Entry, { at: number; said: string; again: boolean }>();
 // late: what another read found out about a score while a check or a newer change for it here was on its way, for when
 // that one doesn't find out itself or disagrees (learned()).
 const late = new Map<Entry, Settled>();
+// doubted: unconfirmed scores a check here found as sent, but couldn't go by (learned()). Hearing that one was saved says
+// no more than that check did, however late: only a later check of this page's own that is answered can.
+const doubted = new Set<Entry>();
 let sending: Job | undefined;
 const changed = (): boolean => { const now = identity(); return !owner || now?.riderId !== owner.riderId || now?.account !== owner.account; };
 
@@ -50,7 +53,8 @@ const about = (e: Entry, c: Unconfirmed): boolean => { const job = maybe.get(e);
 function heard(e: Entry): number | null | undefined {
   const s = late.get(e);
   late.delete(e);
-  return s && e.unsure !== undefined && s.change.sent.score === e.unsure ? (s.now ? s.now.score ?? 0 : null) : undefined;
+  const now = s && e.unsure !== undefined && s.change.sent.score === e.unsure ? (s.now ? s.now.score ?? 0 : null) : undefined;
+  return doubted.has(e) && now === e.unsure ? undefined : now;
 }
 // What AniList has for an unconfirmed score, from this page's own check (read: what it found, undefined if nothing) and
 // any other read meanwhile; undefined if that can't be said. If another one settled the change while this one was on its
@@ -58,7 +62,6 @@ function heard(e: Entry): number | null | undefined {
 // that score isn't this page's, and nothing may be sent over it. If what the other one found isn't here yet (it may never
 // come), or another tab gave the show a score meanwhile, having the score as sent doesn't say enough: it stays
 // unconfirmed (doubted), and the next check or undo, asked after all that was over, can tell.
-const doubted = new Set<Entry>();
 function learned(e: Entry, r: Rechecked, read: number | null | undefined): number | null | undefined {
   const sent = e.unsure, other = heard(e), { changes: known, settled } = r.meanwhile;
   const scores = known.filter(c => c.media === e.media.id && c.sent.score != null);
@@ -314,6 +317,7 @@ function failed(job: Job, err: unknown): void {
   if (err instanceof NotConfirmed) {
     e.unsure = job.v; // a newer change for this show, already on its way, can't take AniList's old score for granted
     late.delete(e);
+    doubted.delete(e);
     maybe.set(e, job);
     if (e.seq !== n) return; // that newer change decides what it ends up as
     if (stopped || changed()) { if (stopped) draw(); else stop(); return; }
