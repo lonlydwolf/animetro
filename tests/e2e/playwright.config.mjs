@@ -6,7 +6,7 @@ const results = process.env.ANIMETRO_TEST_RESULTS;
 const shared = { locale: 'en-US', timezoneId: 'UTC', viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1, reducedMotion: 'reduce', colorScheme: 'dark' };
 export default defineConfig({
   testDir: '.', testMatch: '*.spec.mjs', testIgnore: 'visual.spec.mjs',
-  outputDir: `${results}/artifacts`,
+  outputDir: `${results}/e2e-artifacts`, // Playwright empties it first, so each step has its own
   fullyParallel: true,
   workers: Math.min(2, Number(process.env.ANIMETRO_TEST_WORKERS) || 2), // two browsers at a time is what an 8 GB laptop has room for
   retries: 0, // a test that needs a second try is a failing test

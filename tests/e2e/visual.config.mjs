@@ -5,6 +5,7 @@ import base from './playwright.config.mjs';
 export default {
   ...base,
   testMatch: 'visual.spec.mjs', testIgnore: [],
+  outputDir: `${process.env.ANIMETRO_TEST_RESULTS}/visual-artifacts`,
   snapshotPathTemplate: '{testDir}/baselines/{platform}/{arg}{ext}',
   updateSnapshots: process.env.ANIMETRO_TEST_UPDATE ? 'changed' : 'none', // never by itself, not even a missing one
   expect: { ...base.expect, toHaveScreenshot: { animations: 'disabled', caret: 'hide', scale: 'css', threshold: 0.15, maxDiffPixelRatio: 0.0005 } },
