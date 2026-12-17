@@ -65,7 +65,7 @@ function browser({ list = new Map(), locks = true } = {}) {
 const flush = async () => { for (let i = 0; i < 20; i++) await new Promise(r => setImmediate(r)); };
 const lost = (changes, who, ...media) => { const f = changes.sending(who, media.map(m => ({ media: m, sent: { status: 'PLANNING' }, before: null }))); for (const m of media) f.settle(m, 'unconfirmed'); };
 const planning = id => [id, { mediaId: id, status: 'PLANNING', progress: 0 }];
-beforeEach(() => { for (let i = localStorage.length; i--;) if (localStorage.key(i)?.startsWith('animetro.unconfirmed.')) localStorage.removeItem(localStorage.key(i)); });
+beforeEach(() => { for (let i = localStorage.length; i--;) if (localStorage.key(i)?.startsWith('animetro.unconfirmed')) localStorage.removeItem(localStorage.key(i)); });
 
 test('one automatic check, SETTLE after the save was over, for every change due then, in one request', async () => {
   const b = browser({ list: new Map([planning(1)]) });
@@ -140,6 +140,19 @@ test('a save still on its way is not checked; once its page is gone, it is check
   await b.wait(FLIGHT + SETTLE - 1);
   assert.deepEqual(b.asked, []);
   await b.wait(1);
+  assert.deepEqual(b.asked, [{ as: 101, ids: [6] }]);
+  t.stop();
+});
+
+test('this page\'s own save still on its way after FLIGHT is not checked, nor tried again and again; its answer wakes the check', async () => {
+  const b = browser();
+  const t = b.tab();
+  const f = t.changes.sending(A, [{ media: 6, sent: { score: 9 }, before: { score: 0 } }]); // a score that hangs
+  await b.wait(FLIGHT + SETTLE + 60_000);
+  assert.deepEqual(b.asked, []);
+  assert.equal(b.timers.length, 0, 'nothing scheduled while it is on its way');
+  f.settle(6, 'unconfirmed'); // its answer, lost
+  await b.wait(SETTLE);
   assert.deepEqual(b.asked, [{ as: 101, ids: [6] }]);
   t.stop();
 });

@@ -57,7 +57,7 @@ let clock = 0;
 const store = () => unconfirmedStore({ storage: () => localStorage, now: () => Date.now() + clock });
 const watching = (id, progress) => [id, { mediaId: id, status: 'CURRENT', progress, score: 0 }];
 const as = who => ({ identity: () => who, room: async () => {} });
-beforeEach(() => { localStorage.setItem('animetro.token', 'tok-a'); for (let i = localStorage.length; i--;) if (localStorage.key(i)?.startsWith('animetro.unconfirmed.')) localStorage.removeItem(localStorage.key(i)); });
+beforeEach(() => { localStorage.setItem('animetro.token', 'tok-a'); for (let i = localStorage.length; i--;) if (localStorage.key(i)?.startsWith('animetro.unconfirmed')) localStorage.removeItem(localStorage.key(i)); });
 
 test('a +1 whose answer is lost is kept; the next +1\'s own fresh check settles it, and nothing is sent again', async () => {
   const al = aniList({ list: new Map([watching(1, 4)]) }), changes = store();
@@ -194,12 +194,32 @@ test('Rapid rating\'s list settles the scores it shows, as you; one asked as som
   clock = 3 * 60_000;
   const page = store();
   al.viewer = 102; // the token is someone else's now
-  await unscored(101, { changes: page, now: () => Date.now() + clock });
+  await unscored(101, { changes: page, now: () => Date.now() + clock, identity: () => A });
   assert.equal(page.list(A).length, 3);
   al.viewer = 101;
-  const { shows } = await unscored(101, { changes: page, now: () => Date.now() + clock });
+  const { shows } = await unscored(101, { changes: page, now: () => Date.now() + clock, identity: () => A });
   assert.deepEqual(shows.map(e => e.media.id), [6]);
   assert.deepEqual(page.list(A).map(c => c.media), [4], '5 saved, 6 not saved; 4 is not on Completed, so the list says nothing about it');
   assert.equal(al.reads, 2);
+  clock = 0;
+});
+
+test('Rapid rating\'s list answering after another account signed in settles nothing', async () => {
+  const al = aniList({ list: new Map([[5, { mediaId: 5, status: 'COMPLETED', progress: 12, score: 8 }]]) });
+  const changes = store();
+  changes.sending(A, [{ media: 5, sent: { score: 8 }, before: { score: 0 } }]);
+  clock = 3 * 60_000;
+  const page = store();
+  let now = A;
+  const answer = unscored(101, { changes: page, now: () => Date.now() + clock, identity: () => now });
+  now = B; // signed in as someone else while A's list was on its way
+  await answer;
+  assert.equal(page.list(A).length, 1, 'still open for A');
+  now = { ...A, account: 't:a-again' }; // A again, with a new login: an answer asked with the old one still settles nothing
+  const late = unscored(101, { changes: page, now: () => Date.now() + clock, identity: () => A });
+  await late;
+  assert.equal(page.list(A).length, 0, 'asked and answered as A: settled');
+  assert.equal(al.reads, 2);
+  assert.deepEqual(al.writes, []);
   clock = 0;
 });

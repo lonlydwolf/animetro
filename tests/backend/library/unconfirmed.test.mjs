@@ -19,7 +19,8 @@ function disk() {
   const s = {
     refuse: false, writes: 0,
     getItem: k => { if (s.refuse) throw new Error('SecurityError'); return m.get(k) ?? null; },
-    setItem: (k, v) => { if (s.refuse) throw new Error('QuotaExceededError'); s.writes++; m.set(k, String(v)); },
+    full: false, // reads still work, writes don't
+    setItem: (k, v) => { if (s.refuse || s.full) throw new Error('QuotaExceededError'); s.writes++; m.set(k, String(v)); },
     removeItem: k => { if (s.refuse) throw new Error('SecurityError'); m.delete(k); },
     key: i => [...m.keys()][i] ?? null,
     get length() { return s.refuse ? 0 : m.size; },
@@ -180,6 +181,53 @@ test('storage refused or full: the change is kept in this page only, and nothing
   assert.doesNotThrow(() => page.observe(101, T0, new Map(), [1]));
   w.storage.refuse = false;
   assert.equal(w.storage.writes, 0);
+});
+
+test('storage full when a claim is written: this page doesn\'t check it, ever, and the check stays for another page', () => {
+  const w = world(), page = w.tab();
+  page.sending(A, [plus(1)]).settle(1, 'unconfirmed');
+  const [c] = page.list(A);
+  w.clock.t += FLIGHT;
+  w.storage.full = true;
+  assert.deepEqual(page.claim(101, [c.id]), [], 'storage still has it unclaimed: not this page\'s to check');
+  assert.ok(page.list(A)[0].auto != null, 'this page takes it as claimed, so it doesn\'t try again');
+  assert.deepEqual(page.claim(101, [c.id]), []);
+  w.storage.full = false;
+  assert.deepEqual(page.claim(101, [c.id]), [], 'still not, once storage has room again');
+  assert.deepEqual(w.tab().claim(101, [c.id]).map(x => x.id), [c.id], 'another page (or a restart) checks it once');
+});
+
+test('a late answer in a tab that hadn\'t seen Disconnect yet writes its change back: it doesn\'t count, and is dropped', () => {
+  const w = world(), page = w.tab(), other = w.tab();
+  page.sending(A, [plus(1)]).settle(1, 'unconfirmed');
+  const [[key, stale]] = [...w.storage.map];
+  w.clock.t += 1000;
+  assert.equal(other.forget(101), 1);
+  w.storage.map.set(key, stale); // the late writer, from what it last saw
+  assert.deepEqual(page.list(A), []);
+  assert.deepEqual(other.list(A2), [], 'nor for the same account logged in again');
+  assert.ok(!w.storage.map.has(key), 'dropped');
+  w.clock.t += 1000;
+  page.sending(A2, [plus(2)]).settle(2, 'unconfirmed');
+  assert.deepEqual(page.list(A2).map(c => c.media), [2], 'a change made after Disconnect counts');
+  w.clock.t += KEEP + 1000;
+  page.list(A2);
+  assert.equal(w.storage.map.size, 0, 'and the Disconnect mark goes after KEEP, with the rest');
+});
+
+test('a tab that hadn\'t seen a claim rewriting its change doesn\'t undo it: the check stays used', () => {
+  const w = world(), page = w.tab(), other = w.tab();
+  page.sending(A, [plus(1)]).settle(1, 'unconfirmed');
+  const [[key, stale]] = [...w.storage.map];
+  const [c] = page.list(A);
+  w.clock.t += FLIGHT;
+  assert.equal(other.claim(101, [c.id]).length, 1);
+  w.storage.map.set(key, stale); // rewritten whole by a tab that read it before the claim
+  assert.ok(page.list(A)[0].auto != null);
+  assert.deepEqual(w.tab().claim(101, [c.id]), [], 'never claimed twice');
+  assert.equal(other.observe(101, w.clock.t, entries({ 1: { status: 'CURRENT', progress: 5 } }), []).length, 1);
+  w.storage.map.set(key, stale); // settled, then written back late
+  assert.deepEqual(w.tab().claim(101, [c.id]), [], 'still used: the mark outlives the change');
 });
 
 test('what the storage holds that this version didn\'t write is dropped, not trusted', () => {

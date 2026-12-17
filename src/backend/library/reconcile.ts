@@ -57,7 +57,8 @@ export function watchUnconfirmed({ changes = kept, identity: who = identity, rea
     if (waiting !== undefined) { timer.clear(waiting); waiting = undefined; }
     const as = who();
     if (!writer(as)) return;
-    const next = Math.min(...changes.list(as).map(dueAt));
+    // not this page's own saves still on their way: their settling wakes this up again
+    const next = Math.min(...changes.list(as).filter(c => !changes.flying(c)).map(dueAt));
     if (next !== Infinity) waiting = timer.set(() => { waiting = undefined; void pass(); }, Math.max(0, next - now()));
   };
   const pass = async (): Promise<void> => {
@@ -65,7 +66,7 @@ export function watchUnconfirmed({ changes = kept, identity: who = identity, rea
     if (stopped || running || !writer(as)) return;
     const due = (): Map<number, string[]> => { // show -> its changes due now, still unclaimed
       const by = new Map<number, string[]>(), t = now();
-      for (const c of changes.list(as)) if (dueAt(c) <= t) by.set(c.media, [...(by.get(c.media) ?? []), c.id]);
+      for (const c of changes.list(as)) if (dueAt(c) <= t && !changes.flying(c)) by.set(c.media, [...(by.get(c.media) ?? []), c.id]);
       return by;
     };
     const media = [...due().keys()].sort((a, b) => a - b).slice(0, BATCH);

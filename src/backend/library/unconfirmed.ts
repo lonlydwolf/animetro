@@ -12,13 +12,20 @@
 //   KEEP (7 days) whatever happened; checking it doesn't extend that.
 // - Explicit Disconnect forgets the account's changes (forget()); a login that expires keeps them.
 // - Several tabs share them: each change is its own key, written whole, so tabs adding or settling different changes
-//   never overwrite each other's. Storage refused or full: the change is kept in this page's memory instead, and
-//   saving goes on as before.
+//   never overwrite each other's. Tabs see each other's writes a moment late, so what must never be undone by a tab
+//   that hasn't seen it yet is its own mark, written once and never rewritten: a change's automatic check being used
+//   (CHECKED, kept as long as the change could be, even settled), and Disconnect (FORGOTTEN: no change of the account
+//   from before it counts, even one a late answer writes back; kept KEEP, as long as any of those could be).
+// - Storage refused or full: the change (or mark) is kept in this page's memory instead, and saving goes on as before.
 import { identity, type Identity } from '../account/index.js';
 import { AniListError, NotSent, RateLimited } from '../integrations/anilist/gql.js';
 import { FIELDS, KEEP, expired, isListStatus, judge, provable, sentFields, type Field, type Fields, type Outcome, type Unconfirmed } from './unconfirmed-rules.js';
 
 export const PREFIX = 'animetro.unconfirmed.';
+// Marks, as {at, until}: made at, dropped at until.
+export const CHECKED = 'animetro.unconfirmed-checked.'; // + rider.id: when the change's automatic check was claimed
+export const FORGOTTEN = 'animetro.unconfirmed-forgotten.'; // + rider: when Disconnect forgot the account's changes
+interface Mark { at: number; until: number }
 
 /** How a save ended for one change: AniList confirmed it, refused it, it was never sent, or nobody can say. */
 export type Fate = 'saved' | 'refused' | 'unsent' | 'unconfirmed';
@@ -55,6 +62,8 @@ export interface Changes {
   list(who?: Identity): Unconfirmed[];
   /** Marks the automatic check of these changes as used (once each, ever); returns the ones this claimed. */
   claim(rider: number, ids: readonly string[]): Unconfirmed[];
+  /** Whether `c` is one of this page's own saves still on its way (no read can settle it, nor a claim take it, yet). */
+  flying(c: Unconfirmed): boolean;
   /** Forgets every change of `rider` (explicit Disconnect). Returns how many. */
   forget(rider: number): number;
   /** Calls `fn` with each change a read settles, and `changed()` whenever the changes kept here change. */
@@ -84,17 +93,18 @@ function parse(key: string, raw: string | null): Unconfirmed | null {
   if (typeof o['id'] !== 'string' || !int(o['rider']) || !int(o['media']) || !int(o['at']) || !int(o['until']) || !sent) return null;
   if (o['before'] !== null && !before) return null; // unreadable, not "not on the list"
   if (o['end'] != null && !int(o['end'])) return null;
-  if (o['auto'] != null && !int(o['auto'])) return null;
   if (key !== keyOf(o['rider'], o['id']) || !sentFields({ sent }).length) return null;
   return { id: o['id'], rider: o['rider'], media: o['media'], sent, before, at: o['at'], until: o['until'],
-    ...(o['end'] != null ? { end: o['end'] } : {}), ...(o['auto'] != null ? { auto: o['auto'] } : {}) };
+    ...(o['end'] != null ? { end: o['end'] } : {}) };
 }
 const keyOf = (rider: number, id: string): string => `${PREFIX}${rider}.${id}`;
+const checkedKey = (rider: number, id: string): string => `${CHECKED}${rider}.${id}`;
 const pick = (f: Fields | null | undefined): Fields | null => (f ? Object.fromEntries(FIELDS.filter(k => f[k] !== undefined).map(k => [k, f[k]])) : null);
 
 /** The unconfirmed changes kept in `storage` (one per page normally; a test makes one per stand-in tab). */
 export function unconfirmedStore({ storage = () => localStorage, now = Date.now, random = hex }: StoreDeps = {}): Changes {
   const memory = new Map<string, Unconfirmed>(); // changes the storage refused, kept for this page only
+  const marks = new Map<string, Mark>(); // CHECKED and FORGOTTEN marks this page made, written down or not
   const flying = new Set<string>(); // keys of this page's changes still on their way
   const listeners = new Set<{ settled?: (s: Settled) => void; changed?: () => void }>();
   const tell = (settled: Settled[]): void => {
@@ -102,27 +112,44 @@ export function unconfirmedStore({ storage = () => localStorage, now = Date.now,
     queueMicrotask(() => { for (const l of listeners) { for (const s of settled) l.settled?.(s); l.changed?.(); } });
   };
 
-  const read = (key: string): Unconfirmed | null => {
-    let raw: string | null = null;
-    try { raw = storage().getItem(key); } catch { /* refused: only memory */ }
-    return parse(key, raw) ?? memory.get(key) ?? null;
-  };
+  const raw = (key: string): string | null => { try { return storage().getItem(key); } catch { return null; } };
+  const read = (key: string): Unconfirmed | null => parse(key, raw(key)) ?? memory.get(key) ?? null;
   const write = (c: Unconfirmed): void => {
     const key = keyOf(c.rider, c.id);
     try { storage().setItem(key, JSON.stringify(c)); memory.delete(key); } catch { memory.set(key, c); }
   };
   const remove = (key: string): void => {
     memory.delete(key);
+    marks.delete(key);
     try { storage().removeItem(key); } catch { /* refused: nothing was kept there */ }
   };
-  // Every change kept, after dropping the expired and the unreadable (any account's: they are of no use to anyone).
+  // A mark, as storage has it, or this page if storage doesn't (the later, if both do), or null.
+  const mark = (key: string): Mark | null => {
+    let stored: Mark | null = null;
+    try {
+      const v = JSON.parse(raw(key) ?? 'null') as Partial<Mark> | null;
+      if (Number.isSafeInteger(v?.at) && Number.isSafeInteger(v?.until)) stored = { at: v!.at!, until: v!.until! };
+    } catch { /* unreadable: none */ }
+    const mine = marks.get(key) ?? null;
+    return !stored ? mine : !mine || stored.at >= mine.at ? stored : mine;
+  };
+  /** Makes a mark; false when only this page's memory has it. */
+  const put = (key: string, m: Mark): boolean => {
+    marks.set(key, m);
+    try { storage().setItem(key, JSON.stringify(m)); return true; } catch { return false; }
+  };
+  // Every change kept, after dropping the expired, the unreadable and the forgotten (any account's: they are of no use to
+  // anyone), each with when its automatic check was claimed; and the marks KEEP has passed for.
   const all = (): Unconfirmed[] => {
-    const keys = new Set(memory.keys());
-    try { const s = storage(); for (let i = s.length; i--;) { const k = s.key(i); if (k?.startsWith(PREFIX)) keys.add(k); } } catch { /* memory only */ }
+    const keys = new Set([...memory.keys(), ...marks.keys()]);
+    try { const s = storage(); for (let i = s.length; i--;) { const k = s.key(i); if (k?.startsWith(PREFIX) || k?.startsWith(CHECKED) || k?.startsWith(FORGOTTEN)) keys.add(k); } } catch { /* memory only */ }
     const out: Unconfirmed[] = [], t = now();
     for (const k of keys) {
-      const c = read(k);
-      if (!c || expired(c, t)) remove(k); else out.push(c);
+      if (!k.startsWith(PREFIX)) { const m = mark(k); if (!m || expired(m, t)) remove(k); continue; }
+      const c = read(k), gone = c && mark(`${FORGOTTEN}${c.rider}`);
+      if (!c || expired(c, t) || (gone && c.at <= gone.at)) { remove(k); continue; }
+      const auto = mark(checkedKey(c.rider, c.id));
+      out.push(auto ? { ...c, auto: auto.at } : c);
     }
     return out.sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1));
   };
@@ -160,8 +187,8 @@ export function unconfirmedStore({ storage = () => localStorage, now = Date.now,
           mine.delete(media);
           const key = keyOf(c.rider, c.id);
           flying.delete(key);
-          const kept = read(key); // gone if Disconnect forgot it meanwhile: never written back
           if (fate === 'saved' || fate === 'unconfirmed') supersede(c);
+          const kept = read(key); // gone if Disconnect forgot it meanwhile: never written back (nor counted: FORGOTTEN)
           if (fate !== 'unconfirmed') remove(key);
           else if (kept) write({ ...kept, end: now() });
           tell([]);
@@ -194,17 +221,22 @@ export function unconfirmedStore({ storage = () => localStorage, now = Date.now,
       for (const c of all()) {
         // one of this page's saves still on its way: whatever a read found now, it couldn't settle it (observe())
         if (c.rider !== rider || !want.has(c.id) || c.auto != null || flying.has(keyOf(c.rider, c.id))) continue;
-        const claimed = { ...c, auto: t };
-        write(claimed);
-        out.push(claimed);
+        // not written down, for a change that is: another tab or the next start would check it again, so this page doesn't
+        // (and won't try again: it has the mark in memory)
+        if (!put(checkedKey(c.rider, c.id), { at: t, until: c.until }) && !memory.has(keyOf(c.rider, c.id))) continue;
+        out.push({ ...c, auto: t });
       }
       if (out.length) tell([]);
       return out;
     },
 
+    flying(c) { return flying.has(keyOf(c.rider, c.id)); },
+
     forget(rider) {
       const mine = all().filter(c => c.rider === rider);
-      for (const c of mine) remove(keyOf(c.rider, c.id));
+      const t = now();
+      put(`${FORGOTTEN}${rider}`, { at: t, until: t + KEEP });
+      for (const c of mine) { remove(keyOf(c.rider, c.id)); remove(checkedKey(c.rider, c.id)); }
       if (mine.length) tell([]);
       return mine.length;
     },

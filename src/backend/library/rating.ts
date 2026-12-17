@@ -21,14 +21,16 @@ export const finishedOn = (e: Pick<Unscored, 'completedAt' | 'updatedAt'>): Date
 // Asked fresh: a score given elsewhere should take the show off the page. Custom lists repeat entries: once each.
 // It is also a fresh read of your scores, as you (Viewer is you): it settles the unconfirmed scores of the shows it
 // lists. A show it leaves out says nothing (it may have moved off Completed), so it settles none of those.
-export async function unscored<E extends Unscored = Unscored>(riderId: number, { changes = kept, now = Date.now }: { changes?: Changes; now?: () => number } = {}): Promise<Unrated<E>> {
-  const asked = now();
+export async function unscored<E extends Unscored = Unscored>(riderId: number, { changes = kept, now = Date.now, identity: who = identity }: { changes?: Changes; now?: () => number; identity?: () => Identity | undefined } = {}): Promise<Unrated<E>> {
+  const asked = now(), as = who(); // who the request goes out as (gql() reads the token before it awaits anything)
   const d = await gql<{ Viewer: { id?: number; mediaListOptions?: { scoreFormat?: ScoreFormat | null } | null }; list: MediaListCollection<E> }>(`query($u:Int){ Viewer{ id mediaListOptions{ scoreFormat } }
     list: MediaListCollection(userId:$u,type:ANIME,status_in:[COMPLETED,REPEATING]){ lists{ entries{ score updatedAt completedAt{year month day}
       media{ id title{english romaji} format seasonYear episodes averageScore genres isAdult coverImage{extraLarge large color} } } } } }`,
   { u: riderId }, { fresh: true });
   const entries = d.list.lists.flatMap(l => l.entries);
-  if (d.Viewer.id === riderId) changes.observe(riderId, asked, new Map(entries.map(e => [e.media.id, { score: e.score }])), [], ['score']);
+  // settles only as the account it was asked as, still signed in when it answered
+  const still = who();
+  if (d.Viewer.id === riderId && as?.canWrite && as.riderId === riderId && still?.account === as.account && still.riderId === riderId) changes.observe(riderId, asked, new Map(entries.map(e => [e.media.id, { score: e.score }])), [], ['score']);
   const shows = [...new Map(entries.map(e => [e.media.id, e])).values()]
     .filter(e => !e.score).sort((a, b) => finishedOn(b).getTime() - finishedOn(a).getTime()); // freshest memories first
   return { scoreFormat: d.Viewer.mediaListOptions?.scoreFormat, shows };
