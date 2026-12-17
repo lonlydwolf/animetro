@@ -18,13 +18,15 @@ import { toast, fail } from '../shell/messages.js';
 import { reportSavesInFlight } from '../../platform/window.js';
 import { foundOut } from '../library/plan.js';
 import { toldHere } from '../library/notice.js';
-import { changes, unscored, saveScore, checkList, AccountChanged, NotConfirmed, finishedOn, scale, type ScoreButton, type Settled, type Unscored } from '../../backend/library/index.js';
+import { changes, unscored, saveScore, checkList, AccountChanged, NotConfirmed, finishedOn, scale, type ScoreButton, type Rechecked, type Settled, type Unscored } from '../../backend/library/index.js';
 
 // A show waiting for its score. seq numbers its saves; saved is the score AniList last confirmed (none: it had none);
+// given is the last score from this page that AniList confirmed: saved may be another device's, which Undo leaves alone.
 // unsure is the score of its latest save if AniList never confirmed it (0: an undo), until AniList is asked.
-type Entry = Unscored & { seq?: number; saved?: number; unsure?: number };
-// One score on its way: n is its ticket (the entry's seq when it was given), at says when it was given on this page.
-interface Job { e: Entry; v: number; n: number; at: number }
+type Entry = Unscored & { seq?: number; saved?: number; given?: number; unsure?: number };
+// One score on its way: n is its ticket (the entry's seq when it was given), at says in which order it was given here,
+// since is the time it went out.
+interface Job { e: Entry; v: number; n: number; at: number; since?: number }
 
 header();
 const page = $('#page');
@@ -37,16 +39,27 @@ let owner: Identity | undefined, rider = '', waiting: Job[] = [], stopped = fals
 const lost = new Map<Entry, Job>(), maybe = new Map<Entry, Job>(), checking = new Set<Entry>();
 const results = new Map<Entry, { at: number; said: string; again: boolean }>();
 // late: what another read found out about a score while a check or a newer change for it here was on its way, for when
-// that one doesn't find out itself (heard()).
+// that one doesn't find out itself or disagrees (learned()).
 const late = new Map<Entry, Settled>();
 let sending: Job | undefined;
 const changed = (): boolean => { const now = identity(); return !owner || now?.riderId !== owner.riderId || now?.account !== owner.account; };
 
+// Whether what a read settled is the latest score AniList never confirmed for the show, not one given before it.
+const about = (e: Entry, { change: c }: Settled): boolean => { const job = maybe.get(e); return !!job && c.sent.score === job.v && c.at >= (job.since ?? Infinity); };
 // What another read found AniList has for it meanwhile: null if it isn't on the list, undefined if none found out.
 function heard(e: Entry): number | null | undefined {
   const s = late.get(e);
   late.delete(e);
   return s && e.unsure !== undefined && s.change.sent.score === e.unsure ? (s.now ? s.now.score ?? 0 : null) : undefined;
+}
+// What AniList has for an unconfirmed score, from this page's own check (read: what it found, undefined if nothing) and
+// any other read meanwhile. Which of the two saw the list last isn't known, so the one that isn't what was sent counts:
+// that score isn't this page's, and nothing may be sent over it. sure: AniList has the score as sent, and nothing says
+// otherwise. A read that has it without having settled it isn't: another tab did that, and what it found is on its way here.
+function learned(e: Entry, r: Rechecked, read: number | null | undefined): { now: number | null | undefined; sure: boolean } {
+  const sent = e.unsure, other = heard(e);
+  const now = other === undefined || (read !== undefined && read !== sent) ? read : other;
+  return { now, sure: read === sent && now === sent && (other !== undefined || r.settled.some(s => about(e, s))) };
 }
 // A newer change for the show is waiting or on its way, and decides what it ends up as: nothing to confirm yet.
 const moving = (e: Entry): boolean => sending?.e === e || waiting.some(j => j.e === e);
@@ -239,9 +252,10 @@ function send(e: Entry, v: number): void {
       if (!v && e.unsure && !await sendUndo(job)) return;
       // what AniList had for it as far as the page knows: nothing, or what it last confirmed (not known after a lost answer)
       const before = e.unsure === undefined ? e.saved ?? 0 : undefined;
+      job.since = Date.now();
       await saveScore(e.media.id, v, owner, before === undefined ? {} : { before })
         // confirmed: what AniList has now, whatever an earlier change left unsure (scores go out one at a time)
-        .then(() => { e.saved = v; e.unsure = undefined; }, err => { sending = undefined; failed(job, err); });
+        .then(() => { e.saved = e.given = v; e.unsure = undefined; }, err => { sending = undefined; failed(job, err); });
     } finally { pending--; sending = undefined; busy(); refresh(); }
   });
 }
@@ -254,25 +268,27 @@ async function sendUndo(job: Job): Promise<boolean> {
   const r = await checkList([id]);
   if (r.accountChanged || changed()) { stop(job); return false; }
   if (stopped || e.seq !== job.n) return false;
-  const score = r.list?.get(id)?.score;
-  if (!r.list || typeof score !== 'number') { // not known: the show stays rated, its score still unsure
-    const now = heard(e); // known after all, by another read?
-    if (now === 0) { e.unsure = undefined; e.saved = 0; return false; } // never saved, and already back on the line
+  const read = r.list?.get(id)?.score, score = typeof read === 'number' ? read : undefined, { now, sure } = learned(e, r, score);
+  if (now === undefined || (now === sent && !sure)) { // the undo can't go by that: the show stays rated
+    if (now === sent && score === undefined) { e.unsure = undefined; e.saved = e.given = sent; } // saved, by another read
     queue = queue.filter(x => x !== e);
-    if (now !== undefined && now !== sent) { elsewhere(e, now); return false; }
-    if (now !== undefined) { e.unsure = undefined; e.saved = now; }
     done.unshift({ e, v: sent! });
     draw();
     toast(`Couldn't check ${title(e.media)} with AniList, so the undo wasn't sent. Try again in a moment.`);
     return false;
   }
+  if (now !== 0 && now !== score) { // another score, found out about by another read
+    queue = queue.filter(x => x !== e);
+    elsewhere(e, now);
+    return false;
+  }
   e.unsure = undefined;
-  e.saved = score;
-  if (score === sent) return true;
-  if (score) { // another score, given somewhere else: left as it is, and not on the line or undoable here
+  e.saved = now;
+  if (now === sent) { e.given = now; return true; }
+  if (now) { // another score, given somewhere else: left as it is, and not on the line or undoable here
     queue = queue.filter(x => x !== e);
     draw();
-    toast(`AniList has ${label(score)} for ${title(e.media)}, given somewhere else, so it was left as it is.`);
+    toast(`AniList has ${label(now)} for ${title(e.media)}, given somewhere else, so it was left as it is.`);
   }
   return false; // none: never saved, and already back on the line
 }
@@ -308,9 +324,10 @@ function failed(job: Job, err: unknown): void {
   done = done.filter(x => x.e !== e);
   const sent = e.unsure, now = heard(e); // what another read found out about the earlier change
   if (now !== undefined && now !== 0 && now !== sent) { elsewhere(e, now, ` ${job.v ? `Your ${label(job.v)}` : 'Your undo'} wasn't saved: ${(err as Error).message}`); return; }
-  if (now !== undefined) { e.unsure = undefined; e.saved = now ?? 0; }
+  if (now !== undefined) { e.unsure = undefined; e.saved = now ?? 0; if (now === sent) e.given = sent; }
   const has = e.unsure !== undefined ? e.unsure : e.saved;
-  if (has) done.unshift({ e, v: has }); else queue.unshift(e);
+  // another device's score isn't this page's to undo: back on the line, which says AniList has it
+  if (has && (e.unsure !== undefined || has === e.given)) done.unshift({ e, v: has }); else queue.unshift(e);
   draw();
   toast(`Couldn't save ${title(e.media)}: ${(err as Error).message}`);
   say(`${title(e.media)} wasn't saved.`);
@@ -354,11 +371,10 @@ async function undoUnsure(x: { e: Entry; v: number }): Promise<void> {
   if (stopped) return;
   refresh();
   if (!done.includes(x) || e.unsure === undefined) return; // moved on meanwhile
-  const score = r.list?.get(id)?.score;
-  if (!r.list || typeof score !== 'number') {
-    const now = heard(e);
-    if (now === undefined) { toast(`Couldn't check ${title(e.media)} with AniList, so nothing was undone. Try again in a moment.`); return; }
-    const said = found(e, now); // another read found out meanwhile
+  const read = r.list?.get(id)?.score, score = typeof read === 'number' ? read : undefined, { now, sure } = learned(e, r, score);
+  if (now === undefined || (score === x.v && now === x.v && !sure)) { toast(`Couldn't check ${title(e.media)} with AniList, so nothing was undone. Try again in a moment.`); return; }
+  if (now !== score || score === undefined) { // another read found out, and this one didn't or says otherwise
+    const said = found(e, now);
     refresh();
     toast(`${title(e.media)}: ${said} Nothing was undone.`);
     return;
@@ -366,7 +382,7 @@ async function undoUnsure(x: { e: Entry; v: number }): Promise<void> {
   e.unsure = undefined;
   done = done.filter(d => d !== x);
   if (score === x.v) { // saved after all: undo it as usual
-    e.saved = score;
+    e.saved = e.given = score;
     queue.unshift(e);
     draw();
     send(e, 0);
@@ -394,7 +410,7 @@ function found(e: Entry, now: number | null): string {
   late.delete(e);
   e.unsure = undefined;
   e.saved = now ?? 0;
-  if (!saved) done = done.filter(x => x.e !== e);
+  if (saved) e.given = v; else done = done.filter(x => x.e !== e);
   const said = v ? foundOut({ change: { sent: { score: v } }, outcome: saved ? 'saved' : now === 0 ? 'not-saved' : 'differs', now: now === null ? null : { score: now } }, label)
     : saved ? 'Undone: AniList has no score for it.' : now === null ? "It isn't on your list any more, so there is no score to undo." : `Not undone: AniList has ${label(now)} for it.`;
   results.set(e, { at, said, again: !!v && now === 0 });
@@ -417,7 +433,7 @@ async function checkScores(): Promise<void> {
   for (const { e, seq } of asked) {
     if (e.seq !== seq || e.unsure === undefined) continue;
     const entry = r.list?.get(e.media.id), read = !r.list ? undefined : entry ? entry.score : null;
-    const score = read === undefined || (entry && typeof read !== 'number') ? heard(e) : read; // another read may have found out
+    const score = learned(e, r, entry && typeof read !== 'number' ? undefined : read).now;
     if (score === undefined) { left++; continue; }
     said.push(`${title(e.media)}: ${found(e, score)}`);
   }
@@ -432,7 +448,11 @@ async function checkScores(): Promise<void> {
 changes.on({ settled: s => {
   if (stopped || !owner || changed() || s.change.rider !== owner.riderId) return;
   const e = [...maybe.keys()].find(x => x.media.id === s.change.media), score = s.now ? s.now.score : null;
-  if (!e || e.unsure === undefined || e.unsure !== s.change.sent.score) return;
+  if (!e || !about(e, s)) return;
+  // a check here took it for saved from an older read than this one: not this page's to undo after all
+  const v = s.change.sent.score;
+  if (e.unsure === undefined && v && score !== undefined && score !== v && e.saved === v && e.seq === maybe.get(e)?.n) e.unsure = v;
+  if (e.unsure !== v) return;
   toldHere(s);
   if (score === undefined) return;
   if (checking.has(e) || moving(e)) { late.set(e, s); return; }

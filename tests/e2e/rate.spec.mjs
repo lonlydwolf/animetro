@@ -353,6 +353,104 @@ for (const { what, keys, waits, fails, also = '', count } of [
   expect(guard.requests('anilist', r => r.mutation && r.variables.id === 9508 && r.variables.s === 0)).toHaveLength(0);
 });
 
+// Two reads can disagree: this page's own was answered with the 9, held on its way, and meanwhile another tab found the 7
+// given since. Nothing says which saw the list last, so nothing may be sent over either.
+const ZERO = r => r.mutation && r.variables.id === 9508 && r.variables.s === 0;
+const otherTabChecks = async (context, finds) => {
+  const tab = await context.newPage();
+  await tab.goto('/pass.html');
+  await tab.locator('#pending').getByRole('button', { name: /^Check list/ }).click();
+  await expect(tab.locator('#pending li')).toContainText(finds);
+};
+// What other tabs tell this one waits until deliver(), as if this tab were slow to hear it.
+const deaf = page => page.addInitScript(() => {
+  const set = Object.getOwnPropertyDescriptor(BroadcastChannel.prototype, 'onmessage').set, kept = [];
+  let open = false;
+  Object.defineProperty(BroadcastChannel.prototype, 'onmessage', { set(f) { set.call(this, ev => (open ? f.call(this, ev) : kept.push(() => f.call(this, ev)))); } });
+  globalThis.heard = () => kept.length;
+  globalThis.deliver = () => { open = true; kept.splice(0).forEach(f => f()); };
+});
+const asks = {
+  'Undo': async (page, first) => { first.release(); await expect(toConfirm(page).locator('li')).toBeVisible(); await page.keyboard.press('u'); },
+  'an Undo given while the score was on its way': async (page, first) => { await page.keyboard.press('u'); first.release(); },
+  'Check list, then Undo': async (page, first) => { first.release(); await toConfirm(page).getByRole('button', { name: 'Check list' }).click(); },
+};
+for (const slow of [false, true]) for (const [how, ask] of Object.entries(asks))
+  test(`${how}, whose check answers with the 9 from before another tab found a 7${slow ? ', which this tab hears of last' : ''}: the 7 is never cleared`, async ({ signIn, context, world, guard }) => {
+    const page = await signIn('rider');
+    if (slow) await deaf(page);
+    await open(page);
+    const first = world.hold('anilist', { match: saves, times: 1 });
+    world.lose('anilist', { match: saves, times: 1 });
+    const [show] = await rateAll(page, ['9']);
+    await first.arrived();
+    const own = world.hold('anilist', { match: checks, times: 1 }); // AniList has answered: 9
+    await ask(page, first);
+    await own.arrived();
+    world.accounts.rider.entries.get(9508).score = 7;
+    await otherTabChecks(context, 'AniList has a score of 7 out of 10 now');
+    await page.bringToFront();
+    if (slow) await expect.poll(() => page.evaluate(() => globalThis.heard())).toBeGreaterThan(0);
+    own.release();
+    if (slow) {
+      await expect.poll(() => guard.requests('anilist', checks).length).toBe(2);
+      await page.waitForTimeout(200); // its own answer is dealt with first
+      await page.evaluate(() => globalThis.deliver());
+    }
+    await expect(toConfirm(page).locator('li')).toHaveText([`${show} AniList has a score of 7 now, not your score of 9. It was left as it is.`]);
+    await expect(page.locator('.rate-count')).toHaveText('3 to rate');
+    await page.keyboard.press('u');
+    await page.waitForTimeout(300);
+    expect(guard.requests('anilist', ZERO)).toHaveLength(0);
+    expect(guard.requests('anilist', saves)).toHaveLength(1);
+    expect(guard.requests('anilist', checks)).toHaveLength(2); // this page's and the other tab's, no more
+    expect(world.accounts.rider.entries.get(9508).score).toBe(7);
+  });
+
+test('what another tab found out about an earlier 9 says nothing about a later one', async ({ signIn, context, world, guard }) => {
+  const page = await signIn('rider');
+  await deaf(page);
+  await open(page);
+  world.fail('anilist', { ...FAILED, match: saves, times: 1 });
+  const [show] = await rateAll(page, ['9']);
+  await expect(toConfirm(page).locator('li')).toBeVisible();
+  await otherTabChecks(context, 'Not saved');
+  await page.bringToFront();
+  await page.keyboard.press('u'); // its own check: never saved, so back on the line
+  await expect(current(page)).toHaveText(show);
+  world.lose('anilist', { match: saves, times: 1 });
+  await page.keyboard.press('9'); // this one is saved, its answer lost
+  await expect(toConfirm(page).locator('li')).toHaveText([`${show} Your 9 may or may not be saved.`]);
+  await page.evaluate(() => globalThis.deliver());
+  await page.waitForTimeout(200);
+  await expect(toConfirm(page).locator('li')).toHaveText([`${show} Your 9 may or may not be saved.`]);
+  await toConfirm(page).getByRole('button', { name: 'Check list' }).click();
+  await expect(toConfirm(page).locator('li')).toHaveText([`${show} Saved: AniList has a score of 9.`]);
+  await page.keyboard.press('u'); // this page's own: undone as usual
+  await expect.poll(() => guard.requests('anilist', ZERO).length).toBe(1);
+});
+
+test('a score refused after another device gave one: back on the line, and Undo leaves that one alone', async ({ signIn, world, guard }) => {
+  const page = await open(await signIn('rider'));
+  const [show] = await rateAll(page, ['9']);
+  await expect.poll(() => scores(world)).toEqual([[9508, 9]]);
+  world.fail('anilist', { ...FAILED, match: saves, times: 1 });
+  await page.keyboard.press('u');
+  await expect(toConfirm(page).locator('li')).toBeVisible();
+  world.accounts.rider.entries.get(9508).score = 7; // on another device
+  await toConfirm(page).getByRole('button', { name: 'Check list' }).click();
+  await expect(toConfirm(page).locator('li')).toHaveText([`${show} Not undone: AniList has 7 for it.`]);
+  world.fail('anilist', { status: 400, body: '{"errors":[{"message":"Validation error.","status":400}],"data":null}', match: saves, times: 1 });
+  await page.keyboard.press('8');
+  await expect(page.getByText(`Couldn't save ${show}: Validation error.`)).toBeVisible();
+  await expect(current(page)).toHaveText(show);
+  await expect(page.locator('.rate-has')).toHaveText('AniList has 7 for it now.');
+  await page.keyboard.press('u');
+  await page.waitForTimeout(300);
+  expect(guard.requests('anilist', ZERO)).toHaveLength(1); // the undo of the 9, which never got there
+  expect(world.accounts.rider.entries.get(9508).score).toBe(7);
+});
+
 test('Done puts away what is settled; a score that wasn\'t saved stays, with its Rate again', async ({ signIn, world }) => {
   const page = await open(await signIn('rider'));
   world.fail('anilist', { ...FAILED, match: saves, times: 1 });
