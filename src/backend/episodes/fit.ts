@@ -4,11 +4,16 @@
 import type { Media } from '../integrations/anilist/types.js';
 import { airedCount } from './rows.js';
 
-type Show = Pick<Media, 'id' | 'episodes' | 'duration' | 'format' | 'status' | 'nextAiringEpisode' | 'averageScore'>;
+export type Show = Pick<Media, 'id' | 'episodes' | 'duration' | 'format' | 'status' | 'nextAiringEpisode' | 'averageScore'>;
 /** A list entry as Home and the planner read it: progress and the show. */
 export interface Riding<M extends Show = Show> { progress?: number | null; media: M }
 
 export const epMinutes = (m: Pick<Media, 'duration' | 'format'>): number => m.duration || (m.format === 'MOVIE' ? 100 : 24);
+
+// How many of the next `left` episodes fit in `time` minutes: as many whole episodes as fit, and a movie whole or not
+// at all. The one rule for "does it fit": the planner below and Home's Next departure both ask it.
+export const fitting = (m: Pick<Media, 'duration' | 'format'>, left: number, time: number): number =>
+  (m.format === 'MOVIE' ? (epMinutes(m) <= time ? 1 : 0) : Math.min(left, Math.floor(time / epMinutes(m))));
 
 // What's left of a show you're watching: episodes out but unwatched, and whether watching them all finishes it.
 // airedCount() decides what is out. When it can't tell (airing with no schedule on AniList), out is null and nothing
@@ -45,8 +50,7 @@ export function fit<M extends Show>(minutes: number, riding: Riding<M>[], planni
   for (const c of [...now, ...next]) {
     const fresh = !riding.some(e => e.media.id === c.media.id);
     if (fresh && started >= maxNew) continue; // don't scatter a flight across ten new shows
-    const len = epMinutes(c.media);
-    const n = c.media.format === 'MOVIE' ? (len <= time ? 1 : 0) : Math.min(c.left, Math.floor(time / len));
+    const len = epMinutes(c.media), n = fitting(c.media, c.left, time);
     if (!n) continue;
     picks.push({ media: c.media, from: c.from, to: c.from + n - 1, eps: n, minutes: n * len, finishes: n === c.left && !c.airing, fresh });
     time -= n * len;
