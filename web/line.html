@@ -39,6 +39,15 @@
             <button data-view="stops" data-value="local">Local</button>
           </div>
           <p class="hint" id="svc-note">Express: the main story. Rapid: plus the extras most fans watch. Local: every stop.</p>
+          <div id="skips" class="skips" hidden>
+            <button type="button" id="skips-toggle" class="skips-toggle" aria-expanded="false" aria-controls="skip-panel"><span id="skips-count"></span><span class="chev" aria-hidden="true"></span></button>
+            <div id="skip-panel" class="skip-panel" hidden>
+              <p class="hint" id="skip-intro"></p>
+              <ul id="skip-list" class="skip-list"></ul>
+              <button type="button" id="skips-reset" class="btn ghost" hidden></button>
+            </div>
+          </div>
+          <p id="skips-said" class="sr-only" role="status"></p>
 
           <div id="progress" class="progress" hidden></div>
 

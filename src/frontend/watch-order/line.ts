@@ -8,7 +8,7 @@ import { esc, safeUrl } from '../shell/escape.js';
 import { FORMAT, statusLabel, minutes, countdown } from '../shell/labels.js';
 import { nsfw, cover, tint } from '../shell/cards.js';
 import { toast, fail, listNote } from '../shell/messages.js';
-import { findSeries, getLine, buildItinerary, ROLE, type Itinerary, type Junction, type Level, type LineStop, type Order, type Stop } from '../../backend/watch-order/index.js';
+import { findSeries, getLine, buildItinerary, readAdded, writeAdded, ROLE, type Itinerary, type Junction, type Level, type LineStop, type Order, type Stop } from '../../backend/watch-order/index.js';
 import { lineCard, showCard } from '../sharing/share.js';
 import { addToPlanning, changes, checkList, openChanges, riderList, setsEntry, type Entry, type SavedEntry, type Settled } from '../../backend/library/index.js';
 import { planReport, planSlot, afterPlan, afterCheck, alsoFound, inDoubt } from '../library/plan.js';
@@ -28,20 +28,29 @@ interface LineData {
 header();
 
 // order: release | story; stops: express | rapid | local (old links said "all", which is local). Anything else a link
-// says is the default: release order, on the Rapid.
+// says is the default: release order, on the Rapid. add: skipped stops the rider added back to this route, by show id.
 const SERVICES: readonly Level[] = ['express', 'rapid', 'local'];
 const isLevel = (s: string | null | undefined): s is Level => SERVICES.includes(s as Level);
+const NAME = { express: 'Express', rapid: 'Rapid', local: 'Local' } satisfies Record<Level, string>;
+const NOTE = { express: 'Express: only the main story, the TV seasons and movies that continue it.', rapid: 'Rapid: the main story plus the extras most fans watch.', local: 'Local: every stop. Extras most people skip are labelled.' } satisfies Record<Level, string>;
 const asked = qs().get('stops');
-const view: { order: Order; service: Level; perDay: number } = { order: qs().get('order') === 'story' ? 'story' : 'release', service: isLevel(asked) ? asked : asked === 'all' ? 'local' : 'rapid', perDay: 3 };
+// `added` and `open` are this page's only: no setting or list entry changes when the rider adds a stop back or looks at why
+const view: { order: Order; service: Level; perDay: number; added: Set<number>; open: boolean } = {
+  order: qs().get('order') === 'story' ? 'story' : 'release', service: isLevel(asked) ? asked : asked === 'all' ? 'local' : 'rapid', perDay: 3,
+  added: new Set(readAdded(qs().get('add'))), open: false,
+};
 // The address says what is drawn, so a reload or Copy link gets the same line: an order or service the link asked for
 // (in `from`) is written as the one on screen, which for a value the page doesn't know is the default; one it didn't ask
-// for stays out until a button is pressed. Read when the address is written, never from a copy taken before a wait.
+// for stays out until a button is pressed. The stops added back are written while there are any, and only those that
+// count once the line is drawn (render()). Read when the address is written, never from a copy taken before a wait.
 function withView(p: URLSearchParams, from: URLSearchParams = p): URLSearchParams {
   if (from.has('order')) p.set('order', view.order);
   if (from.has('stops')) p.set('stops', view.service);
+  if (view.added.size) p.set('add', writeAdded(view.added)); else p.delete('add');
   return p;
 }
-if (String(withView(qs())) !== String(qs())) history.replaceState(null, '', `?${withView(qs())}`);
+const keepAddress = (): void => { if (String(withView(qs())) !== String(qs())) history.replaceState(null, '', `?${withView(qs())}`); };
+keepAddress();
 let data: LineData | undefined;
 let shown: Itinerary | undefined; // what render() last drew, for the share card
 
@@ -50,7 +59,7 @@ function render(): void {
   if (!data) return; // still loading
   const d = data, { anchor, list, user } = d;
   // everything the page, the share card and Add all say about the line comes from this one itinerary
-  const it = buildItinerary({ stops: d.stops, transfers: d.transfers, capped: d.capped, order: view.order, service: view.service, list, uncertain: d.uncertain, perDay: view.perDay, now: Date.now() });
+  const it = buildItinerary({ stops: d.stops, transfers: d.transfers, capped: d.capped, order: view.order, service: view.service, list, uncertain: d.uncertain, perDay: view.perDay, now: Date.now(), added: view.added });
   shown = it;
   const letter = (title(anchor).match(/[A-Za-z]/)?.[0] || 'A').toUpperCase();
 
@@ -69,14 +78,14 @@ function render(): void {
       </li>`;
   };
 
-  $('#stops').innerHTML = it.stops.map(({ stop: m, entry: e, episodes: eps, length, ridden: done, here, slot, junctions }, i) => {
+  $('#stops').innerHTML = it.stops.map(({ stop: m, entry: e, episodes: eps, length, ridden: done, here, slot, junctions, added }, i) => {
     const air = m.status === 'RELEASING' && m.nextAiringEpisode
       ? `<span class="tag live">Ep ${m.nextAiringEpisode.episode} in ${countdown(m.nextAiringEpisode.timeUntilAiring ?? 0)}</span>` : '';
     const soon = m.status === 'NOT_YET_RELEASED' ? `<span class="tag soon">Under construction${m.startDate?.year ? `, opens ${m.startDate.year}` : ''}</span>` : '';
     const meta = [FORMAT[m.format ?? ''], m.season ? `${m.season.charAt(0) + m.season.slice(1).toLowerCase()} ${m.seasonYear}` : m.startDate?.year,
       eps && m.format !== 'MOVIE' ? `${eps} × ${length}m` : m.format === 'MOVIE' && m.duration ? `${m.duration} min` : ''].filter(Boolean);
     return `
-      <li class="stop role-${m.role}${done ? ' done' : ''}${here ? ' here' : ''}" style="--c:${tint(m, 'var(--line)')}">
+      <li class="stop role-${m.role}${done ? ' done' : ''}${here ? ' here' : ''}${added ? ' added' : ''}" style="--c:${tint(m, 'var(--line)')}">
         <span class="code" aria-hidden="true"><small>${letter}</small>${String(i + 1).padStart(2, '0')}</span>
         <span class="node" aria-hidden="true"></span>
         ${here ? '<span class="you">You are here</span>' : ''}
@@ -92,6 +101,7 @@ function render(): void {
           <div class="tags">
             ${m.role !== 'main' || m.svc.level === 'local' ? `<span class="tag role${m.svc.level === 'local' ? ' skip' : ''}" title="${m.svc.level === 'local' ? 'Most people skip this stop' : 'An extra most fans watch'}">${
               m.role === 'recap' ? ROLE.recap : m.role === 'main' ? esc((m.svc.why ?? '').charAt(0).toUpperCase() + (m.svc.why ?? '').slice(1)) : `${m.role ? ROLE[m.role] : undefined} · ${esc(m.svc.why)}`}</span>` : ''}
+            ${added ? `<span class="tag added">Added back</span><button type="button" class="tag drop" data-exclude="${m.id}" aria-label="Remove ${esc(title(m))} from this route">Remove</button>` : ''}
             ${air}${soon}
             ${m.averageScore ? `<span class="tag">${m.averageScore}%</span>` : ''}
             ${e ? `<span class="tag s-${e.status}">${statusLabel(e.status)}${e.status === 'CURRENT' ? ` ${e.progress}/${eps || '?'}` : ''}</span>`
@@ -133,10 +143,65 @@ function render(): void {
   $('#transfer-list').innerHTML = `${[alts && `${alts} other version${alts === 1 ? '' : 's'}`, spins && `${spins} spin-off${spins === 1 ? '' : 's'}`].filter(Boolean).join(' and ')} branch off this line. Look for the junctions along the track; each branch is its own line.`;
 
   document.querySelectorAll<HTMLElement>('[data-view]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset['value'] === (b.dataset['view'] === 'order' ? view.order : view.service))));
-  const hidden = it.omitted.length;
-  $('#svc-note').innerHTML = ({ express: 'Express: only the main story, the TV seasons and movies that continue it.', rapid: 'Rapid: the main story plus the extras most fans watch.', local: 'Local: every stop. Extras most people skip are labelled.' } satisfies Record<Level, string>)[view.service]
-    + (hidden ? ` <b>${hidden} stop${hidden === 1 ? '' : 's'} skipped.</b>` : '');
+  $('#svc-note').textContent = NOTE[view.service];
+  skips(it);
   $('#capped').hidden = !it.capped;
+  // a stop the link added that this view rides anyway, or that isn't on the line, goes: the address says what is drawn
+  if (it.added.length !== view.added.size) { view.added = new Set(it.added); keepAddress(); }
+}
+
+// The stops this service skips: their count opens a list of them, each with why, that adds one back to this route
+// while the service stays as chosen. Opening it and adding or removing a stop only redraw: nothing is asked or saved.
+function skips(it: Itinerary): void {
+  const left = it.omitted.length, back = it.added.length, s = (n: number) => (n === 1 ? '' : 's');
+  $('#skips').hidden = !it.skipped.length;
+  $('#skips-count').textContent = left ? `${left} stop${s(left)} skipped${back ? `, ${back} added back` : ''}` : `${back} skipped stop${s(back)} added back`;
+  $('#skips-toggle').setAttribute('aria-expanded', String(view.open));
+  $('#skip-panel').hidden = !view.open;
+  $('#skip-intro').textContent = `Add any of them to this route and stay on the ${NAME[view.service]}. Your list and settings don't change.`;
+  $('#skip-list').innerHTML = it.skipped.map(({ stop: m, reason, added }) => {
+    const meta = [FORMAT[m.format ?? ''], m.startDate?.year].filter(Boolean).join(' · '), name = esc(title(m));
+    return `
+      <li class="skip-item${added ? ' added' : ''}">
+        <span class="skip-text"><b>${name}</b>${meta ? `<small>${esc(meta)}</small>` : ''}<span class="skip-why">${esc(reason)}</span></span>
+        <span class="skip-act">${added
+          ? `<span class="tag added">Added</span><button type="button" class="tag drop" data-exclude="${m.id}" aria-label="Remove ${name} from this route">Remove</button>`
+          : `<button type="button" class="tag add" data-include="${m.id}" aria-label="Add ${name} to this route">+ Add</button>`}</span>
+      </li>`;
+  }).join('');
+  $('#skips-reset').hidden = !back;
+  $('#skips-reset').textContent = `Back to plain ${NAME[view.service]}`;
+}
+
+// Adds a skipped stop back to this route, or takes one off again, and says what the route comes to now. The keyboard
+// stays where it was: on the same stop's button in the list, or, when the button on the line went with its stop, on the
+// stop that took its place.
+function addBack(id: number, on: boolean, from: HTMLElement): void {
+  const skipped = shown?.skipped.find(s => s.stop.id === id);
+  if (!skipped) return;
+  const row = from.closest('#stops > li.stop'), at = row ? [...document.querySelectorAll('#stops > li.stop')].indexOf(row) : -1;
+  if (on) view.added.add(id); else view.added.delete(id);
+  render();
+  keepAddress();
+  if (at >= 0) {
+    const links = document.querySelectorAll<HTMLElement>('#stops > li.stop .stop-link');
+    (links[Math.min(at, links.length - 1)] ?? $('#skips-toggle')).focus();
+  } else ($maybe(`#skip-list [data-include="${id}"], #skip-list [data-exclude="${id}"]`) ?? $('#skips-toggle')).focus();
+  said(`${title(skipped.stop)} ${on ? 'added to' : 'taken off'} this route.`);
+}
+// Back to the plain service: every stop added back goes.
+function plainService(): void {
+  view.added.clear();
+  render();
+  keepAddress();
+  $('#skips-toggle').focus();
+  said(`Back to plain ${NAME[view.service]}.`);
+}
+// What a screen reader hears after a change: what changed, and the totals it comes to.
+function said(what: string): void {
+  const it = shown;
+  if (!it) return;
+  $('#skips-said').textContent = `${what} ${it.stops.length} stop${it.stops.length === 1 ? '' : 's'}, ${it.episodes} episodes, ${minutes(it.minutes)} ride time.`;
 }
 
 // The line is drawn from your list as it was when the page loaded, so what it offers to add is only a hint:
@@ -250,11 +315,21 @@ document.addEventListener('click', e => {
   if (b) {
     const v = b.dataset['value'];
     if (b.dataset['view'] === 'order') view.order = v === 'story' ? 'story' : 'release'; else if (isLevel(v)) view.service = v;
+    // a stop added back stays through a change of order, and of service while the new one still skips it (render())
+    render();
     const p = qs();
     p.set('order', view.order); p.set('stops', view.service);
-    history.replaceState(null, '', `?${p}`);
-    render();
+    history.replaceState(null, '', `?${withView(p)}`);
   }
+  const include = closest(e, '[data-include]'), exclude = closest(e, '[data-exclude]');
+  if (include) addBack(Number(include.dataset['include']), true, include);
+  if (exclude) addBack(Number(exclude.dataset['exclude']), false, exclude);
+  if (closest(e, '#skips-toggle')) {
+    view.open = !view.open;
+    $('#skips-toggle').setAttribute('aria-expanded', String(view.open));
+    $('#skip-panel').hidden = !view.open;
+  }
+  if (closest(e, '#skips-reset')) plainService();
   const add = closest(e, '[data-plan]');
   if (add) void plan([Number(add.dataset['plan'])]);
   if (closest(e, '[data-recheck]')) void check();

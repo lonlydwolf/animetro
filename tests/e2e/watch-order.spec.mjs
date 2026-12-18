@@ -21,7 +21,7 @@
 //   Rapid    7 stops  28 eps  806 min = 13h 26m   ridden 408,          51%   11 eps left
 //   Local   12 stops  37 eps  997 min = 16h 37m   ridden 432 = 7h 12m, 43%   19 eps left (Tower Recap is a stop, not counted)
 import { test, expect, settled } from './fixtures.mjs';
-import { addSignalTower, addHugeFranchise, riderHistory, TOWER, HUB, HUB_SIDE } from '../support/watch-order.mjs';
+import { addSignalTower, addHugeFranchise, riderHistory, putEntries, TOWER, HUB, HUB_SIDE } from '../support/watch-order.mjs';
 
 const T = {
   tower: 'Signal Tower', tower2: 'Signal Tower II', zero: 'Signal Tower Zero', digest: 'Signal Tower Digest', tower3: 'Signal Tower III',
@@ -52,7 +52,7 @@ const NOTE = {
   local: 'Local: every stop. Extras most people skip are labelled.',
 };
 const SUMMARY = { express: ['4 stops', '25 episodes', '11h 16m ride time'], rapid: ['7 stops', '28 episodes', '13h 26m ride time'], local: ['12 stops', '37 episodes', '16h 37m ride time'] };
-const SKIPPED = { express: ' 8 stops skipped.', rapid: ' 5 stops skipped.', local: '' };
+const SKIPPED = { express: '8 stops skipped', rapid: '5 stops skipped', local: null }; // the count that opens the list of them
 const RIDDEN = {
   express: { progress: 'test_rider: 60% of the line ridden (6h 48m).', card: 'test_rider has ridden 60% of the line', arrive: '8 episodes left. At 3 a day you arrive on May 15, 2026, 3 days from now.' },
   rapid: { progress: 'test_rider: 51% of the line ridden (6h 48m).', card: 'test_rider has ridden 51% of the line', arrive: '11 episodes left. At 3 a day you arrive on May 16, 2026, 4 days from now.' },
@@ -148,6 +148,8 @@ const read = page => page.evaluate(() => {
     summary: [...document.querySelectorAll('#summary .stat')].map(s => `${text(s.querySelector('b'))} ${text(s.querySelector('span'))}`),
     years: text(document.querySelector('#years')),
     note: text(document.querySelector('#svc-note')),
+    skips: text(shown('#skips')?.querySelector('#skips-toggle')),
+    added: stops.filter(li => li.classList.contains('added') && li.querySelector('.tag.added')).map(name),
     progress: text(shown('#progress')?.querySelector('p')),
     arrive: text(document.querySelector('#arrive')),
     planAll: text(shown('#plan-all')),
@@ -189,7 +191,9 @@ for (const [view, line] of Object.entries(LINES)) {
     expect(got.done).toEqual(stops.filter(s => DONE.includes(s)));
     expect(got.summary).toEqual(SUMMARY[service]);
     expect(got.years).toBe('Watch order, 2018 to 2027');
-    expect(got.note).toBe(NOTE[service] + SKIPPED[service]);
+    expect(got.note).toBe(NOTE[service]);
+    expect(got.skips).toBe(SKIPPED[service]);
+    expect(got.added).toEqual([]);
     expect(got.progress).toBe(RIDDEN[service].progress);
     expect(got.arrive).toBe(RIDDEN[service].arrive);
     expect(got.plan).toEqual(line.plan);
@@ -313,7 +317,8 @@ test('a franchise too big to map stops at 120 stops, says so, and never asks for
   expect(guard.requests('anilist', r => r.variables?.ids?.some(id => late.includes(id)))).toEqual([]);
   await page.getByRole('button', { name: 'Express' }).click();
   expect((await read(page)).summary).toEqual(['1 stops', '12 episodes', '4h 48m ride time']);
-  expect((await read(page)).note).toBe(`${NOTE.express} 119 stops skipped.`);
+  expect((await read(page)).note).toBe(NOTE.express);
+  expect((await read(page)).skips).toBe('119 stops skipped');
 });
 
 // The view a link asks for, as the address keeps it: a value the page doesn't know becomes the one it draws instead
@@ -372,5 +377,225 @@ for (const [link, view, address] of LINKS) {
     expect(params(page)).toEqual({ id: String(TOWER.tower), order, stops: 'express' });
     expect((await read(page)).pressed).toEqual([order, 'express']);
     nothingWritten(world, guard);
+  });
+}
+
+// ---- the stops a service skips, and adding them back --------------------------------------------------------------
+// Express skips eight stops. Each says what kind of stop it is and how many lists it is on, never what happens in it.
+const EXPRESS_SKIPS = [
+  [T.staticSpecial, 'Special · 2018', 'A side story on 3% as many lists as the main show, so most riders skip it.'],
+  [T.nightShift, 'OVA · 2019', 'A side story on 40% as many lists as the main show. Express keeps to the main story.'],
+  [T.recap, 'Special · 2019', 'A recap of earlier episodes.'],
+  [T.digest, 'Movie · 2021', 'Looks like a compilation of the TV series: on 4% as many lists as the main show.'],
+  [T.shorts, 'ONA · 2021', 'A short extra, 8 minutes an episode.'],
+  [T.archive, 'OVA · 2023', 'A side story with no list count to judge it by.'],
+  [T.fresh, 'Movie · 2026', 'A new side story: too early to tell how many fans watch it.'],
+  [T.upcoming, 'ONA · 2026', 'A side story that isn\'t out yet.'],
+];
+// The list as it reads: each stop, its format and year, why it is skipped, and what its button says to a screen reader.
+const skipList = page => page.locator('#skip-list > li').evaluateAll(items => items.map(li => {
+  const text = el => el?.textContent.replace(/\s+/g, ' ').trim();
+  return [text(li.querySelector('b')), text(li.querySelector('small')), text(li.querySelector('.skip-why')), li.querySelector('button').getAttribute('aria-label')];
+}));
+const focused = page => page.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.textContent.replace(/\s+/g, ' ').trim());
+// What the page asked for since `from`, pictures aside: a stop added back brings its cover, and the page growing or
+// shrinking lets covers lower down load (they wait until they're near the screen). Nothing else, to any service.
+const sentSince = (guard, from) => guard.log.slice(from).filter(e => e.kind !== 'app' && e.service !== 'images');
+const settings = page => page.evaluate(() => JSON.stringify(Object.entries(localStorage).sort()));
+
+test('the skipped stops open and close by mouse and keyboard, say why without the story, and looking asks for nothing', async ({ signIn, world, guard, browserName }) => {
+  const page = await open(signIn, world, 'rider', `id=${TOWER.tower}&stops=express`, { history: true });
+  const toggle = page.locator('#skips-toggle'), panel = page.locator('#skip-panel');
+  await expect(page.getByRole('button', { name: '8 stops skipped', expanded: false })).toBeVisible();
+  const from = guard.log.length, stored = await settings(page);
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(toggle).toHaveAttribute('aria-controls', 'skip-panel');
+  await expect(panel).toBeHidden();
+
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  await expect(panel).toBeVisible();
+  await expect(page.locator('#skip-intro')).toHaveText('Add any of them to this route and stay on the Express. Your list and settings don\'t change.');
+  expect(await skipList(page)).toEqual(EXPRESS_SKIPS.map(([name, meta, why]) => [name, meta, why, `Add ${name} to this route`]));
+  await expect(page.locator('#skips-reset')).toBeHidden(); // nothing added yet
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(panel).toBeHidden();
+  expect(sentSince(guard, from), 'opening and closing it ask nothing (covers further down may load as the page grows)').toEqual([]);
+
+  // the keyboard alone: Enter and Space open and close it, Tab reaches the first stop's button
+  await toggle.focus();
+  await page.keyboard.press('Enter');
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  await page.keyboard.press('Space');
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab'); // WebKit on a Mac tabs to buttons with Option held
+  expect(await focused(page)).toBe(`Add ${T.staticSpecial} to this route`);
+  await page.keyboard.press('Enter');
+  expect(await focused(page), 'the keyboard stays on the same stop').toBe(`Remove ${T.staticSpecial} from this route`);
+  await expect(page.locator('#skips-said')).toHaveText(`${T.staticSpecial} added to this route. 5 stops, 26 episodes, 11h 40m ride time.`);
+  await expect(toggle).toHaveText('7 stops skipped, 1 added back');
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  await page.keyboard.press('Enter');
+  expect(await focused(page)).toBe(`Add ${T.staticSpecial} to this route`);
+  await expect(page.locator('#skips-said')).toHaveText(`${T.staticSpecial} taken off this route. 4 stops, 25 episodes, 11h 16m ride time.`);
+  await expect(page.getByRole('button', { name: '8 stops skipped', expanded: true })).toBeVisible();
+
+  expect(sentSince(guard, from)).toEqual([]);
+  expect(await settings(page), 'no setting changes').toBe(stored);
+  nothingWritten(world, guard);
+});
+
+// Express + Night Shift (Planning, 2 x 30) + Tower Recap (Completed, 1 x 24, counted once it's added back):
+// 6 stops, 25 + 2 + 1 = 28 episodes, 676 + 60 + 24 = 760 minutes = 12h 40m, 408 + 24 = 432 ridden = 7h 12m, 57%, 10 left
+const EXPRESS_PLUS = {
+  rows: [T.tower, ALT_LISTED, T.nightShift, T.recap, T.tower2, SPIN, T.zero, T.tower3],
+  summary: ['6 stops', '28 episodes', '12h 40m ride time'],
+  progress: 'test_rider: 57% of the line ridden (7h 12m).',
+  arrive: '10 episodes left. At 3 a day you arrive on May 16, 2026, 4 days from now.',
+};
+test('stops added back join the route on the same service: totals, arrival, progress, Planning and the share card count them, and each can go again', async ({ signIn, world, guard }) => {
+  const page = await open(signIn, world, 'rider', `id=${TOWER.tower}&stops=express`, { history: true });
+  const from = guard.log.length, stored = await settings(page);
+  await page.getByRole('button', { name: '8 stops skipped' }).click();
+  await page.getByRole('button', { name: `Add ${T.nightShift} to this route` }).click();
+  await page.getByRole('button', { name: `Add ${T.recap} to this route` }).click();
+
+  const got = await read(page);
+  expect(got.pressed).toEqual(['release', 'express']);
+  expect(got.rows).toEqual(EXPRESS_PLUS.rows);
+  expect(got.added).toEqual([T.nightShift, T.recap]);
+  expect(got.reasons).toEqual(only(REASON, [T.nightShift, T.recap]));
+  expect(got.listed).toEqual(only(LISTED, titles(EXPRESS_PLUS.rows)));
+  expect(got.here).toEqual([T.nightShift]);
+  expect(got.done).toEqual([T.tower, T.recap]);
+  expect(got.summary).toEqual(EXPRESS_PLUS.summary);
+  expect(got.progress).toBe(EXPRESS_PLUS.progress);
+  expect(got.arrive).toBe(EXPRESS_PLUS.arrive);
+  expect(got.plan).toEqual([T.zero, T.tower3]); // both added stops are on the rider's list already
+  expect(got.planAll).toBe('Add 2 unwatched to Planning');
+  expect(got.note).toBe(NOTE.express);
+  expect(got.skips).toBe('6 stops skipped, 2 added back');
+  expect(params(page)).toEqual({ id: String(TOWER.tower), stops: 'express', add: `${TOWER.nightShift},${TOWER.recap}` });
+  expect((await skipList(page)).filter(([, , , label]) => label.startsWith('Remove')).map(([name]) => name)).toEqual([T.nightShift, T.recap]);
+
+  const card = await shareCard(page);
+  expect(card.names).toEqual(titles(EXPRESS_PLUS.rows));
+  expect(card.states).toBe('done here done todo todo dashed');
+  expect(card.facts).toBe([...EXPRESS_PLUS.summary, 'release order'].join('  ·  '));
+  expect(card.progress).toBe('test_rider has ridden 57% of the line');
+
+  // off the line again, from its own row: the keyboard moves to the stop that took its place
+  await page.locator('#stops').getByRole('button', { name: `Remove ${T.recap} from this route` }).click();
+  expect((await read(page)).rows).toEqual([T.tower, ALT_LISTED, T.nightShift, T.tower2, SPIN, T.zero, T.tower3]);
+  expect(await page.evaluate(() => document.activeElement?.closest('li.stop')?.querySelector('.stop-link b')?.textContent)).toBe(T.tower2);
+  expect(params(page)).toEqual({ id: String(TOWER.tower), stops: 'express', add: String(TOWER.nightShift) });
+
+  // and back to the plain service in one go
+  await page.getByRole('button', { name: 'Back to plain Express' }).click();
+  const plain = await read(page);
+  expect(plain.rows).toEqual(LINES['release express'].rows);
+  expect(plain.summary).toEqual(SUMMARY.express);
+  expect(plain.progress).toBe(RIDDEN.express.progress);
+  expect(plain.added).toEqual([]);
+  expect(plain.skips).toBe('8 stops skipped');
+  expect(params(page)).toEqual({ id: String(TOWER.tower), stops: 'express' });
+  expect(await focused(page)).toBe('8 stops skipped');
+  await expect(page.locator('#skips-reset')).toBeHidden();
+  expect((await shareCard(page)).states).toBe(LINES['release express'].card);
+
+  expect(sentSince(guard, from), 'adding and removing ask nothing: only the added stops\' pictures load').toEqual([]);
+  expect(await settings(page)).toBe(stored);
+  nothingWritten(world, guard);
+});
+
+test('stops added back live in the address: odd values go, and a reload, Copy link and the history keep the rest', async ({ signIn, world, guard }) => {
+  const page = await open(signIn, world, 'rider', `id=${TOWER.tower}&stops=express&add=${TOWER.recap},${TOWER.nightShift},${TOWER.nightShift},abc,424242,${TOWER.tower},${TOWER.alt},,-1`, { history: true });
+  const stored = await settings(page);
+  const address = { id: String(TOWER.tower), stops: 'express', add: `${TOWER.nightShift},${TOWER.recap}` };
+  const drawn = async () => { const got = await read(page); return { rows: got.rows, summary: got.summary, skips: got.skips }; };
+  const want = { rows: EXPRESS_PLUS.rows, summary: EXPRESS_PLUS.summary, skips: '6 stops skipped, 2 added back' };
+  expect(await drawn()).toEqual(want);
+  expect(params(page), 'a stop Express rides anyway, a transfer, an unknown id and what isn\'t one are dropped').toEqual(address);
+
+  await page.locator('#share').click();
+  await expect(page.locator('.toast')).toHaveText('Link copied. Send it to a friend who keeps asking.');
+  expect(await page.evaluate(() => window.__test.clipboard)).toEqual([{ type: 'text/plain', text: page.url() }]);
+  await page.reload();
+  await settled(page);
+  expect(await drawn()).toEqual(want);
+  expect(params(page)).toEqual(address);
+  await page.goto('/favicon.svg');
+  await page.goBack();
+  await settled(page);
+  expect(await drawn(), 'Back comes to the same route').toEqual(want);
+
+  // another order keeps them; another service keeps those it still skips; Local skips none
+  await page.getByRole('button', { name: 'Story order' }).click();
+  expect(params(page)).toEqual({ ...address, order: 'story' });
+  expect((await read(page)).rows).toEqual([T.zero, T.tower, ALT_LISTED, T.recap, T.tower2, T.nightShift, SPIN, T.tower3]);
+  await page.getByRole('button', { name: 'Rapid' }).click();
+  expect(params(page), 'the Rapid rides Night Shift anyway').toEqual({ id: String(TOWER.tower), stops: 'rapid', order: 'story', add: String(TOWER.recap) });
+  expect((await read(page)).skips).toBe('4 stops skipped, 1 added back');
+  await page.getByRole('button', { name: 'Local' }).click();
+  expect(params(page)).toEqual({ id: String(TOWER.tower), stops: 'local', order: 'story' });
+  expect((await read(page)).skips).toBeNull();
+  await page.getByRole('button', { name: 'Express' }).click();
+  expect((await read(page)).skips).toBe('8 stops skipped');
+  expect(params(page)).toEqual({ id: String(TOWER.tower), stops: 'express', order: 'story' });
+  expect(await settings(page), 'no default changes, whatever the link said').toBe(stored);
+  nothingWritten(world, guard);
+});
+
+test('a search link keeps its stops added back when the address becomes ?id=, and a guest\'s card shows no progress', async ({ signIn, world, guard }) => {
+  addSignalTower(world.shows);
+  const page = await signIn('guest');
+  await page.addInitScript(spyOnCanvas);
+  await page.goto(`/line.html?q=${encodeURIComponent('Signal Tower')}&stops=express&add=${TOWER.fresh}`);
+  await settled(page);
+  expect(params(page)).toEqual({ id: String(TOWER.tower), stops: 'express', add: String(TOWER.fresh) });
+  const got = await read(page);
+  expect(got.added).toEqual([T.fresh]);
+  expect(got.summary).toEqual(['5 stops', '26 episodes', '12h 26m ride time']); // + 1 x 70
+  expect(got.plan).toEqual([]);
+  const card = await shareCard(page);
+  expect(card.names).toEqual([T.tower, T.tower2, T.zero, T.fresh, T.tower3]);
+  expect(card.states).toBe('todo todo todo todo dashed');
+  expect(card.progress).toBeNull();
+  nothingWritten(world, guard);
+});
+
+test('Add all to Planning offers the stops added back, and still checks the list when it saves', async ({ signIn, world }) => {
+  const page = await open(signIn, world, 'rider', `id=${TOWER.tower}&stops=express&add=${TOWER.archive},${TOWER.upcoming}`, { history: true });
+  await expect(page.locator('#plan-all')).toHaveText('Add 4 unwatched to Planning');
+  // meanwhile another device puts Archive Reel on the list: the fresh check at saving finds it, so it isn't added again
+  putEntries(world.accounts.rider, [[world.shows.get(TOWER.archive), 'CURRENT', 0]]);
+  await page.locator('#plan-all').click();
+  await expect(page.locator('#plan-all')).toBeHidden();
+  expect([...world.writes].sort((a, b) => a.mediaId - b.mediaId)).toEqual([TOWER.zero, TOWER.tower3, TOWER.upcoming].map(mediaId => ({ account: 'test_rider', mediaId, status: 'PLANNING' })));
+  expect(params(page)).toEqual({ id: String(TOWER.tower), stops: 'express', add: `${TOWER.archive},${TOWER.upcoming}` });
+});
+
+// Narrow phones: the list open with a stop added still fits, and every control in it can be reached.
+for (const width of [320, 360, 390]) {
+  test(`at ${width} px the list of skipped stops fits the screen, open and with a stop added`, async ({ signIn, world }) => {
+    const page = await open(signIn, world, 'rider', `id=${TOWER.tower}&stops=express&add=${TOWER.nightShift}`, { history: true });
+    await page.setViewportSize({ width, height: 800 });
+    await page.getByRole('button', { name: '7 stops skipped, 1 added back' }).click();
+    const overflow = await page.evaluate(() => {
+      const wide = el => { const r = el.getBoundingClientRect(); return r.left < 0 || r.right > innerWidth + .5; };
+      return {
+        page: document.documentElement.scrollWidth - innerWidth,
+        out: [...document.querySelectorAll('.planner .skips *, #stops li.stop.added *')].filter(wide).map(el => el.outerHTML.slice(0, 80)),
+      };
+    });
+    expect(overflow).toEqual({ page: 0, out: [] });
+    const controls = [page.locator('#skip-list').getByRole('button', { name: `Remove ${T.nightShift} from this route` }), page.getByRole('button', { name: `Add ${T.upcoming} to this route` }),
+      page.getByRole('button', { name: 'Back to plain Express' }), page.locator('#stops').getByRole('button', { name: `Remove ${T.nightShift} from this route` })];
+    for (const control of controls) {
+      await control.scrollIntoViewIfNeeded();
+      await expect(control).toBeInViewport({ ratio: 1 });
+    }
   });
 }
