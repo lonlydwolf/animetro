@@ -17,6 +17,7 @@ export interface WatchLists { riding: WatchEntry[]; planning: WatchEntry[]; paus
 const once = (d: MediaListCollection<WatchEntry>): WatchEntry[] => [...new Map(d.lists.flatMap(l => l.entries).map(e => [e.media.id, e])).values()];
 
 // Asked fresh every time: MAL-Sync and other apps update AniList while you watch. Paused: most recently paused first.
+// Riding entries carry updatedAt too: Home's Next departure picks the one you watched most recently.
 // For an account that can write it is also a fresh read of those entries, as you (Viewer is you), so it settles the
 // unconfirmed changes of the shows it lists, without a check of their own. A show it leaves out says nothing (it may be
 // Completed or Dropped, which Home doesn't ask for).
@@ -25,7 +26,7 @@ export async function watchingLists(riderId: number | undefined, { changes = kep
   if (mine) await changes.refresh(); // which saves other pages still have on their way, before the lists are asked
   const asked = now();
   const d = await gql<Record<keyof WatchLists, MediaListCollection<WatchEntry>> & { Viewer?: { id: number } | null }>(`query($u:Int){ ${mine ? 'Viewer{ id }' : ''}
-    riding: MediaListCollection(userId:$u,type:ANIME,status_in:[CURRENT,REPEATING]){ lists{ entries{ status progress media{ ${M} } } } }
+    riding: MediaListCollection(userId:$u,type:ANIME,status_in:[CURRENT,REPEATING]){ lists{ entries{ status progress updatedAt media{ ${M} } } } }
     planning: MediaListCollection(userId:$u,type:ANIME,status:PLANNING){ lists{ entries{ progress media{ ${M} } } } }
     paused: MediaListCollection(userId:$u,type:ANIME,status:PAUSED,sort:UPDATED_TIME_DESC){ lists{ entries{ progress updatedAt media{ ${M} } } } }
   }`, { u: riderId }, { fresh: true });

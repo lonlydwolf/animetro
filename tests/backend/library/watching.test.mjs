@@ -26,6 +26,8 @@ test('riding, planning and paused: each show once, paused most recently first', 
   assert.deepEqual(d.paused.map(x => x.media.id), [5, 4, 6], 'no pause date sorts last');
   assert.deepEqual(asked.at(-1).variables, { u: 42 });
   assert.match(asked.at(-1).query, /riding: MediaListCollection\(userId:\$u,type:ANIME,status_in:\[CURRENT,REPEATING\]\)/);
+  // Next departure picks the show watched most recently: the same request asks when each riding entry last changed
+  assert.match(asked.at(-1).query, /riding: MediaListCollection\([^)]*\)\{ lists\{ entries\{ status progress updatedAt media\{/);
 });
 
 test('asked fresh every time: another app may have logged an episode since', async () => {
