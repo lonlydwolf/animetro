@@ -909,6 +909,30 @@ body.night { --platform: #ff5470; background: radial-gradient(ellipse at 70% -10
 .fit-list a { text-decoration: none; overflow-wrap: anywhere; }
 .fit-list small { display: block; color: var(--dim); }
 .fit-list span { font: 400 .95rem var(--display); color: var(--ink); }
+/* Next departure: one show to watch next, and the time you have, above Ready to watch */
+.departure { margin-top: 32px; display: grid; gap: 12px; padding: 16px 18px 18px; border-radius: 18px; background: var(--tunnel); box-shadow: inset 4px 0 0 var(--platform); }
+.departure h2 { font: 700 .78rem var(--body); letter-spacing: .12em; text-transform: uppercase; color: var(--platform); }
+.dep { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 14px; align-items: center; }
+.dep-none { grid-template-columns: minmax(0, 1fr); }
+.dep-cover { width: 56px; height: 80px; object-fit: cover; border-radius: 8px; box-shadow: 0 0 0 2px var(--c); }
+.dep-body { min-width: 0; display: grid; gap: 4px; }
+.dep-title { margin: 0; font-weight: 700; font-size: 1.1rem; line-height: 1.3; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.dep-meta { margin: 0; color: var(--dim); font-size: .88rem; }
+.dep-meta b { color: var(--platform); white-space: nowrap; }
+.dep-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 0; }
+.dep-actions .tag { padding: 5px 12px; font-size: .82rem; text-decoration: none; cursor: pointer; }
+.dep-actions a.tag:hover { box-shadow: inset 0 0 0 1px var(--platform); }
+.dep-time { display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid var(--rail); }
+.dep-time > p { margin: 0; font-weight: 700; font-size: .92rem; }
+.dep-time .fit-custom input { background: var(--night); }
+.dep-plan:empty { display: none; }
+.dep-plan a { color: var(--dim); font-size: .86rem; font-weight: 400; }
+.dep-plan a:hover { color: var(--platform); }
+@media (min-width: 900px) {
+  .departure { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 24px; }
+  .departure h2 { grid-column: 1 / -1; }
+  .dep-time { align-content: start; padding: 0 0 0 24px; border-top: 0; border-left: 1px solid var(--rail); }
+}
 
 /* ---------- will you finish it? ---------- */
 .odds-box { display: grid; gap: 6px; padding-bottom: 14px; border-bottom: 1px solid var(--rail); --oc: color-mix(in srgb, var(--platform) calc(var(--p) * 1%), var(--marunouchi)); }
