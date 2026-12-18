@@ -348,12 +348,14 @@ button[data-check].tag:hover:not(:disabled, [aria-disabled=true]) { box-shadow: 
 }
 .stop-link { display: flex; gap: 14px; align-items: center; text-decoration: none; min-width: 0; flex: 1 1 280px; }
 .stop-link img { width: 58px; height: 82px; object-fit: cover; border-radius: 6px; flex: none; box-shadow: 0 0 0 2px var(--c); }
-.stop-link b { display: block; font-size: 1.05rem; line-height: 1.3; }
+.stop-link b { display: block; font-size: 1.05rem; line-height: 1.3; overflow-wrap: anywhere; } /* a title that is one long word breaks */
 .stop-link:hover b { color: var(--platform); }
-.romaji { display: block; color: var(--dim); font-size: .82rem; line-height: 1.3; }
+.romaji { display: block; color: var(--dim); font-size: .82rem; line-height: 1.3; overflow-wrap: anywhere; }
 .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; color: var(--dim); font-size: .84rem; margin-top: 4px; }
 .meta i { width: 1px; height: 11px; background: var(--rail); }
-.tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.tags { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+/* on the narrowest phones a stop's tags may wrap, so a long reason ("Inferred compilation; lists vs main show: 4%") fits */
+@media (max-width: 400px) { .stop .tags .tag { white-space: normal; } }
 
 .role-side { --nodecol: 36px; }
 .role-side .node { width: 18px; height: 18px; box-shadow: 0 0 0 5px var(--line); }
@@ -398,8 +400,6 @@ button[data-check].tag:hover:not(:disabled, [aria-disabled=true]) { box-shadow: 
 /* a stop the rider added back: on this route, though the service skips it */
 .stop.added .stop-body { opacity: 1; outline: 2px solid color-mix(in srgb, var(--platform) 65%, transparent); outline-offset: -2px; }
 .stop.added.role-recap .stop-body { background: var(--tunnel); }
-/* its tags may wrap on the narrowest phones, so it fits there whatever its reason says */
-@media (max-width: 400px) { .stop.added .tags .tag { white-space: normal; border-radius: 10px; } }
 .you {
   position: absolute; z-index: 2; top: -4px; left: calc(var(--code) + var(--gap) * 2 + var(--nodecol) + 10px);
   background: var(--platform); color: var(--night); font-size: .72rem; font-weight: 700; padding: 1px 10px; border-radius: 99px;

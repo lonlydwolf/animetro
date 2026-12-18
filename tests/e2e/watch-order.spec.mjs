@@ -599,3 +599,24 @@ for (const width of [320, 360, 390]) {
     }
   });
 }
+
+// A phone at 320 px: every service's line fits without scrolling sideways, even with a stop whose title is one long word
+// and with reason tags as long as Signal Tower's ("Inferred compilation; lists vs main show: 4%").
+const LONG = 'Signal Tower: Übertragungsunterbrechungsprotokoll';
+for (const service of ['rapid', 'local']) {
+  test(`at 320 px the ${service === 'rapid' ? 'Rapid' : 'Local'} line fits, long titles and reasons included`, async ({ signIn, world }) => {
+    const shows = addSignalTower(world.shows);
+    shows.nightShift.title = { ...shows.nightShift.title, english: LONG, romaji: LONG };
+    riderHistory(world.accounts.rider, shows);
+    const page = await signIn('rider');
+    await page.setViewportSize({ width: 320, height: 800 });
+    await page.goto(`/line.html?id=${TOWER.tower}&stops=${service}`);
+    await settled(page);
+    expect((await read(page)).rows).toContain(LONG);
+    const overflow = await page.evaluate(() => ({
+      page: document.documentElement.scrollWidth - innerWidth,
+      out: [...document.querySelectorAll('#stops *')].filter(el => el.getBoundingClientRect().right > innerWidth + .5).map(el => el.textContent.replace(/\s+/g, ' ').trim().slice(0, 50)),
+    }));
+    expect(overflow).toEqual({ page: 0, out: [] });
+  });
+}
