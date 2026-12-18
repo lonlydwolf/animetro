@@ -35,6 +35,7 @@ All notable changes to Animetro. The format follows [Keep a Changelog](https://k
 - Rapid rating: a score whose answer was lost, or that failed with a 5xx, is no longer reported as "Couldn't save" and put back in line, though AniList may have it. It isn't sent again, rating goes on, and **Undo** (even one pressed while the score was still on its way) asks AniList what it has first: it undoes only a score AniList really has, puts the show back without sending anything if AniList never got it, and leaves a score given elsewhere as it is, out of reach of another Undo. If another account signs in, such scores are listed apart from the ones not saved.
 - Shared carriage: if AniList refuses to look up your friend or to read their list (a 401 or "Invalid token"), the map now says it couldn't load it and offers Retry, and you stay signed in; it used to sign you out (or forget your username) and reload. A list AniList calls private is still shown as private. Whether AniList ever answers a friend's list this way is unknown (issue #11): the tests simulate it. Nothing extra is sent to check your own login; your next request about yourself finds out if it has really expired.
 - My pass can no longer be nudged sideways on a small phone, and the tooltip of a collected station stamp at the edge of the grid is no longer cut off by the side of the window.
+- Home's **Got some time?** plan no longer makes the page scroll sideways in a narrow window when a show's title is one long word: the title wraps.
 
 ## [1.3.0] - 2026-11-17
 
