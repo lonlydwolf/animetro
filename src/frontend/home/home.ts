@@ -82,19 +82,23 @@ const settle = () => setTimeout(() => { live.settle(); if (outdated) refreshCard
 page.addEventListener('focusout', settle);
 page.addEventListener('change', settle);
 
-// What AniList has for a show on the platform now (null: not on your list): its card shows it, or leaves.
-function learn(id: number, now: Fields | null | undefined): void {
+// What AniList has for a show on the platform now (null: not on your list): its card shows it, or leaves. A fresh read
+// also says when the entry last changed; a change of yours found saved changed it when it went out (`saved`, in ms).
+// Either keeps Next departure on the show you watched most recently.
+function learn(id: number, now: (Fields & { updatedAt?: number | null }) | null | undefined, saved?: number): void {
   const e = riding.find(x => x.media.id === id);
   if (!e) return;
   if (now?.status === 'CURRENT' || now?.status === 'REPEATING') Object.assign(e, { status: now.status, progress: now.progress ?? 0 });
-  else riding = riding.filter(x => x !== e);
+  else { riding = riding.filter(x => x !== e); return; }
+  if (typeof now.updatedAt === 'number' && Number.isFinite(now.updatedAt)) e.updatedAt = now.updatedAt;
+  else if (saved !== undefined) e.updatedAt = Math.max(e.updatedAt ?? 0, Math.floor(saved / 1000));
 }
 // What another read found out while the card's own save or check was on its way, for when that one didn't find out.
 function catchUp(id: number): string | undefined {
   const s = late.get(id);
   late.delete(id);
   if (!s) return undefined;
-  learn(id, s.now);
+  learn(id, s.now, s.outcome === 'saved' ? s.change.at : undefined);
   if (s.outcome !== 'saved') notes.set(id, { change: s.change.id, said: foundOut(s) });
   return foundOut(s);
 }
@@ -122,7 +126,7 @@ changes.on({ settled: s => {
   });
   if (!m) return;
   if (odd) { refreshCards(); return; }
-  learn(id, s.now);
+  learn(id, s.now, s.outcome === 'saved' ? s.change.at : undefined);
   // a show that leaves the platform takes its card along: then the notice says it, unless nobody is told by one
   if (drawn && (riding.some(x => x.media.id === id) || s.outcome === 'saved' || !s.auto)) toast(`${title(m)}: ${foundOut(s)}`);
   refreshCards();
@@ -311,7 +315,7 @@ async function check(id: number, button: HTMLButtonElement, card: HTMLElement): 
   button.disabled = true;
   const r = await checkEntry(id, () => late.get(id));
   late.delete(id);
-  if (r.entry !== undefined) { learn(id, r.entry); notes.delete(id); }
+  if (r.entry !== undefined) { learn(id, r.entry, r.settled?.outcome === 'saved' ? r.settled.change.at : undefined); notes.delete(id); }
   if (r.again) notes.set(id, { change: '', said: r.said, again: true });
   else if (r.settled && r.settled.outcome !== 'saved') notes.set(id, { change: r.settled.change.id, said: r.said });
   toast(`${title(m)}: ${r.said}`);
@@ -345,12 +349,19 @@ async function clicked(ev: Event): Promise<void> {
       e.progress = progress;
       e.updatedAt = r.saved.get(m.id)?.updatedAt ?? Math.floor(Date.now() / 1000); // just watched: the most recent now
       if (finished) {
-        hold.drop();
+        const kept = card.matches('.dep'); // the Next departure stays (with the next show), so focus stays in it
+        if (!kept) hold.drop();
         chime('done');
         toast(`End of the line! ${title(m)} completed.`);
         page.querySelector(`.ride[data-id="${m.id}"]`)?.classList.add('arrived');
         // the card stays locked through its exit: a second click here would log past the final episode
-        setTimeout(() => { riding = riding.filter(x => x !== e); pending.delete(m.id); render(); }, 900);
+        setTimeout(() => {
+          riding = riding.filter(x => x !== e);
+          const to = kept ? hold.settle(focusKey, ['.dep [data-plus]', '.dep a', '.ride-title']) : [];
+          pending.delete(m.id);
+          render();
+          refocus(page, to);
+        }, 900);
         return;
       }
       chime('tick');

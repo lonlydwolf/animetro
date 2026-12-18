@@ -160,6 +160,46 @@ test('Mark watched whose answer is lost: the card offers Check list, which finds
   expect(guard.requests('anilist', saves)).toHaveLength(1);
 });
 
+test('Mark watched by keyboard on a last episode: focus stays in the card, on what it suggests next', async ({ signIn }) => {
+  const page = await open(await signIn('rider'));
+  await dep(page).getByRole('button', { name: 'Mark watched' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByText('End of the line! One Stop Before Dawn completed.')).toBeVisible();
+  await expect(dep(page).locator('.dep-title')).toHaveText('Harbor of Small Gods');
+  await expect(dep(page).getByRole('button', { name: 'Mark watched' })).toBeFocused();
+});
+
+test('an episode found saved by Check list counts as the most recent, and the card follows', async ({ signIn, world }) => {
+  const page = await open(await signIn('rider'));
+  world.lose('anilist', { match: saves, times: 1 });
+  await ride(page, ID.harbor).locator('[data-plus]').click();
+  await expect(ride(page, ID.harbor)).toContainText('Episode 5 may or may not be saved.');
+  await expect(dep(page).locator('.dep-title')).toHaveText('One Stop Before Dawn'); // not taken for saved yet
+  await ride(page, ID.harbor).getByRole('button', { name: 'Check list' }).click();
+  await expect(page.locator('.toast')).toHaveText('Harbor of Small Gods: Saved: AniList has Watching, ep 5.');
+  await expect(dep(page).locator('.dep-title')).toHaveText('Harbor of Small Gods');
+  await expect(dep(page).locator('.dep-meta')).toHaveText('Episode 6 · About 24m');
+});
+
+test('Check list that fails while the automatic check finds the episode saved: the card still follows', async ({ signIn, world }) => {
+  const checks = r => !r.mutation && r.fields?.includes('Page') && r.fields.includes('Viewer');
+  const page = await open(await signIn('rider'));
+  world.lose('anilist', { match: saves, times: 1 });
+  await ride(page, ID.harbor).locator('[data-plus]').click();
+  await expect(ride(page, ID.harbor).locator('[data-check]')).toBeVisible();
+  const held = world.hold('anilist', { match: checks, times: 1 }); // the one automatic check, on its way
+  await page.clock.fastForward(10_000);
+  await held.arrived();
+  // Rules are matched when a request arrives: the automatic check already was (held), so this can only meet Check
+  // list's own read, which it fails. Registered before the click, so that read can't leave first.
+  world.fail('anilist', { status: 500, body: '{"errors":[{"message":"Internal Server Error","status":500}],"data":null}', match: checks, times: 1 });
+  await ride(page, ID.harbor).locator('[data-check]').click();
+  held.release();
+  await expect(ride(page, ID.harbor)).toContainText('Ep 5 / 12');
+  await expect(page.locator('.toast')).toHaveText('Harbor of Small Gods: Saved: AniList has Watching, ep 5.');
+  await expect(dep(page).locator('.dep-title')).toHaveText('Harbor of Small Gods'); // the save went out just now
+});
+
 test('a username only (read only): the card and its links, no Mark watched', async ({ signIn }) => {
   const page = await open(await signIn('reader'));
   await expect(dep(page).locator('.dep-title')).toHaveText('One Stop Before Dawn');
