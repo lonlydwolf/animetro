@@ -8,7 +8,7 @@ import { esc } from '../shell/escape.js';
 import { countdown, minutes } from '../shell/labels.js';
 import { cover, tint, nsfw } from '../shell/cards.js';
 import { toast, fail } from '../shell/messages.js';
-import { remaining, fit, ago, type Remaining } from '../../backend/episodes/index.js';
+import { remaining, fit, ago, nextDeparture, type NextDeparture, type Remaining } from '../../backend/episodes/index.js';
 import { chime, soundOn, setSound } from '../shell/chime.js';
 import { recapOn, setRecap } from '../episodes/recap.js';
 import { holdFocus, refocus } from './focus.js';
@@ -82,19 +82,23 @@ const settle = () => setTimeout(() => { live.settle(); if (outdated) refreshCard
 page.addEventListener('focusout', settle);
 page.addEventListener('change', settle);
 
-// What AniList has for a show on the platform now (null: not on your list): its card shows it, or leaves.
-function learn(id: number, now: Fields | null | undefined): void {
+// What AniList has for a show on the platform now (null: not on your list): its card shows it, or leaves. A fresh read
+// also says when the entry last changed; a change of yours found saved changed it when it went out (`saved`, in ms).
+// Either keeps Next departure on the show you watched most recently.
+function learn(id: number, now: (Fields & { updatedAt?: number | null }) | null | undefined, saved?: number): void {
   const e = riding.find(x => x.media.id === id);
   if (!e) return;
   if (now?.status === 'CURRENT' || now?.status === 'REPEATING') Object.assign(e, { status: now.status, progress: now.progress ?? 0 });
-  else riding = riding.filter(x => x !== e);
+  else { riding = riding.filter(x => x !== e); return; }
+  if (typeof now.updatedAt === 'number' && Number.isFinite(now.updatedAt)) e.updatedAt = now.updatedAt;
+  else if (saved !== undefined) e.updatedAt = Math.max(e.updatedAt ?? 0, Math.floor(saved / 1000));
 }
 // What another read found out while the card's own save or check was on its way, for when that one didn't find out.
 function catchUp(id: number): string | undefined {
   const s = late.get(id);
   late.delete(id);
   if (!s) return undefined;
-  learn(id, s.now);
+  learn(id, s.now, s.outcome === 'saved' ? s.change.at : undefined);
   if (s.outcome !== 'saved') notes.set(id, { change: s.change.id, said: foundOut(s) });
   return foundOut(s);
 }
@@ -122,7 +126,7 @@ changes.on({ settled: s => {
   });
   if (!m) return;
   if (odd) { refreshCards(); return; }
-  learn(id, s.now);
+  learn(id, s.now, s.outcome === 'saved' ? s.change.at : undefined);
   // a show that leaves the platform takes its card along: then the notice says it, unless nobody is told by one
   if (drawn && (riding.some(x => x.media.id === id) || s.outcome === 'saved' || !s.auto)) toast(`${title(m)}: ${foundOut(s)}`);
   refreshCards();
@@ -134,14 +138,27 @@ function greeting() {
 }
 
 type Row = { e: WatchEntry; r: Remaining };
+// Ready to watch, in its order: last episodes first, then the shortest way to the finish
+const readyOf = (rows: Row[]): Row[] => rows.filter(x => x.r.left > 0 || !x.r.airing)
+  .sort((a, b) => Number(b.r.last) - Number(a.r.last) || a.r.minutes - b.r.minutes);
+// Next departure: the show you watched most recently with an episode out (ties keep Ready to watch's order), and with a
+// time picked, the most recent whose next episode fits. null: nothing is out to watch, and Home stays as it was.
+const departure = (): { pick: NextDeparture<WatchEntry> | null } | null =>
+  nextDeparture(readyOf(riding.map(e => ({ e, r: remaining(e) }))).map(x => x.e), budget >= 10 ? budget : 0);
+const BUDGETS = [[30, '30 min'], [60, '1 hour'], [120, '2 hours'], [180, 'Movie night, 3h'], [420, 'Long flight, 7h']] as const;
+const chips = (): string => `
+      <div class="fit-chips">
+        ${BUDGETS.map(([m, l]) => `<button class="tag" data-fit="${m}" aria-pressed="${budget === m}">${l}</button>`).join('')}
+        <label class="fit-custom"><input type="number" min="10" max="2000" step="5" id="fit-min" placeholder="Minutes" value="${budget && !BUDGETS.some(([m]) => m === budget) ? budget : ''}"><span>min</span></label>
+      </div>`;
+
 function render(): void {
   const u = user;
   if (!u) return; // nobody signed in: welcome() drew the page
   open = openChanges();
   drawn = true;
   const rows = riding.map((e): Row => ({ e, r: remaining(e) }));
-  const ready = rows.filter(x => x.r.left > 0 || !x.r.airing)
-    .sort((a, b) => Number(b.r.last) - Number(a.r.last) || a.r.minutes - b.r.minutes);
+  const ready = readyOf(rows), dep = departure();
   // airing shows with nothing known to be out; ones AniList has no schedule for go last
   const at = (x: Row) => x.e.media.nextAiringEpisode?.airingAt ?? Infinity;
   const waiting = rows.filter(x => x.r.left === 0 && x.r.airing).sort((a, b) => at(a) - at(b));
@@ -157,6 +174,14 @@ function render(): void {
         <button class="tag sound" id="sound" aria-pressed="${soundOn()}">${soundOn() ? 'Chimes on' : 'Chimes off'}</button></p>
       <p class="home-sum">${riding.length ? `${ready.length} ready to watch${left ? ` (${minutes(left)} of episodes)` : ''} · ${waiting.length} waiting for new episodes${today ? `, ${today} arriving today` : ''}` : 'Nothing on your Watching list yet.'}</p>
     </section>
+
+    ${dep ? `<section class="departure" aria-labelledby="dep-h">
+      <h2 id="dep-h">Next departure</h2>
+      <div id="dep" aria-live="polite" data-key="${depKey(dep.pick)}">${departureCard(dep.pick)}</div>
+      <div class="dep-time" role="group" aria-labelledby="dep-ask">
+        <p id="dep-ask">How much time do you have?</p>${chips()}
+        <p class="dep-plan" id="plan-link"></p>
+      </div></section>` : ''}
 
     ${ready.length ? `<section>
       <div class="section-head"><h2>Ready to watch</h2></div>
@@ -178,15 +203,15 @@ function render(): void {
 
     ${!riding.length ? `<section><p class="empty">Start something from <a href="foryou.html">For you</a> or <a href="search.html">Discover</a>, and it will show up here.</p></section>` : ''}
 
-    <section>
+    ${dep ? `<section id="plan"${budget >= 10 ? '' : ' hidden'}>
       <div class="section-head"><h2>Got some time?</h2></div>
-      <p class="hint">Pick how long you have. Animetro fills it from what you're watching (closest to finishing first), then the best-rated shows on your Planning list.</p>
-      <div class="fit-chips">
-        ${([[30, '30 min'], [60, '1 hour'], [120, '2 hours'], [180, 'Movie night, 3h'], [420, 'Long flight, 7h']] as const).map(([m, l]) => `<button class="tag" data-fit="${m}" aria-pressed="${budget === m}">${l}</button>`).join('')}
-        <label class="fit-custom"><input type="number" min="10" max="2000" step="5" id="fit-min" placeholder="Minutes" value="${budget && ![30, 60, 120, 180, 420].includes(budget) ? budget : ''}"><span>min</span></label>
-      </div>
+      <p class="hint">Animetro fills the time you picked from what you're watching (closest to finishing first), then the best-rated shows on your Planning list.</p>
       <div id="fit"></div>
-    </section>`;
+    </section>` : `<section>
+      <div class="section-head"><h2>Got some time?</h2></div>
+      <p class="hint">Pick how long you have. Animetro fills it from what you're watching (closest to finishing first), then the best-rated shows on your Planning list.</p>${chips()}
+      <div id="fit"></div>
+    </section>`}`;
 
   $maybe('#recaps')?.addEventListener('click', () => {
     setRecap(!recapOn());
@@ -201,7 +226,35 @@ function render(): void {
     b.setAttribute('aria-pressed', String(soundOn()));
     if (soundOn()) chime('done');
   });
-  if (budget) showFit();
+  showFit();
+}
+
+// The suggestion itself: what to watch, how long it is, and where to go from it. Episode details and Watch order only
+// go to a page; Mark watched is the card's +1 (clicked()). When nothing fits the time you picked, it says so.
+const depKey = (pick: NextDeparture<WatchEntry> | null): string => (pick ? `${pick.entry.media.id}:${pick.episode}` : `none:${budget}`);
+function departureCard(pick: NextDeparture<WatchEntry> | null): string {
+  if (!pick) return `
+        <div class="dep dep-none"><div class="dep-body">
+          <p class="dep-title">Nothing fits in ${minutes(budget)}.</p>
+          <p class="dep-meta">Every next episode on your Watching list runs longer. Pick more time to see one.</p></div></div>`;
+  const { entry: e, episode, minutes: length, last } = pick, m = e.media, canWrite = !!user?.canWrite;
+  const unsure = canWrite ? open.get(m.id) : undefined, note = notes.get(m.id), off = pending.has(m.id) ? ' disabled' : '', ask = unsure || (canWrite && note?.again);
+  return `
+        <div class="dep${nsfw(m)}" style="--c:${tint(m, 'var(--platform)')}" data-id="${m.id}">
+          <img class="dep-cover" src="${cover(m)}" alt="">
+          <div class="dep-body">
+            <p class="dep-title">${esc(title(m))}</p>
+            <p class="dep-meta">Episode ${episode}${length ? ` · About ${minutes(length)}` : ''}${last ? ' · <b>Last episode</b>' : ''}</p>
+            ${ask ? `<p class="unsure">${esc(unsure ? mayBe(unsure.sent) : note?.said)} <button class="tag" data-check${off}>↻ Check list</button></p>` : ''}
+            <p class="dep-actions"><a class="tag" href="anime.html?id=${m.id}&tab=episodes">Episode details</a><a class="tag" href="line.html?id=${m.id}">Watch order</a>${canWrite && !ask ? `<button class="tag add" data-plus${off}>Mark watched</button>` : ''}</p>
+          </div></div>`;
+}
+// A time picked or cleared: the suggestion changes in place (screen readers hear it), the rest of the page stays.
+function showDeparture(): void {
+  const el = $maybe('#dep'), dep = el && departure();
+  if (!el || !dep || el.dataset['key'] === depKey(dep.pick)) return;
+  el.dataset['key'] = depKey(dep.pick);
+  el.innerHTML = departureCard(dep.pick);
 }
 
 function ride({ e, r }: Row): string {
@@ -237,7 +290,7 @@ function ride({ e, r }: Row): string {
 function focusKey(el: Element): string | null {
   if (el.id) return `#${CSS.escape(el.id)}`;
   const card = el.closest<HTMLElement>('.ride');
-  const box = card ? `.ride[data-id="${card.dataset['id']}"] ` : el.closest('.fit-list') ? '.fit-list ' : el.closest('.paused') ? '.paused ' : '';
+  const box = card ? `.ride[data-id="${card.dataset['id']}"] ` : el.closest('.dep') ? '.dep ' : el.closest('.fit-list') ? '.fit-list ' : el.closest('.paused') ? '.paused ' : '';
   const attr = ['data-plus', 'data-complete', 'data-check', 'data-fit'].find(a => el.hasAttribute(a));
   const value = attr && el.getAttribute(attr);
   if (attr) return `${box}[${attr}${value ? `="${CSS.escape(value)}"` : ''}]`;
@@ -246,8 +299,13 @@ function focusKey(el: Element): string | null {
 }
 
 page.addEventListener('click', ev => void clicked(ev));
+// A show's buttons sit on its own card and, when it's the one suggested, on the Next departure card. Focus goes back to
+// the card that was used: the show's own, or the Next departure, whichever show that suggests by then.
+const cardAt = (card: HTMLElement, id: number): { at: string; last: string } =>
+  (card.matches('.dep') ? { at: '.dep', last: 'a' } : { at: `.ride[data-id="${id}"]`, last: '.ride-title' });
+const buttonsOf = (id: number): string => `:is(.ride, .dep)[data-id="${id}"] :is([data-plus], [data-complete])`;
 // Check list on a card: one fresh read of the show, which sends nothing (checkEntry()).
-async function check(id: number, button: HTMLButtonElement): Promise<void> {
+async function check(id: number, button: HTMLButtonElement, card: HTMLElement): Promise<void> {
   const m = riding.find(x => x.media.id === id)?.media;
   if (!m || pending.has(id)) return;
   pending.add(id);
@@ -257,22 +315,22 @@ async function check(id: number, button: HTMLButtonElement): Promise<void> {
   button.disabled = true;
   const r = await checkEntry(id, () => late.get(id));
   late.delete(id);
-  if (r.entry !== undefined) { learn(id, r.entry); notes.delete(id); }
+  if (r.entry !== undefined) { learn(id, r.entry, r.settled?.outcome === 'saved' ? r.settled.change.at : undefined); notes.delete(id); }
   if (r.again) notes.set(id, { change: '', said: r.said, again: true });
   else if (r.settled && r.settled.outcome !== 'saved') notes.set(id, { change: r.settled.change.id, said: r.said });
   toast(`${title(m)}: ${r.said}`);
-  const at = `.ride[data-id="${id}"]`, to = hold.settle(focusKey, ['[data-check]', '[data-plus]', '[data-complete]', '.ride-title'].map(s => `${at} ${s}`));
+  const { at, last } = cardAt(card, id), to = hold.settle(focusKey, ['[data-check]', '[data-plus]', '[data-complete]', last].map(s => `${at} ${s}`));
   pending.delete(id);
   redraw();
   refocus(page, to);
 }
-// +1, Complete, and the time-budget chips
+// +1 (Mark watched on the Next departure), Complete, and the time-budget chips
 async function clicked(ev: Event): Promise<void> {
-  const card = closest(ev, '.ride');
+  const card = closest(ev, '.ride, .dep');
   const plus = closest<HTMLButtonElement>(ev, '[data-plus]'), done = closest<HTMLButtonElement>(ev, '[data-complete]');
   const button = plus || done;
   const again = closest<HTMLButtonElement>(ev, '[data-check]');
-  if (card && again) { await check(Number(card.dataset['id']), again); return; }
+  if (card && again) { await check(Number(card.dataset['id']), again, card); return; }
   if (card && button) {
     const e = riding.find(x => x.media.id === Number(card.dataset['id'])), m = e?.media;
     if (!e || !m || pending.has(m.id)) return;
@@ -284,18 +342,26 @@ async function clicked(ev: Event): Promise<void> {
     notes.delete(m.id);
     const { progress } = change, finished = change.status === 'COMPLETED', hold = holdFocus(document, page, button);
     let saved: boolean;
-    button.disabled = true;
+    page.querySelectorAll<HTMLButtonElement>(buttonsOf(m.id)).forEach(b => (b.disabled = true));
     // the card shows your entry as it was when the page loaded: saved only if AniList still has it like that
     const r = await saveChecked([{ id: m.id, seen: e, change }]);
     if (r.saved.has(m.id)) {
       e.progress = progress;
+      e.updatedAt = r.saved.get(m.id)?.updatedAt ?? Math.floor(Date.now() / 1000); // just watched: the most recent now
       if (finished) {
-        hold.drop();
+        const kept = card.matches('.dep'); // the Next departure stays (with the next show), so focus stays in it
+        if (!kept) hold.drop();
         chime('done');
         toast(`End of the line! ${title(m)} completed.`);
-        card.classList.add('arrived');
+        page.querySelector(`.ride[data-id="${m.id}"]`)?.classList.add('arrived');
         // the card stays locked through its exit: a second click here would log past the final episode
-        setTimeout(() => { riding = riding.filter(x => x !== e); pending.delete(m.id); render(); }, 900);
+        setTimeout(() => {
+          riding = riding.filter(x => x !== e);
+          const to = kept ? hold.settle(focusKey, ['.dep [data-plus]', '.dep a', '.ride-title']) : [];
+          pending.delete(m.id);
+          render();
+          refocus(page, to);
+        }, 900);
         return;
       }
       chime('tick');
@@ -320,16 +386,22 @@ async function clicked(ev: Event): Promise<void> {
     }
     // read focus just before the redraw; the clicked control falls back to the nearest one left on its card
     // (an airing show that just caught up loses its +1)
-    const at = `.ride[data-id="${m.id}"]`;
-    const to = hold.settle(focusKey, [`${at} ${plus ? '[data-plus]' : '[data-complete]'}`, `${at} [data-plus]`, `${at} [data-complete]`, `${at} [data-check]`, `${at} .ride-title`]);
+    const { at, last } = cardAt(card, m.id);
+    const to = hold.settle(focusKey, [`${at} ${plus ? '[data-plus]' : '[data-complete]'}`, `${at} [data-plus]`, `${at} [data-complete]`, `${at} [data-check]`, `${at} ${last}`]);
     pending.delete(m.id);
     if (saved) render();
-    else document.querySelectorAll(`${at} [data-plus], ${at} [data-complete]`).forEach(b => b.removeAttribute('disabled'));
+    else document.querySelectorAll(buttonsOf(m.id)).forEach(b => b.removeAttribute('disabled'));
     refocus(page, to);
     return;
   }
   const chip = closest(ev, '[data-fit]');
-  if (chip) { budget = Number(chip.dataset['fit']); $<HTMLInputElement>('#fit-min').value = ''; markChips(); showFit(); }
+  if (chip) {
+    const picked = Number(chip.dataset['fit']);
+    budget = budget === picked ? 0 : picked; // a pressed chip pressed again lets go of the time
+    $<HTMLInputElement>('#fit-min').value = '';
+    markChips();
+    showFit();
+  }
 }
 page.addEventListener('input', ev => {
   const input = ev.target as HTMLInputElement;
@@ -341,9 +413,13 @@ page.addEventListener('input', ev => {
 const markChips = () => document.querySelectorAll<HTMLElement>('[data-fit]').forEach(b => b.setAttribute('aria-pressed', String(Number(b.dataset['fit']) === budget)));
 
 function showFit(): void {
-  const el = $maybe('#fit');
+  showDeparture();
+  // with a Next departure, the time is picked up there and the whole plan for it shows down here
+  const plan = $maybe('#plan'), link = $maybe('#plan-link'), el = $maybe('#fit');
+  const { picks, used } = budget < 10 ? { picks: [], used: 0 } : fit(budget, riding, planning);
+  if (plan) plan.hidden = budget < 10;
+  if (link) link.innerHTML = picks.length ? `<a href="#plan">See a plan for all of ${minutes(budget)} ↓</a>` : '';
   if (!el || budget < 10) { if (el) el.innerHTML = ''; return; }
-  const { picks, used } = fit(budget, riding, planning);
   if (!picks.length) { el.innerHTML = `<p class="hint">Nothing fits in ${minutes(budget)}. Even one episode runs longer.</p>`; return; }
   el.innerHTML = `
     <ol class="fit-list">${picks.map(p => `

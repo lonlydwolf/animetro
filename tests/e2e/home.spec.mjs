@@ -86,3 +86,13 @@ test('+1 whose answer is lost after AniList saved it: the card offers Check list
   expect(world.writes).toHaveLength(1);
   expect(guard.requests('anilist', saves)).toHaveLength(1); // the app never resent it
 });
+
+test('the time plan keeps a title that is one long word inside a narrow window', async ({ signIn, world }) => {
+  world.shows.get(ID.last).title.english = 'Unbelievablyextraordinarilylongsingleword';
+  const page = await signIn('rider');
+  await page.setViewportSize({ width: 320, height: 740 });
+  await open(page);
+  await page.locator('[data-fit="30"]').click();
+  await expect(page.locator('.fit-list')).toContainText('Unbelievablyextraordinarilylongsingleword');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+});
