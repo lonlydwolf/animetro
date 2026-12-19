@@ -1,8 +1,9 @@
 // A line as one rider rides it: the stops a view shows and in which order, the ones it leaves out and why, where other
-// lines branch off, how far along the rider is, what is left and when they'd arrive, and which shows + Planning may
-// offer. Pure logic, no DOM, no network and no clock of its own: the caller hands in the line, the rider's list as the
-// page read it, the view and the time. The line page draws its stops, its totals, its share card and its Add all from
-// one result, so they can't disagree. Wording, number formats and dates in words stay with the page.
+// lines branch off, how far along the rider is, what is left and when they'd arrive, how far those totals rest on
+// guesses, and which shows + Planning may offer. Pure logic, no DOM, no network and no clock of its own: the caller
+// hands in the line, the rider's list as the page read it, the view and the time. The line page draws its stops, its
+// totals, its share card and its Add all from one result, so they can't disagree. Wording, number formats and dates
+// in words stay with the page.
 import type { MediaList } from '../integrations/anilist/types.js';
 import type { LineStop } from './line.js';
 import { storyOrder, byDate, junctions, MAX_STOPS, type Junction, type Level, type Stop } from './order.js';
@@ -50,6 +51,12 @@ export interface ItineraryInput {
 export type EpisodeBasis = 'anilist' | 'aired' | 'movie' | 'unreleased' | 'unknown';
 /** Where an episode's length comes from: AniList's, or assumed (100 minutes for a movie, 24 for anything else). */
 export type LengthBasis = 'anilist' | 'assumed';
+/**
+ * What a counted stop's numbers rest on a guess about: its episode count (AniList has none, so it counts for 0) or the
+ * length of its episodes (assumed, see episodeLength()). A stop counted for nothing, or one whose numbers are AniList's,
+ * guesses nothing. A movie with no episode count is one sitting, which is no guess.
+ */
+export type Guess = 'episodes' | 'length';
 /** A stop on the share card: ridden, where the rider is, still to ride, or not out yet. */
 export type CardState = 'done' | 'here' | 'todo' | 'soon';
 /** The list slot under a stop: the status it has on the list, + Planning (absent), or Check list (uncertain). */
@@ -65,6 +72,8 @@ export interface ItineraryStop {
   /** Minutes an episode, and where that number comes from. */
   length: number;
   lengthFrom: LengthBasis;
+  /** What its count in the totals rests on a guess about, or null when nothing (see Guess). */
+  guessed: Guess | null;
   /**
    * Still airing with a known total: the episodes out so far (the next one's number less one, at most `episodes`), the
    * rest still to air. Null when every episode the stop counts for is out, or when AniList gives no airing schedule.
@@ -119,14 +128,24 @@ export interface Itinerary {
    */
   episodes: number;
   minutes: number;
+  /** Counted stops whose minutes rest on an assumed length (guessed 'length'): the ride time is an estimate. */
+  estimated: number;
+  /** Counted stops with no episode count (guessed 'episodes'), each counted as 0. */
+  unknown: number;
+  /**
+   * The totals are only a floor: the crawl was capped, so the line has more stops than these, or a counted stop has no
+   * episode count. Episodes, minutes, the episodes left and the arrival are then "at least", and progress has no share.
+   */
+  partial: boolean;
   /** What is left to ride, and how many of those episodes are out now (the rest are still to air). */
   left: { episodes: number; minutes: number; out: number };
   /** Of the episodes left, the ones still to air, and on how many stops. */
   toAir: { episodes: number; stops: number };
-  ridden: { minutes: number };
+  /** Minutes ridden, and whether any of them rest on an assumed length. */
+  ridden: { minutes: number; estimated: boolean };
   /**
-   * Share of the line's minutes ridden, 0 to 100, rounded; null without a list or when the line has no minutes yet.
-   * The progress bar draws null as 0 when there is a list.
+   * Share of the line's minutes ridden, 0 to 100, rounded; null without a list, when the line has no minutes yet, or
+   * when the totals are partial (a share of a floor would be made up). With lengths estimated, so is the share.
    */
   progress: number | null;
   /**
@@ -230,7 +249,10 @@ export function buildItinerary(input: ItineraryInput): Itinerary {
     const out = m.status === 'RELEASING' && episodesFrom === 'anilist' && m.nextAiringEpisode ? Math.max(0, m.nextAiringEpisode.episode - 1) : episodes;
     const aired = out < episodes ? out : null;
     // a stop shown counts once it is out, a recap like any other (the Express and Rapid only show one added back)
-    return { m, entry, episodes, episodesFrom, length, lengthFrom, aired, seen, counted: m.status !== 'NOT_YET_RELEASED', ridden: !!entry && seen >= episodes && episodes > 0, added: extra(m) };
+    const counted = m.status !== 'NOT_YET_RELEASED';
+    // a length only matters to the totals with episodes to multiply it by
+    const guessed: Guess | null = !counted ? null : episodesFrom === 'unknown' ? 'episodes' : episodes > 0 && lengthFrom === 'assumed' ? 'length' : null;
+    return { m, entry, episodes, episodesFrom, length, lengthFrom, guessed, aired, seen, counted, ridden: !!entry && seen >= episodes && episodes > 0, added: extra(m) };
   });
   type Row = typeof rows[number];
   // of a stop's episodes left, the ones out now and the ones still to air: an episode seen is out, whatever the schedule says
@@ -242,6 +264,8 @@ export function buildItinerary(input: ItineraryInput): Itinerary {
   const left = { episodes: sum(r => r.episodes - r.seen), minutes: sum(r => (r.episodes - r.seen) * r.length), out: sum(outLeft) };
   const toAir = { episodes: sum(toAirLeft), stops: counted.filter(r => toAirLeft(r) > 0).length };
   const ridden = minutes - left.minutes;
+  const estimated = counted.filter(r => r.guessed === 'length').length, unknown = counted.filter(r => r.guessed === 'episodes').length;
+  const partial = !!input.capped || unknown > 0;
   // the rider's next stop: the first with an episode out they haven't seen; caught up with all of those, the first one
   // still airing, where they wait for the next
   const next = rows.findIndex(r => r.counted && outLeft(r) > 0);
@@ -263,8 +287,9 @@ export function buildItinerary(input: ItineraryInput): Itinerary {
     order, service, stops, omitted, skipped, added: stops.filter(s => s.added).map(s => s.stop.id), here, history,
     years: years.length ? { first: Math.min(...years), last: Math.max(...years) } : null,
     count: { stops: counted.length, coming: rows.length - counted.length },
-    episodes, minutes, left, toAir, ridden: { minutes: ridden },
-    progress: history && minutes ? Math.round((ridden / minutes) * 100) : null,
+    episodes, minutes, estimated, unknown, partial, left, toAir,
+    ridden: { minutes: ridden, estimated: counted.some(r => r.guessed === 'length' && r.seen > 0) },
+    progress: history && minutes && !partial ? Math.round((ridden / minutes) * 100) : null,
     arrival: { perDay, days, at: now + days * DAY },
     planning: stops.filter(s => s.counted && s.slot === 'absent').map(s => s.stop.id),
     transfers: { alternate, spinOff: input.transfers.length - alternate },

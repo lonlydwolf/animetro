@@ -96,3 +96,24 @@ test('the time plan keeps a title that is one long word inside a narrow window',
   await expect(page.locator('.fit-list')).toContainText('Unbelievablyextraordinarilylongsingleword');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 });
+
+// "Got some time?" fills a time from what you're watching: One Stop Before Dawn's last episode (24m), Terminus 5 and 6
+// (48m), Harbor of Small Gods 5 and 6 (48m), 2h in all.
+const plan = page => page.locator('.fit-list li').evaluateAll(rows => rows.map(li => `${li.querySelector('b').textContent}: ${li.querySelector(':scope > span').textContent.replace(/\s+/g, ' ').trim()}`));
+test('the time plan says "about" for a length AniList doesn\'t have, and how many it guessed', async ({ signIn, world }) => {
+  world.shows.get(ID.harbor).duration = null; // guessed at 24 minutes, as before
+  const page = await open(await signIn('rider'));
+  await page.locator('[data-fit="120"]').first().click();
+  expect(await plan(page)).toEqual(['One Stop Before Dawn: 24m', 'Paper Lantern Express: Terminus: 48m', 'Harbor of Small Gods: about 48m']);
+  await expect(page.locator('#fit > .hint')).toHaveText('Fills about 2h of 2h, 1 length estimated.');
+  await page.locator('[data-fit="180"]').first().click();
+  // 24 + 48 + 4 of Harbor's at 24 = 168: 12 minutes left, too few for anything else
+  await expect(page.locator('#fit > .hint')).toHaveText('Fills about 2h 48m of 3h, 1 length estimated. About 12m left over for snacks.');
+});
+
+test('the time plan with every length known says none of that', async ({ signIn }) => {
+  const page = await open(await signIn('rider'));
+  await page.locator('[data-fit="120"]').first().click();
+  expect(await plan(page)).toEqual(['One Stop Before Dawn: 24m', 'Paper Lantern Express: Terminus: 48m', 'Harbor of Small Gods: 48m']);
+  await expect(page.locator('#fit > .hint')).toHaveText('Fills 2h of 2h.');
+});

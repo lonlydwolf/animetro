@@ -8,7 +8,10 @@ export type Show = Pick<Media, 'id' | 'episodes' | 'duration' | 'format' | 'stat
 /** A list entry as Home and the planner read it: progress and the show. */
 export interface Riding<M extends Show = Show> { progress?: number | null; media: M }
 
+// A show's episode length: AniList's, or, when it has none, 100 minutes for a movie and 24 for anything else. A plan
+// that counts one of those guesses says so (Pick_.estimated).
 export const epMinutes = (m: Pick<Media, 'duration' | 'format'>): number => m.duration || (m.format === 'MOVIE' ? 100 : 24);
+const guessed = (m: Pick<Media, 'duration'>): boolean => !m.duration;
 
 // How many of the next `left` episodes fit in `time` minutes: as many whole episodes as fit, and a movie whole or not
 // at all. The one rule for "does it fit": the planner below and Home's Next departure both ask it.
@@ -39,9 +42,11 @@ export function remaining(e: Riding): Remaining {
 
 // riding: list entries you're watching; planning: entries on your Planning list (each { progress, media }).
 // Order: shows closest to the finish line first (finishing feels good), then the best-rated new starts.
-// Each pick takes as many consecutive episodes as still fit; a movie fits whole or not at all.
-export interface Pick_<M> { media: M; from: number; to: number; eps: number; minutes: number; finishes: boolean; fresh: boolean }
-export function fit<M extends Show>(minutes: number, riding: Riding<M>[], planning: Riding<M>[], { maxNew = 2 }: { maxNew?: number } = {}): { picks: Pick_<M>[]; used: number } {
+// Each pick takes as many consecutive episodes as still fit; a movie fits whole or not at all. A pick's minutes are
+// `estimated` when AniList has no length for the show; `estimated` on the plan counts those picks, so `used` is then
+// an estimate too.
+export interface Pick_<M> { media: M; from: number; to: number; eps: number; minutes: number; finishes: boolean; fresh: boolean; estimated: boolean }
+export function fit<M extends Show>(minutes: number, riding: Riding<M>[], planning: Riding<M>[], { maxNew = 2 }: { maxNew?: number } = {}): { picks: Pick_<M>[]; used: number; estimated: number } {
   const cand = (e: Riding<M>) => ({ media: e.media, from: (e.progress || 0) + 1, ...remaining(e) });
   const now = riding.map(cand).filter(c => c.left > 0).sort((a, b) => a.minutes - b.minutes);
   const next = planning.map(cand).filter(c => c.left > 0).sort((a, b) => (b.media.averageScore || 0) - (a.media.averageScore || 0));
@@ -52,10 +57,10 @@ export function fit<M extends Show>(minutes: number, riding: Riding<M>[], planni
     if (fresh && started >= maxNew) continue; // don't scatter a flight across ten new shows
     const len = epMinutes(c.media), n = fitting(c.media, c.left, time);
     if (!n) continue;
-    picks.push({ media: c.media, from: c.from, to: c.from + n - 1, eps: n, minutes: n * len, finishes: n === c.left && !c.airing, fresh });
+    picks.push({ media: c.media, from: c.from, to: c.from + n - 1, eps: n, minutes: n * len, finishes: n === c.left && !c.airing, fresh, estimated: guessed(c.media) });
     time -= n * len;
     if (fresh) started++;
     if (time < 10) break;
   }
-  return { picks, used: minutes - time };
+  return { picks, used: minutes - time, estimated: picks.filter(p => p.estimated).length };
 }
