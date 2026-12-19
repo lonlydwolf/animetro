@@ -5,7 +5,7 @@ import { prefs } from '../shell/prefs.js';
 import { header } from '../shell/header.js';
 import { $, $maybe, closest } from '../shell/dom.js';
 import { esc } from '../shell/escape.js';
-import { countdown, minutes } from '../shell/labels.js';
+import { countdown, minutes, plural } from '../shell/labels.js';
 import { cover, tint, nsfw } from '../shell/cards.js';
 import { toast, fail } from '../shell/messages.js';
 import { remaining, fit, ago, nextDeparture, type NextDeparture, type Remaining } from '../../backend/episodes/index.js';
@@ -166,7 +166,7 @@ function render(): void {
   const left = ready.reduce((a, x) => a + x.r.minutes, 0);
   // a length AniList doesn't have is a guess (backend/episodes): what counts one says "about", and how many it guessed
   const guessed = ready.filter(x => x.r.estimated).length;
-  const sum = left ? ` (${guessed ? 'about ' : ''}${minutes(left)} of episodes${guessed ? `, ${guessed} length${guessed === 1 ? '' : 's'} estimated` : ''})` : '';
+  const sum = left ? ` (${guessed ? 'about ' : ''}${minutes(left)} of episodes${guessed ? `, ${guessed} ${plural(guessed, 'length')} estimated` : ''})` : '';
 
   page.innerHTML = `
     <section class="home-hero">
@@ -448,7 +448,7 @@ function showFit(): void {
           <small>${p.media.format === 'MOVIE' ? 'The movie' : p.eps === 1 ? `Episode ${p.from}` : `Episodes ${p.from} to ${p.to}`}${p.finishes ? ', and that finishes it' : p.fresh ? ', a new start' : ''}</small></div>
         <span>${p.estimated ? '<small class="q">about</small> ' : ''}${minutes(p.minutes)}</span>
       </li>`).join('')}</ol>
-    <p class="hint">Fills ${about}${minutes(used)} of ${minutes(budget)}${estimated ? `, ${estimated} length${estimated === 1 ? '' : 's'} estimated` : ''}.${budget - used >= 10 ? ` ${estimated ? 'About ' : ''}${minutes(budget - used)} left over for snacks.` : ''}</p>`;
+    <p class="hint">Fills ${about}${minutes(used)} of ${minutes(budget)}${estimated ? `, ${estimated} ${plural(estimated, 'length')} estimated` : ''}.${budget - used >= 10 ? ` ${estimated ? 'About ' : ''}${minutes(budget - used)} left over for snacks.` : ''}</p>`;
 }
 
 function welcome(): void {
