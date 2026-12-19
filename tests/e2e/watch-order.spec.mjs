@@ -3,7 +3,7 @@
 // what the page shows now, ahead of moving its arithmetic out of the page, and is not a wish list: a number here that
 // looks odd is what the page says, and the notes say so. Every number is worked out by hand from the fixture's table:
 //
-//   counted stop (recaps never count)  eps  min each  minutes   on the rider's list (riderHistory)   ridden
+//   stop (not out yet: never counted)   eps  min each  minutes   on the rider's list (riderHistory)   ridden
 //   Signal Tower                        12   24        288       Completed                            288
 //   Signal Tower II                     12   24 *      288       Watching 5                           120
 //   Signal Tower Zero                    1 * 100 *     100       -                                      0
@@ -15,13 +15,14 @@
 //   Static Special                       1   24         24       Rewatching, at episode 0              24
 //   Tower Shorts                         6    8         48       -                                      0
 //   Archive Reel                         1   24 *       24       -                                      0
+//   Tower Recap                          1   24         24       Completed                             24
 //   * AniList left it out; the page assumes 1 episode for a movie, 100 minutes for a movie and 24 for anything else.
 //
-//   Express  4 stops  25 eps  676 min = 11h 16m   ridden 408 = 6h 48m, 60%   8 eps left
-//   Rapid    7 stops  28 eps  806 min = 13h 26m   ridden 408,          51%   11 eps left
-//   Local   12 stops  37 eps  997 min = 16h 37m   ridden 432 = 7h 12m, 43%   19 eps left (Tower Recap is a stop, not counted)
+//   Express  3 stops +1 coming  25 eps   676 min = 11h 16m   ridden 408 = 6h 48m, 60%   8 eps left
+//   Rapid    5 stops +2 coming  28 eps   806 min = 13h 26m   ridden 408,          51%   11 eps left
+//   Local   10 stops +2 coming  38 eps  1021 min = 17h 1m    ridden 456 = 7h 36m, 45%   19 eps left (Tower Recap counts)
 import { test, expect, settled } from './fixtures.mjs';
-import { addSignalTower, addHugeFranchise, riderHistory, putEntries, TOWER, HUB, HUB_SIDE } from '../support/watch-order.mjs';
+import { addSignalTower, addHugeFranchise, airSignalTower, riderHistory, putEntries, TOWER, HUB, HUB_SIDE } from '../support/watch-order.mjs';
 
 const T = {
   tower: 'Signal Tower', tower2: 'Signal Tower II', zero: 'Signal Tower Zero', digest: 'Signal Tower Digest', tower3: 'Signal Tower III',
@@ -51,42 +52,44 @@ const NOTE = {
   rapid: 'Rapid: the main story plus the extras most fans watch.',
   local: 'Local: every stop. Extras most people skip are labelled.',
 };
-const SUMMARY = { express: ['4 stops', '25 episodes', '11h 16m ride time'], rapid: ['7 stops', '28 episodes', '13h 26m ride time'], local: ['12 stops', '37 episodes', '16h 37m ride time'] };
+// the stops counted, and those not out yet as a note beside them ("+1 coming"), which the share card puts in brackets
+const SUMMARY = { express: ['3 stops +1 coming', '25 episodes', '11h 16m ride time'], rapid: ['5 stops +2 coming', '28 episodes', '13h 26m ride time'], local: ['10 stops +2 coming', '38 episodes', '17h 1m ride time'] };
+const facts = (summary, order) => [summary[0].replace(/ \+(\d+) coming$/, ' (+$1 coming)'), ...summary.slice(1), `${order} order`].join('  ·  ');
 const SKIPPED = { express: '8 stops skipped', rapid: '5 stops skipped', local: null }; // the count that opens the list of them
 const RIDDEN = {
   express: { progress: 'test_rider: 60% of the line ridden (6h 48m).', card: 'test_rider has ridden 60% of the line', arrive: '8 episodes left. At 3 a day you arrive on May 15, 2026, 3 days from now.' },
   rapid: { progress: 'test_rider: 51% of the line ridden (6h 48m).', card: 'test_rider has ridden 51% of the line', arrive: '11 episodes left. At 3 a day you arrive on May 16, 2026, 4 days from now.' },
-  local: { progress: 'test_rider: 43% of the line ridden (7h 12m).', card: 'test_rider has ridden 43% of the line', arrive: '19 episodes left. At 3 a day you arrive on May 19, 2026, 7 days from now.' },
+  local: { progress: 'test_rider: 45% of the line ridden (7h 36m).', card: 'test_rider has ridden 45% of the line', arrive: '19 episodes left. At 3 a day you arrive on May 19, 2026, 7 days from now.' },
 };
 
 // Each order and service, for the rider with riderHistory(): the rows of the line (stops and junctions, top to bottom),
-// "You are here", what the share card shows for each stop (here, done = ridden, dashed = not out yet or a recap not
-// ridden, todo), and what + Planning is offered on (every unlisted stop here; Add all leaves out recaps).
+// "You are here", what the share card shows for each stop (here, done = ridden, dashed = not out yet, todo), what
+// + Planning is offered on (every unlisted stop), and how many Add all asks about (only those out already).
 const LINES = {
   'release express': {
     rows: [T.tower, ALT_LISTED, T.tower2, SPIN, T.zero, T.tower3],
-    here: T.tower2, card: 'done here todo dashed', plan: [T.zero, T.tower3],
+    here: T.tower2, card: 'done here todo dashed', plan: [T.zero, T.tower3], all: 1,
   },
   'release rapid': {
     rows: [T.tower, ALT_LISTED, T.nightShift, T.tower2, SPIN, T.zero, T.fresh, T.upcoming, T.tower3],
-    here: T.nightShift, card: 'done here todo todo todo dashed dashed', plan: [T.zero, T.fresh, T.upcoming, T.tower3],
+    here: T.nightShift, card: 'done here todo todo todo dashed dashed', plan: [T.zero, T.fresh, T.upcoming, T.tower3], all: 2,
   },
   'release local': {
     rows: [T.tower, ALT_LISTED, T.staticSpecial, T.nightShift, T.recap, T.tower2, T.digest, T.shorts, SPIN, T.zero, T.archive, T.fresh, T.upcoming, T.tower3],
-    here: T.nightShift, card: 'done done here done todo todo todo todo todo todo dashed dashed', plan: [T.digest, T.shorts, T.zero, T.archive, T.fresh, T.upcoming, T.tower3],
+    here: T.nightShift, card: 'done done here done todo todo todo todo todo todo dashed dashed', plan: [T.digest, T.shorts, T.zero, T.archive, T.fresh, T.upcoming, T.tower3], all: 5,
   },
   // story order: the prequel film first, so it is where the rider is; extras follow the season they belong to
   'story express': {
     rows: [T.zero, T.tower, ALT_LISTED, T.tower2, SPIN, T.tower3],
-    here: T.zero, card: 'here done todo dashed', plan: [T.zero, T.tower3],
+    here: T.zero, card: 'here done todo dashed', plan: [T.zero, T.tower3], all: 1,
   },
   'story rapid': {
     rows: [T.zero, T.tower, ALT_LISTED, T.tower2, T.nightShift, SPIN, T.fresh, T.upcoming, T.tower3],
-    here: T.zero, card: 'here done todo todo todo dashed dashed', plan: [T.zero, T.fresh, T.upcoming, T.tower3],
+    here: T.zero, card: 'here done todo todo todo dashed dashed', plan: [T.zero, T.fresh, T.upcoming, T.tower3], all: 2,
   },
   'story local': {
     rows: [T.zero, T.tower, ALT_LISTED, T.staticSpecial, T.recap, T.tower2, T.nightShift, T.digest, T.shorts, SPIN, T.archive, T.fresh, T.upcoming, T.tower3],
-    here: T.zero, card: 'here done done done todo todo todo todo todo todo dashed dashed', plan: [T.zero, T.digest, T.shorts, T.archive, T.fresh, T.upcoming, T.tower3],
+    here: T.zero, card: 'here done done done todo todo todo todo todo todo dashed dashed', plan: [T.zero, T.digest, T.shorts, T.archive, T.fresh, T.upcoming, T.tower3], all: 5,
   },
 };
 const DONE = [T.tower, T.staticSpecial, T.recap]; // ridden in full, where shown (Rewatching counts in full)
@@ -197,12 +200,12 @@ for (const [view, line] of Object.entries(LINES)) {
     expect(got.progress).toBe(RIDDEN[service].progress);
     expect(got.arrive).toBe(RIDDEN[service].arrive);
     expect(got.plan).toEqual(line.plan);
-    expect(got.planAll).toBe(`Add ${line.plan.length} unwatched to Planning`);
+    expect(got.planAll).toBe(`Add ${line.all} unwatched to Planning`);
     expect(got.transfers).toBe(TRANSFERS);
     expect(got.capped).toBeNull();
 
     const card = await shareCard(page);
-    expect(card.facts).toBe([...SUMMARY[service], `${order} order`].join('  ·  '));
+    expect(card.facts).toBe(facts(SUMMARY[service], order));
     expect(card.names).toEqual(stops);
     expect(card.stations).toBe(stops.length);
     expect(card.states).toBe(line.card);
@@ -211,7 +214,7 @@ for (const [view, line] of Object.entries(LINES)) {
   });
 }
 
-test('an empty history: no progress or "You are here", every stop offered, recaps left out of Add all', async ({ signIn, world, guard }) => {
+test('an empty history: no progress or "You are here", every stop offered, Add all with the recap and without what isn\'t out', async ({ signIn, world, guard }) => {
   const page = await open(signIn, world, 'empty', `id=${TOWER.tower}&order=release&stops=local`);
   const rows = [T.tower, ALT, T.staticSpecial, T.nightShift, T.recap, T.tower2, T.digest, T.shorts, SPIN, T.zero, T.archive, T.fresh, T.upcoming, T.tower3];
   const got = await read(page);
@@ -222,12 +225,12 @@ test('an empty history: no progress or "You are here", every stop offered, recap
   expect(got.done).toEqual([]);
   expect(got.summary).toEqual(SUMMARY.local);
   expect(got.progress).toBeNull();
-  expect(got.arrive).toBe('At 3 a day you arrive on May 25, 2026, 13 days from now.'); // 37 episodes
-  expect(got.plan).toEqual(titles(rows)); // Tower Recap too
-  expect(got.planAll).toBe('Add 11 unwatched to Planning'); // not Tower Recap
+  expect(got.arrive).toBe('At 3 a day you arrive on May 25, 2026, 13 days from now.'); // 38 episodes
+  expect(got.plan).toEqual(titles(rows)); // Tower Recap, Signal Tower III and Relay Point too
+  expect(got.planAll).toBe('Add 10 unwatched to Planning'); // Tower Recap, not Signal Tower III or Relay Point
   const card = await shareCard(page);
-  expect(card.facts).toBe([...SUMMARY.local, 'release order'].join('  ·  '));
-  expect(card.states).toBe('todo todo todo dashed todo todo todo todo todo todo dashed dashed');
+  expect(card.facts).toBe(facts(SUMMARY.local, 'release'));
+  expect(card.states).toBe('todo todo todo todo todo todo todo todo todo todo dashed dashed');
   expect(card.progress).toBeNull();
   nothingWritten(world, guard);
 });
@@ -294,13 +297,24 @@ test('the line is the same from any stop, and switching order, service and pace 
   nothingWritten(world, guard);
 });
 
-test('Add all to Planning saves exactly the unlisted stops it counted', async ({ signIn, world }) => {
+test('Add all to Planning saves exactly the unlisted stops it counted: not the ones still under construction', async ({ signIn, world }) => {
   const page = await open(signIn, world, 'rider', `id=${TOWER.tower}&order=story&stops=rapid`, { history: true });
+  await expect(page.locator('#plan-all')).toHaveText('Add 2 unwatched to Planning');
   await page.locator('#plan-all').click();
   await expect(page.locator('#plan-all')).toBeHidden();
-  const added = [TOWER.zero, TOWER.tower3, TOWER.upcoming, TOWER.fresh];
+  const added = [TOWER.zero, TOWER.fresh];
   expect([...world.writes].sort((a, b) => a.mediaId - b.mediaId)).toEqual(added.sort((a, b) => a - b).map(mediaId => ({ account: 'test_rider', mediaId, status: 'PLANNING' })));
-  expect((await read(page)).listed).toEqual({ ...only(LISTED, titles(LINES['story rapid'].rows)), [T.zero]: 'Planning', [T.tower3]: 'Planning', [T.upcoming]: 'Planning', [T.fresh]: 'Planning' });
+  const got = await read(page);
+  expect(got.listed).toEqual({ ...only(LISTED, titles(LINES['story rapid'].rows)), [T.zero]: 'Planning', [T.fresh]: 'Planning' });
+  expect(got.plan, 'each one not out yet keeps its own + Planning').toEqual([T.upcoming, T.tower3]);
+  expect(got.soon).toEqual(SOON);
+
+  // its own button adds it, and the line still doesn't count it
+  world.writes.length = 0;
+  await page.locator('#stops li.stop').filter({ hasText: T.tower3 }).getByRole('button', { name: /Planning/ }).click();
+  await expect.poll(() => world.writes).toEqual([{ account: 'test_rider', mediaId: TOWER.tower3, status: 'PLANNING' }]);
+  await expect(page.locator('#stops li.stop').filter({ hasText: T.tower3 }).locator('.tag.s-PLANNING')).toHaveText('Planning');
+  expect((await read(page)).summary).toEqual(SUMMARY.rapid);
 });
 
 test('a franchise too big to map stops at 120 stops, says so, and never asks for the rest', async ({ signIn, world, guard }) => {
@@ -434,12 +448,12 @@ test('the skipped stops open and close by mouse and keyboard, say why without th
   expect(await focused(page)).toBe(`Add ${T.staticSpecial} to this route`);
   await page.keyboard.press('Enter');
   expect(await focused(page), 'the keyboard stays on the same stop').toBe(`Remove ${T.staticSpecial} from this route`);
-  await expect(page.locator('#skips-said')).toHaveText(`${T.staticSpecial} added to this route. 5 stops, 26 episodes, 11h 40m ride time.`);
+  await expect(page.locator('#skips-said')).toHaveText(`${T.staticSpecial} added to this route. 4 stops, 26 episodes, 11h 40m ride time.`);
   await expect(toggle).toHaveText('7 stops skipped, 1 added back');
   await expect(toggle).toHaveAttribute('aria-expanded', 'true');
   await page.keyboard.press('Enter');
   expect(await focused(page)).toBe(`Add ${T.staticSpecial} to this route`);
-  await expect(page.locator('#skips-said')).toHaveText(`${T.staticSpecial} taken off this route. 4 stops, 25 episodes, 11h 16m ride time.`);
+  await expect(page.locator('#skips-said')).toHaveText(`${T.staticSpecial} taken off this route. 3 stops, 25 episodes, 11h 16m ride time.`);
   await expect(page.getByRole('button', { name: '8 stops skipped', expanded: true })).toBeVisible();
 
   expect(sentSince(guard, from)).toEqual([]);
@@ -448,10 +462,10 @@ test('the skipped stops open and close by mouse and keyboard, say why without th
 });
 
 // Express + Night Shift (Planning, 2 x 30) + Tower Recap (Completed, 1 x 24, counted once it's added back):
-// 6 stops, 25 + 2 + 1 = 28 episodes, 676 + 60 + 24 = 760 minutes = 12h 40m, 408 + 24 = 432 ridden = 7h 12m, 57%, 10 left
+// 5 stops (+1 coming), 25 + 2 + 1 = 28 episodes, 676 + 60 + 24 = 760 minutes = 12h 40m, 408 + 24 = 432 ridden = 7h 12m, 57%, 10 left
 const EXPRESS_PLUS = {
   rows: [T.tower, ALT_LISTED, T.nightShift, T.recap, T.tower2, SPIN, T.zero, T.tower3],
-  summary: ['6 stops', '28 episodes', '12h 40m ride time'],
+  summary: ['5 stops +1 coming', '28 episodes', '12h 40m ride time'],
   progress: 'test_rider: 57% of the line ridden (7h 12m).',
   arrive: '10 episodes left. At 3 a day you arrive on May 16, 2026, 4 days from now.',
 };
@@ -474,7 +488,8 @@ test('stops added back join the route on the same service: totals, arrival, prog
   expect(got.progress).toBe(EXPRESS_PLUS.progress);
   expect(got.arrive).toBe(EXPRESS_PLUS.arrive);
   expect(got.plan).toEqual([T.zero, T.tower3]); // both added stops are on the rider's list already
-  expect(got.planAll).toBe('Add 2 unwatched to Planning');
+  expect(got.planAll).toBe('Add 1 unwatched to Planning'); // Signal Tower III isn't out
+  await expect(page.locator('#skips-said')).toHaveText(`${T.recap} added to this route. 5 stops, 28 episodes, 12h 40m ride time.`);
   expect(got.note).toBe(NOTE.express);
   expect(got.skips).toBe('6 stops skipped, 2 added back');
   expect(params(page)).toEqual({ id: String(TOWER.tower), stops: 'express', add: `${TOWER.nightShift},${TOWER.recap}` });
@@ -483,7 +498,7 @@ test('stops added back join the route on the same service: totals, arrival, prog
   const card = await shareCard(page);
   expect(card.names).toEqual(titles(EXPRESS_PLUS.rows));
   expect(card.states).toBe('done here done todo todo dashed');
-  expect(card.facts).toBe([...EXPRESS_PLUS.summary, 'release order'].join('  ·  '));
+  expect(card.facts).toBe(facts(EXPRESS_PLUS.summary, 'release'));
   expect(card.progress).toBe('test_rider has ridden 57% of the line');
 
   // off the line again, from its own row: the keyboard moves to the stop that took its place
@@ -557,7 +572,7 @@ test('a search link keeps its stops added back when the address becomes ?id=, an
   expect(params(page)).toEqual({ id: String(TOWER.tower), stops: 'express', add: String(TOWER.fresh) });
   const got = await read(page);
   expect(got.added).toEqual([T.fresh]);
-  expect(got.summary).toEqual(['5 stops', '26 episodes', '12h 26m ride time']); // + 1 x 70
+  expect(got.summary).toEqual(['4 stops +1 coming', '26 episodes', '12h 26m ride time']); // + 1 x 70
   expect(got.plan).toEqual([]);
   const card = await shareCard(page);
   expect(card.names).toEqual([T.tower, T.tower2, T.zero, T.fresh, T.tower3]);
@@ -566,15 +581,81 @@ test('a search link keeps its stops added back when the address becomes ?id=, an
   nothingWritten(world, guard);
 });
 
-test('Add all to Planning offers the stops added back, and still checks the list when it saves', async ({ signIn, world }) => {
-  const page = await open(signIn, world, 'rider', `id=${TOWER.tower}&stops=express&add=${TOWER.archive},${TOWER.upcoming}`, { history: true });
-  await expect(page.locator('#plan-all')).toHaveText('Add 4 unwatched to Planning');
+test('Add all to Planning offers the stops added back that are out, and still checks the list when it saves', async ({ signIn, world }) => {
+  const page = await open(signIn, world, 'rider', `id=${TOWER.tower}&stops=express&add=${TOWER.archive},${TOWER.upcoming},${TOWER.fresh}`, { history: true });
+  await expect(page.locator('#plan-all')).toHaveText('Add 3 unwatched to Planning'); // Zero, Archive Reel and Last Transmission; Relay Point isn't out
   // meanwhile another device puts Archive Reel on the list: the fresh check at saving finds it, so it isn't added again
   putEntries(world.accounts.rider, [[world.shows.get(TOWER.archive), 'CURRENT', 0]]);
   await page.locator('#plan-all').click();
   await expect(page.locator('#plan-all')).toBeHidden();
-  expect([...world.writes].sort((a, b) => a.mediaId - b.mediaId)).toEqual([TOWER.zero, TOWER.tower3, TOWER.upcoming].map(mediaId => ({ account: 'test_rider', mediaId, status: 'PLANNING' })));
-  expect(params(page)).toEqual({ id: String(TOWER.tower), stops: 'express', add: `${TOWER.archive},${TOWER.upcoming}` });
+  expect([...world.writes].sort((a, b) => a.mediaId - b.mediaId)).toEqual([TOWER.zero, TOWER.fresh].map(mediaId => ({ account: 'test_rider', mediaId, status: 'PLANNING' })));
+  expect(params(page)).toEqual({ id: String(TOWER.tower), stops: 'express', add: `${TOWER.archive},${TOWER.upcoming},${TOWER.fresh}` });
+});
+
+// ---- a stop still airing --------------------------------------------------------------------------------------------
+// Signal Tower II on air (airSignalTower): 7 of 12 out, episode 8 in 2 days, then one a week. Its whole length stays in
+// the totals; the arrival is when the rider has seen what is out, at their pace, and says how many are still to air.
+const live = page => page.locator('#stops li.stop').filter({ hasText: T.tower2 }).locator('.tag.live');
+const airing = async (signIn, world, account, query, { list } = {}) => {
+  const shows = addSignalTower(world.shows);
+  airSignalTower(shows, { out: 7, days: 2 });
+  riderHistory(world.accounts.rider, shows);
+  if (list) putEntries(world.accounts.rider, list(shows));
+  const page = await signIn(account);
+  await page.addInitScript(spyOnCanvas);
+  await page.goto(`/line.html?${query}`);
+  await settled(page);
+  return page;
+};
+
+for (const order of ['release', 'story']) {
+  test(`a stop still airing, ${order} order: how many are out, and arrival when the rider is caught up, with the rest still to air`, async ({ signIn, world, guard }) => {
+    const page = await airing(signIn, world, 'rider', `id=${TOWER.tower}&order=${order}&stops=express`);
+    await expect(live(page)).toHaveText('7 of 12 out · Ep 8 in 2d 0h');
+    const got = await read(page);
+    expect(got.summary).toEqual(SUMMARY.express); // the whole season, the episodes still to air included
+    expect(got.progress).toBe(RIDDEN.express.progress);
+    expect(got.listed[T.tower2]).toBe('Watching 5/12');
+    expect(got.here).toEqual([order === 'story' ? T.zero : T.tower2]);
+    // 8 left: 2 of Signal Tower II's out and Zero, 3 at 3 a day; its last 5 are still to air
+    expect(got.arrive).toBe('8 episodes left. At 3 a day you\'ll be caught up on May 13, 2026, 1 day from now. 5 episodes are still to air, one a week.');
+    const card = await shareCard(page);
+    expect(card.facts).toBe(facts(SUMMARY.express, order));
+    nothingWritten(world, guard);
+  });
+}
+
+test('a stop still airing, for a guest who hasn\'t started: arrival counts the episodes out', async ({ signIn, world }) => {
+  const guest = await airing(signIn, world, 'guest', `id=${TOWER.tower}&stops=express`);
+  await expect(live(guest)).toHaveText('7 of 12 out · Ep 8 in 2d 0h');
+  // 25 episodes: 20 out, 7 days at 3 a day, 5 still to air
+  expect((await read(guest)).arrive).toBe('At 3 a day you\'ll be caught up on May 19, 2026, 7 days from now. 5 episodes are still to air, one a week.');
+});
+
+test('a stop still airing, for a rider caught up with everything out: waiting there for the next episode', async ({ signIn, world }) => {
+  const rider = await airing(signIn, world, 'rider', `id=${TOWER.tower}&stops=express`, { list: s => [[s.tower2, 'CURRENT', 7], [s.zero, 'COMPLETED', 1]] });
+  const got = await read(rider);
+  expect(got.arrive).toBe('You\'re caught up. 5 episodes are still to air, one a week.');
+  expect(got.here, 'waiting at the stop on air').toEqual([T.tower2]);
+  expect(got.listed[T.tower2]).toBe('Watching 7/12');
+  expect(got.progress).toBe('test_rider: 82% of the line ridden (9h 16m).'); // 556 of 676 minutes
+});
+
+test('two stops still airing, with the Local\'s recap: each says how many are out, and arrival counts both', async ({ signIn, world }) => {
+  const shows = addSignalTower(world.shows);
+  airSignalTower(shows, { out: 7, days: 2 });
+  // Tower Shorts on air too: 3 of 6 out, episode 4 in 5 days
+  const sec = Date.UTC(2026, 4, 12, 10) / 1000;
+  Object.assign(shows.shorts, { status: 'RELEASING', airing: [4, 5, 6].map((episode, i) => ({ episode, airingAt: sec + (5 + i * 7) * 86400 })) });
+  const page = await signIn('guest');
+  await page.goto(`/line.html?id=${TOWER.tower}&stops=local`);
+  await settled(page);
+  await expect(live(page)).toHaveText('7 of 12 out · Ep 8 in 2d 0h');
+  await expect(page.locator('#stops li.stop').filter({ hasText: T.shorts }).locator('.tag.live')).toHaveText('3 of 6 out · Ep 4 in 5d 0h');
+  const got = await read(page);
+  expect(got.summary).toEqual(SUMMARY.local); // Tower Recap counted, both seasons in full
+  // 38 episodes: 5 + 3 still to air, 30 out, 10 days at 3 a day
+  expect(got.arrive).toBe('At 3 a day you\'ll be caught up on May 22, 2026, 10 days from now. 8 episodes are still to air on 2 stops, one a week on each.');
 });
 
 // Narrow phones: the list open with a stop added still fits, and every control in it can be reached.

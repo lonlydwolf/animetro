@@ -78,9 +78,9 @@ function render(): void {
       </li>`;
   };
 
-  $('#stops').innerHTML = it.stops.map(({ stop: m, entry: e, episodes: eps, length, ridden: done, here, slot, junctions, added }, i) => {
+  $('#stops').innerHTML = it.stops.map(({ stop: m, entry: e, episodes: eps, aired, length, ridden: done, here, slot, junctions, added }, i) => {
     const air = m.status === 'RELEASING' && m.nextAiringEpisode
-      ? `<span class="tag live">Ep ${m.nextAiringEpisode.episode} in ${countdown(m.nextAiringEpisode.timeUntilAiring ?? 0)}</span>` : '';
+      ? `<span class="tag live">${aired === null ? '' : `${aired} of ${eps} out · `}Ep ${m.nextAiringEpisode.episode} in ${countdown(m.nextAiringEpisode.timeUntilAiring ?? 0)}</span>` : '';
     const soon = m.status === 'NOT_YET_RELEASED' ? `<span class="tag soon">Under construction${m.startDate?.year ? `, opens ${m.startDate.year}` : ''}</span>` : '';
     const meta = [FORMAT[m.format ?? ''], m.season ? `${m.season.charAt(0) + m.season.slice(1).toLowerCase()} ${m.seasonYear}` : m.startDate?.year,
       eps && m.format !== 'MOVIE' ? `${eps} × ${length}m` : m.format === 'MOVIE' && m.duration ? `${m.duration} min` : ''].filter(Boolean);
@@ -111,18 +111,15 @@ function render(): void {
       </li>${junctions.map(branch).join('')}`;
   }).join('') || `<li class="empty">No stops on this service.${view.service === 'local' ? '' : ' Switch to Local to see every stop.'}</li>`;
 
+  const { stops: count, coming } = it.count;
   $('#summary').innerHTML = `
-    <div class="stat"><b>${it.stops.length}</b><span>stops</span></div>
+    <div class="stat"><b>${count}</b><span>stops${coming ? ` <small class="coming" title="Not out yet, so not counted">+${coming} coming</small>` : ''}</span></div>
     <div class="stat"><b>${it.episodes}</b><span>episodes</span></div>
     <div class="stat"><b>${minutes(it.minutes)}</b><span>ride time</span></div>`;
   const { first, last } = it.years ?? {};
   $('#years').textContent = `Watch order${it.years ? `, ${first}${last && last !== first ? ` to ${last}` : ''}` : ''}`;
 
-  const { days, at } = it.arrival;
-  const arrive = new Date(at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
-  $('#arrive').innerHTML = it.left.episodes
-    ? `${it.history ? `${it.left.episodes} episodes left. ` : ''}At ${view.perDay} a day you arrive on <b>${arrive}</b>, ${days} day${days === 1 ? '' : 's'} from now.`
-    : it.history ? 'You have ridden the whole line. Nice.' : '';
+  $('#arrive').innerHTML = arrival(it);
   $('#perday-val').textContent = String(view.perDay);
 
   $('#progress').hidden = !it.history && !d.listError;
@@ -201,7 +198,21 @@ function plainService(): void {
 function said(what: string): void {
   const it = shown;
   if (!it) return;
-  $('#skips-said').textContent = `${what} ${it.stops.length} stop${it.stops.length === 1 ? '' : 's'}, ${it.episodes} episodes, ${minutes(it.minutes)} ride time.`;
+  $('#skips-said').textContent = `${what} ${it.count.stops} stop${it.count.stops === 1 ? '' : 's'}, ${it.episodes} episodes, ${minutes(it.minutes)} ride time.`;
+}
+
+// When the rider gets to the end of the line at their pace, or, while a stop is still airing, when they are caught up
+// with what is out, and how much is still to come: one episode a week is what the page assumes, not a schedule.
+function arrival(it: Itinerary): string {
+  const { left, toAir, history } = it, { days, at } = it.arrival, s = (n: number) => (n === 1 ? '' : 's');
+  if (!left.episodes) return history ? 'You have ridden the whole line. Nice.' : '';
+  const date = `<b>${new Date(at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}</b>, ${days} day${s(days)} from now.`;
+  const lead = history ? `${left.episodes} episode${s(left.episodes)} left. ` : '';
+  if (!toAir.episodes) return `${lead}At ${view.perDay} a day you arrive on ${date}`;
+  const still = toAir.episodes === 1 ? '1 episode is still to air.'
+    : `${toAir.episodes} episodes are still to air${toAir.stops > 1 ? ` on ${toAir.stops} stops, one a week on each.` : ', one a week.'}`;
+  if (!left.out) return history ? `You're caught up. ${still}` : still;
+  return `${lead}At ${view.perDay} a day you'll be caught up on ${date} ${still}`;
 }
 
 // The line is drawn from your list as it was when the page loaded, so what it offers to add is only a hint:
@@ -277,7 +288,7 @@ function shareCard(): void {
     color: tint(anchor, '#ffd23f'), // the share card is an image, so it keeps the cover's own color
     banner: safeUrl(anchor.bannerImage) ? anchor.bannerImage : anchor.coverImage?.large,
     stops: it.stops.map(s => ({ name: title(s.stop), state: s.card })),
-    facts: [`${it.stops.length} stops`, `${it.episodes} episodes`, `${minutes(it.minutes)} ride time`, it.order === 'story' ? 'story order' : 'release order'],
+    facts: [`${it.count.stops} stops${it.count.coming ? ` (+${it.count.coming} coming)` : ''}`, `${it.episodes} episodes`, `${minutes(it.minutes)} ride time`, it.order === 'story' ? 'story order' : 'release order'],
     progress: it.progress, rider: user?.name,
   }), `${title(anchor).replace(/[^\w]+/g, '-').toLowerCase()}-watch-order.png`);
 }

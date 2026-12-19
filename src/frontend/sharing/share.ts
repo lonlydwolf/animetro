@@ -8,7 +8,7 @@ import { saveImage, saveImageLabel } from '../../platform/save-image.js';
 import type { ScoreText } from '../../backend/history/index.js';
 
 // What each card draws. The pages build these from what they show.
-export type CardStopState = 'done' | 'here' | 'todo' | 'recap' | 'soon';
+export type CardStopState = 'done' | 'here' | 'todo' | 'soon';
 export interface LineCardData { name: string; color: string; banner: string | null | undefined; stops: { name: string; state: CardStopState }[]; facts: string[]; progress: number | null; rider?: string | null }
 export interface PassCardData {
   name: string; avatar: string | null | undefined; banner: string | null | undefined; color: string; since: string | number;
@@ -88,7 +88,7 @@ function footer(g: G): void {
 async function ready(): Promise<void> { await document.fonts?.ready; }
 
 // ---- watch-order line ----------------------------------------------------
-// line: { name, color, banner, stops: [{ name, state: 'done'|'here'|'todo'|'recap'|'soon' }], facts: [..], progress: 0-100 | null, rider }
+// line: { name, color, banner, stops: [{ name, state: 'done'|'here'|'todo'|'soon' }], facts: [..], progress: 0-100 | null, rider }
 export async function lineCard(line: LineCardData): Promise<HTMLCanvasElement> {
   await ready();
   const [c, g] = canvas();
@@ -119,7 +119,7 @@ export async function lineCard(line: LineCardData): Promise<HTMLCanvasElement> {
     const ridden = s.state === 'done' || s.state === 'here';
     g.fillStyle = ridden ? '#fff' : C.night; g.fill();
     g.lineWidth = r * .55; g.strokeStyle = ridden ? line.color : s.state === 'soon' ? C.dim : '#5b6594';
-    g.setLineDash(s.state === 'soon' || s.state === 'recap' ? [4, 4] : []); g.stroke(); g.setLineDash([]);
+    g.setLineDash(s.state === 'soon' ? [4, 4] : []); g.stroke(); g.setLineDash([]);
     if (s.state === 'here') { g.beginPath(); g.arc(x, y, r * .4, 0, Math.PI * 2); g.fillStyle = line.color; g.fill(); }
     if (n <= 16) { // names only when there's room
       g.save(); g.translate(x + 4, y - r - 14); g.rotate(-Math.PI / 5.5);

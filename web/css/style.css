@@ -304,6 +304,8 @@ button[data-check].tag:hover:not(:disabled, [aria-disabled=true]) { box-shadow: 
 .summary { display: flex; gap: 34px; flex-wrap: wrap; }
 .stat b { display: block; font: 400 1.9rem/1 var(--display); }
 .stat span { color: var(--dim); font-size: .85rem; }
+/* stops not out yet, under the stop count: on a line of its own, so the stats keep to one row on a phone */
+.stat .coming { display: block; width: fit-content; margin-top: 4px; padding: 1px 7px; border-radius: 99px; background: #ffd23f22; color: var(--platform); font-size: .78rem; white-space: nowrap; }
 
 .line-layout { display: grid; grid-template-columns: 300px 1fr; gap: 48px; margin-top: 36px; align-items: start; }
 .planner { position: sticky; top: calc(var(--header-h) + 13px); display: grid; gap: 4px; }
