@@ -126,9 +126,10 @@ export function chainRole(m: Stop, into: ReadonlySet<MediaRelation>, anchor: Pic
   if (recap) return 'recap';
   // AniList files some endings as TV specials (an hour or more each). One on the chain that is on enough lists to ride
   // the Rapid as an extra is the story itself. A short or chibi one stays an extra, and so does one not out yet or
-  // without a count, which nothing can judge
+  // without a count, which nothing can judge. Without its tags (My map doesn't ask for them) a chibi short can't be
+  // ruled out, so it stays an extra too and rides by its count
   const lists = reachOf(m, anchor);
-  const story = m.format === 'SPECIAL' && m.status !== 'NOT_YET_RELEASED' && lists !== null && lists >= REACH && !short(m);
+  const story = m.format === 'SPECIAL' && m.status !== 'NOT_YET_RELEASED' && lists !== null && lists >= REACH && Array.isArray(m.tags) && !short(m);
   return story ? 'main' : 'side';
 }
 

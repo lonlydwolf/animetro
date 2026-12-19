@@ -100,7 +100,8 @@ function tally(stations: Station[]): Pick<Line, 'done' | 'total' | 'complete' | 
 
 // Express/Rapid/Local for each station, the same rule as the line page (backend/watch-order chainRole(), versionOf() and
 // service()): main story is the prequel/sequel chain through the line's most popular series, less what AniList lists
-// as a summary or a later film version, everything else by how many lists it's on next to that series.
+// as a summary or a later film version, everything else by how many lists it's on next to that series. The map's
+// question has no tags, so a TV special on the chain stays an extra here (chainRole()), and chibi shorts aren't told apart.
 const SERIES = new Set<string | null | undefined>(['TV', 'TV_SHORT', 'ONA']);
 function grade(stations: Station[], now: Date): void {
   const pop = (arr: Station[]) => arr.reduce<Station | null>((a, b) => ((b.popularity || 0) > (a?.popularity ?? -1) ? b : a), null);

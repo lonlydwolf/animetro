@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { crawl, classify, storyOrder, byDate, service, MAX_STOPS } from '../../../web/js/backend/watch-order/order.js';
 
 const m = (id, format, year, rel = {}, popularity = 100) => ({
-  id, format, popularity, isAdult: false, startDate: { year, month: 1, day: 1 },
+  id, format, popularity, isAdult: false, startDate: { year, month: 1, day: 1 }, tags: [],
   relations: { edges: Object.entries(rel).flatMap(([type, ids]) => ids.map(n => ({ relationType: type, node: { id: n, type: 'ANIME' } }))) },
 });
 // A tiny fake franchise: 1 and 2 are the TV series, 3 a prequel movie released later, 4 an OVA side story,
@@ -251,6 +251,8 @@ test('a TV special on the chain that clears the Rapid cut is main story, as a fi
   assert.deepEqual(after(400, { tags: [{ name: 'Chibi' }] }), { role: 'side', level: 'local', why: 'chibi comedy short' });
   assert.deepEqual(after(400, { status: 'NOT_YET_RELEASED' }), { role: 'side', level: 'rapid', why: 'not out yet' });
   assert.deepEqual(after(null), { role: 'side', level: 'local', why: 'list count unknown' });
+  // tags not sent (My map doesn't ask for them): nothing rules out a chibi short, so it rides by its count as an extra
+  assert.deepEqual(after(400, { tags: undefined }), { role: 'side', level: 'rapid', why: 'lists vs main show: 40%' });
   const summary = [m(521, 'TV', 2013, { SEQUEL: [522], SUMMARY: [522] }, 1000), { ...on(m(522, 'SPECIAL', 2016, { PREQUEL: [521] }, 400), 6), duration: 100 }];
   assert.deepEqual(services(521, summary)[522], { role: 'recap', level: 'local', why: 'recap of earlier episodes' });
   // only a special: an OVA on the chain is an extra and rides the Rapid on its count; so does a special off the chain
