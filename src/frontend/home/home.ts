@@ -164,6 +164,9 @@ function render(): void {
   const waiting = rows.filter(x => x.r.left === 0 && x.r.airing).sort((a, b) => at(a) - at(b));
   const today = waiting.filter(x => at(x) - Date.now() / 1000 < 86400).length;
   const left = ready.reduce((a, x) => a + x.r.minutes, 0);
+  // a length AniList doesn't have is a guess (backend/episodes): what counts one says "about", and how many it guessed
+  const guessed = ready.filter(x => x.r.estimated).length;
+  const sum = left ? ` (${guessed ? 'about ' : ''}${minutes(left)} of episodes${guessed ? `, ${guessed} length${guessed === 1 ? '' : 's'} estimated` : ''})` : '';
 
   page.innerHTML = `
     <section class="home-hero">
@@ -172,7 +175,7 @@ function render(): void {
       <p class="head-pills" style="margin:10px 0 0">
         <button class="tag sound" id="recaps" aria-pressed="${recapOn()}" title="Recap where you stopped on shows you're watching, not just paused ones">${recapOn() ? 'Recaps on' : 'Recaps off'}</button>
         <button class="tag sound" id="sound" aria-pressed="${soundOn()}">${soundOn() ? 'Chimes on' : 'Chimes off'}</button></p>
-      <p class="home-sum">${riding.length ? `${ready.length} ready to watch${left ? ` (${minutes(left)} of episodes)` : ''} · ${waiting.length} waiting for new episodes${today ? `, ${today} arriving today` : ''}` : 'Nothing on your Watching list yet.'}</p>
+      <p class="home-sum">${riding.length ? `${ready.length} ready to watch${sum} · ${waiting.length} waiting for new episodes${today ? `, ${today} arriving today` : ''}` : 'Nothing on your Watching list yet.'}</p>
     </section>
 
     ${dep ? `<section class="departure" aria-labelledby="dep-h">
@@ -260,10 +263,11 @@ function showDeparture(): void {
 function ride({ e, r }: Row): string {
   const m = e.media, total = m.episodes, next = m.nextAiringEpisode, progress = e.progress ?? 0, canWrite = !!user?.canWrite;
   const pct = total ? Math.min(100, (progress / total) * 100) : r.out ? (progress / r.out) * 100 : 0;
+  const time = `${r.estimated ? 'about ' : ''}${minutes(r.minutes)}`;
   const status = r.last ? '<b class="last-ep">Last episode!</b>'
-    : r.left > 1 ? `${r.left} episode${r.left === 1 ? '' : 's'} ${r.airing ? 'ready' : 'left'} · ${minutes(r.minutes)}`
-    : r.left === 1 && r.out === 1 ? `One sitting · ${minutes(r.minutes)}`
-    : r.left === 1 ? `1 episode ready · ${minutes(r.minutes)}`
+    : r.left > 1 ? `${r.left} episodes ${r.airing ? 'ready' : 'left'} · ${time}`
+    : r.left === 1 && r.out === 1 ? `One sitting · ${time}`
+    : r.left === 1 ? `1 episode ready · ${time}`
     : r.unknown ? 'Airing · no schedule on AniList'
     : m.status === 'NOT_YET_RELEASED' ? 'Not aired yet'
     : r.airing ? 'Caught up'
@@ -277,6 +281,7 @@ function ride({ e, r }: Row): string {
         <a class="ride-title" href="line.html?id=${m.id}">${esc(title(m))}</a>
         <div class="bar"><i style="width:${pct}%"></i></div>
         <p class="ride-status">Ep ${e.progress}${total ? ` / ${total}` : ''} · ${status}</p>
+        ${r.estimated ? `<p class="ride-note">Length unknown, assumed ${r.length} min${r.out === 1 ? '' : ' an episode'}</p>` : ''}
         ${next ? `<p class="ride-next">Ep ${next.episode} airs in <b data-at="${next.airingAt}">${countdown(next.airingAt - Date.now() / 1000)}</b></p>` : ''}
         ${ask ? `<p class="unsure">${esc(unsure ? mayBe(unsure.sent) : note?.said)} <button class="tag" data-check${off}>↻ Check list</button></p>` : note ? `<p class="unsure">${esc(note.said)}</p>` : ''}
         ${!r.left && !r.airing && canWrite && !ask && e.status !== 'COMPLETED' ? `<button class="tag add" data-complete${off}>Mark completed</button>` : ''}
