@@ -4,7 +4,15 @@
 
 ## Screenshots
 
-<!-- Can people see the change? Show it before and after: same page, account, window width and theme, so the change is the only difference. A short video only when movement or a series of steps is the point. Made-up accounts only. Nothing to see? Delete this section. -->
+<!--
+Can people see the change? Show it as "Pictures in a pull request" in CONTRIBUTING.md says:
+- one picture for each view or state it changes: before and after side by side, labelled with their commits, cropped to the change, what changed outlined
+- a line above each saying what to look for
+- the same page, account, window width and theme; made-up accounts only
+- data, order or wording: a short table or list too
+- a short video only when movement or a series of steps is the point
+Nothing to see? Delete this section.
+-->
 
 ## Checks
 
