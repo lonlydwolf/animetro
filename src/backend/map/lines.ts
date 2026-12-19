@@ -5,7 +5,7 @@ import { relations } from '../integrations/anilist/media.js';
 import type { FuzzyDate, Media, MediaList, MediaListStatus, MediaRelation } from '../integrations/anilist/types.js';
 // order.js itself, not the watch-order index: the index also loads its AniList requests (gql.ts), and these rules
 // must load without them.
-import { service, type Level, type Stop } from '../watch-order/order.js';
+import { chainRole, service, versionOf, type Level, type Stop } from '../watch-order/order.js';
 
 export type StationState = 'done' | 'here' | 'paused' | 'dropped' | 'soon' | 'planned' | 'unridden';
 /** A stop on My map: the show, where it is on your list, and how the line draws it. */
@@ -98,9 +98,10 @@ function tally(stations: Station[]): Pick<Line, 'done' | 'total' | 'complete' | 
   return { done, total: stations.length, complete: done === out && out > 0, riding: stations.some(s => s.state === 'here') };
 }
 
-// Express/Rapid/Local for each station, the same rule as the line page (backend/watch-order service()): main story is the
-// prequel/sequel chain through the line's most popular series, everything else by how many lists it's on next to that series.
-const SERIES = new Set<string | null | undefined>(['TV', 'TV_SHORT', 'ONA']), MAIN = new Set([...SERIES, 'MOVIE']);
+// Express/Rapid/Local for each station, the same rule as the line page (backend/watch-order chainRole(), versionOf() and
+// service()): main story is the prequel/sequel chain through the line's most popular series, less what AniList lists
+// as a summary or a later film version, everything else by how many lists it's on next to that series.
+const SERIES = new Set<string | null | undefined>(['TV', 'TV_SHORT', 'ONA']);
 function grade(stations: Station[], now: Date): void {
   const pop = (arr: Station[]) => arr.reduce<Station | null>((a, b) => ((b.popularity || 0) > (a?.popularity ?? -1) ? b : a), null);
   const anchor = pop(stations.filter(s => SERIES.has(s.format))) || pop(stations);
@@ -111,8 +112,19 @@ function grade(stations: Station[], now: Date): void {
   }
   const chain = new Set([anchor.id]);
   for (const q = [anchor.id]; q.length;) for (const id of next.get(q.pop()!)!) if (!chain.has(id)) { chain.add(id); q.push(id); }
+  // what links to each station, and which stations are another version of it, as either one's relations say
+  const byId = new Map(stations.map(s => [s.id, s]));
+  const into = new Map(stations.map(s => [s.id, new Set<MediaRelation>()]));
+  const versions = new Map(stations.map(s => [s.id, new Set<Station>()]));
+  for (const s of stations) for (const e of relations(s)) {
+    const n = byId.get(e.node.id);
+    if (!n) continue;
+    into.get(n.id)!.add(e.relationType);
+    if (e.relationType === 'ALTERNATIVE') { versions.get(n.id)!.add(s); versions.get(s.id)!.add(n); }
+  }
+  for (const s of stations) s.role = chain.has(s.id) ? chainRole(s, into.get(s.id)!, anchor) : 'side';
   for (const s of stations) {
-    s.role = chain.has(s.id) && (MAIN.has(s.format) || !s.format) ? 'main' : 'side';
+    s.versionOf = versionOf(s, versions.get(s.id)!);
     s.svc = service(s, anchor, now).level;
   }
 }

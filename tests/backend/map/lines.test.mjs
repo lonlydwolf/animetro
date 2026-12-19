@@ -63,6 +63,23 @@ test('a sequel movie stays on Express and Rapid when a list count is missing, an
   assert.deepEqual(on(line(1000, 750)), [[20, 21], [20, 21], [20, 21]]);
 });
 
+test('a station rides the service the line page gives it: a chained summary, a later film version, a finale special', () => {
+  const node = (id, format, popularity, month) => ({ id, type: 'ANIME', format, status: 'FINISHED', duration: 90, popularity, startDate: { year: 2012, month }, title: { romaji: 'S' + id } });
+  const edges = [['SEQUEL', node(31, 'MOVIE', 15000, 3)], ['SUMMARY', node(31, 'MOVIE', 15000, 3)], ['SEQUEL', node(32, 'MOVIE', 16000, 10)], ['ALTERNATIVE', node(32, 'MOVIE', 16000, 10)],
+    ['SEQUEL', node(33, 'SPECIAL', 20000, 11)], ['SEQUEL', node(34, 'MOVIE', 40000, 12)], ['SIDE_STORY', node(35, 'OVA', 20000, 12)]];
+  const series = { ...md(30, 2011), popularity: 100000, relations: { edges: edges.map(([relationType, n]) => ({ relationType, node: n })) } };
+  const [l] = franchises([{ status: 'COMPLETED', progress: 12, media: series }], new Date(2026, 0, 1));
+  assert.deepEqual(l.stations.map(s => [s.id, s.role, s.svc]), [
+    [30, 'main', 'express'],
+    [31, 'recap', 'local'], // AniList lists it as a summary, though it chains it as a sequel
+    [32, 'main', 'local'], // another version of the series, a year later: a film version of it
+    [33, 'main', 'express'], // a TV special on the chain on 20% as many lists: the story
+    [34, 'main', 'express'],
+    [35, 'side', 'rapid'], // an extra on 20% as many lists rides the Rapid
+  ]);
+  assert.deepEqual(ride(l, 'express').stations.map(s => s.id), [30, 33, 34]);
+});
+
 test('rewind shows the network as it stood at the end of a year', async () => {
   const { rewind, firstYear } = await import('../../../web/js/backend/map/lines.js');
   const st = (id, year, extra) => ({ status: 'COMPLETED', progress: 12, ...extra, media: md(id, year, extra.rel || {}) });
