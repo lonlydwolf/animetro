@@ -188,6 +188,47 @@ test('a TV season stays main story whatever links to it, and a recap film not ou
   assert.equal(services(161, blank)[162].role, 'main');
 });
 
+test('a film AniList lists as another version of a series on the line, made after it, is a film version: Local', () => {
+  // Lamplight: a TV series, two films that are another version of it a year later, chained into the story film after
+  const line = [
+    on(m(201, 'TV', 2011, { ALTERNATIVE: [202, 203], SEQUEL: [204] }, 300000), 1),
+    on(m(202, 'MOVIE', 2012, { ALTERNATIVE: [201], SEQUEL: [203] }, 50000), 10, { startDate: { year: 2012, month: 10, day: 6 } }),
+    on(m(203, 'MOVIE', 2012, { PREQUEL: [202], SEQUEL: [204] }, 49000), 10, { startDate: { year: 2012, month: 10, day: 13 } }),
+    on(m(204, 'MOVIE', 2013, { PREQUEL: [203, 201] }, 110000), 10),
+  ];
+  const film = { role: 'main', level: 'local', why: 'film version of a series on this line' };
+  assert.deepEqual(services(201, line), { 201: { role: 'main', level: 'express' }, 202: film, 203: film, 204: { role: 'main', level: 'express' } },
+    'on 16.7% and 16.3% as many lists, linked from either side');
+  const { stops } = classify(201, graphOf(line));
+  assert.deepEqual(stops.filter(s => s.versionOf).map(s => [s.id, s.versionOf]), [[202, 201], [203, 201]], 'which series it is a version of');
+});
+
+test('a film that came first keeps its place, and so does a version of a series off the line, or one not out yet', () => {
+  // Ember Blade: the film came out first and AniList lists the TV cut made from it a year later as another version
+  const ember = [
+    on(m(301, 'TV', 2019, { SEQUEL: [302] }, 1000000), 4),
+    on(m(302, 'MOVIE', 2020, { PREQUEL: [301], SEQUEL: [303], ALTERNATIVE: [303] }, 500000), 10),
+    on(m(303, 'TV', 2021, { PREQUEL: [302], ALTERNATIVE: [302], SEQUEL: [304] }, 370000), 10),
+    on(m(304, 'TV', 2021, { PREQUEL: [303] }, 300000), 12),
+  ];
+  assert.deepEqual(Object.values(services(301, ember)).map(s => s.level), ['express', 'express', 'express', 'express']);
+  // a sequel film, then a new TV series AniList links to it as another version: the film is first, so it stays
+  const bridge = [on(m(311, 'TV', 2002, { SEQUEL: [312] }, 750000), 10), on(m(312, 'MOVIE', 2015, { PREQUEL: [311], SEQUEL: [313], ALTERNATIVE: [313] }, 100000), 8), on(m(313, 'TV', 2017, { PREQUEL: [312] }, 230000), 4)];
+  assert.equal(services(311, bridge)[312].level, 'express');
+  // another version of an older adaptation that isn't on the main line: not a film version of this line's series
+  const remake = [on(m(321, 'TV', 2015, { SEQUEL: [322], ALTERNATIVE: [323] }, 1000), 4), on(m(322, 'MOVIE', 2018, { PREQUEL: [321], ALTERNATIVE: [323] }, 300), 4), on(m(323, 'TV', 2005, { ALTERNATIVE: [321, 322] }, 200), 4)];
+  assert.deepEqual(services(321, remake)[322], { role: 'main', level: 'express' });
+  const late = (film, extra = {}) => [on(m(331, 'TV', 2015, { SEQUEL: [332], ALTERNATIVE: [332] }, 1000), 4), { ...on(m(332, film, 2018, { PREQUEL: [331] }, 300), 4), ...extra }];
+  assert.deepEqual(services(331, late('MOVIE', { status: 'NOT_YET_RELEASED' }))[332], { role: 'main', level: 'express' }, 'not out yet: its date may still move');
+  assert.deepEqual(services(331, late('MOVIE', { startDate: { year: 2015, month: 4, day: 1 } }))[332], { role: 'main', level: 'express' }, 'out the same day: not after it');
+  assert.deepEqual(services(331, late('MOVIE', { startDate: {} }))[332], { role: 'main', level: 'express' }, 'no date to compare');
+  assert.deepEqual(services(331, late('ONA'))[332], { role: 'main', level: 'express' }, 'only a film');
+  assert.deepEqual(services(331, late('MOVIE'))[332], { role: 'main', level: 'local', why: 'film version of a series on this line' });
+  // a film off the chain that is another version is an extra, judged by its count as before
+  const side = [on(m(341, 'TV', 2013, { ALTERNATIVE: [342], SIDE_STORY: [342] }, 1000), 4), on(m(342, 'MOVIE', 2014, { PARENT: [341] }, 30), 11)];
+  assert.deepEqual(services(341, side)[342], { role: 'side', level: 'local', why: 'lists vs main show: 3%' });
+});
+
 test('junctions hang spin-offs and other versions off the stop they branch from', async () => {
   const { junctions } = await import('../../../web/js/backend/watch-order/order.js');
   const st = (id, year, edges = []) => ({ id, startDate: { year }, relations: { edges: edges.map(([relationType, node]) => ({ relationType, node: { id: node } })) } });

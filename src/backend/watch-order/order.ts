@@ -4,7 +4,8 @@ import type { Media, MediaRelation } from '../integrations/anilist/types.js';
 
 // A stop on a line: an AniList entry with what classify() made of it.
 export type Role = 'main' | 'side' | 'recap' | 'Alternate version' | 'Spin-off';
-export interface Stop extends Media { role?: Role }
+// versionOf: for a main-story film, the series on the main line it is a later film version of (see versionOf())
+export interface Stop extends Media { role?: Role; versionOf?: number }
 export interface Graph { media: Map<number, Stop | null>; want: Map<number, boolean>; expanded: Set<number> }
 export type Level = 'express' | 'rapid' | 'local';
 // Relations we walk through to find the whole franchise...
@@ -13,13 +14,21 @@ const FOLLOW = new Set<MediaRelation>(['PREQUEL', 'SEQUEL', 'PARENT', 'SIDE_STOR
 const LEAF = new Set<MediaRelation>(['SPIN_OFF', 'ALTERNATIVE']);
 export const MAX_STOPS = 120;
 const BATCH = 50; // ids per fetchMany call
-const MAIN_FORMATS = new Set<string>(['TV', 'TV_SHORT', 'ONA', 'MOVIE']);
+const SERIES = new Set<string>(['TV', 'TV_SHORT', 'ONA']);
+const MAIN_FORMATS = new Set<string>([...SERIES, 'MOVIE']);
 
 export const ROLE: Partial<Record<Role, string>> = {
   main: 'Main story',
   side: 'Side story',
   recap: 'Recap, safe to skip',
 };
+
+// Release order: an unknown part of a date counts as late (a year not set yet sorts last)
+const dateKey = (m: Pick<Media, 'startDate'>): number => {
+  const s = m.startDate || {};
+  return (s.year ?? 9999) * 10000 + (s.month ?? 12) * 100 + (s.day ?? 31);
+};
+export const byDate = (a: Pick<Media, 'id' | 'startDate'>, b: Pick<Media, 'id' | 'startDate'>): number => dateKey(a) - dateKey(b) || a.id - b.id;
 
 // ---- crawl ---------------------------------------------------------------
 export async function crawl(rootId: number, fetchMany: (ids: number[]) => Promise<Stop[]>, onProgress: (found: number) => void = () => {}): Promise<Graph & { capped: boolean }> {
@@ -65,8 +74,13 @@ export function classify(rootId: number, { media, want, expanded }: Graph, { adu
   if (!all.length) throw new Error('That series could not be found on AniList.');
   const byId = new Map(all.map(m => [m.id, m]));
   const inbound = new Map(all.map(m => [m.id, new Set<MediaRelation>()]));
+  // stops that are another version of each stop, as either one lists it (a stop's own edges, and walked stops' edges to it)
+  const versions = new Map(all.map(m => [m.id, new Set(relations(m).filter(e => e.relationType === 'ALTERNATIVE').map(e => e.node.id))]));
   for (const id of expanded) {
-    for (const e of relations(media.get(id))) inbound.get(e.node.id)?.add(e.relationType);
+    for (const e of relations(media.get(id))) {
+      inbound.get(e.node.id)?.add(e.relationType);
+      if (e.relationType === 'ALTERNATIVE') versions.get(e.node.id)?.add(id);
+    }
   }
   const followed = all.filter(m => want.get(m.id));
   // a popularity AniList sends as null counts as 0, one it doesn't send never wins (as when this was plain JS)
@@ -93,6 +107,8 @@ export function classify(rootId: number, { media, want, expanded }: Graph, { adu
     else m.role = rel.has('ALTERNATIVE') ? 'Alternate version' : 'Spin-off';
     (ROLE[m.role] ? stops : transfers).push(m);
   }
+  // once every stop has its role: which series a main-story film is a version of
+  for (const m of stops) m.versionOf = versionOf(m, [...versions.get(m.id)!].flatMap(id => byId.get(id) ?? []));
   return { stops, transfers, anchor };
 }
 
@@ -108,6 +124,19 @@ export function chainRole(m: Stop, into: ReadonlySet<MediaRelation>): 'main' | '
   // a recap, however many lists it is on (in 41 franchises, 10 of 10 such films were). A TV season stays a season.
   if (MAIN_FORMATS.has(m.format)) return recap && m.format !== 'TV' && m.format !== 'TV_SHORT' ? 'recap' : 'main';
   return recap ? 'recap' : 'side';
+}
+
+/**
+ * The series on the main line that a main-story film is another version of and came out after, if any: a film version
+ * of it (a theatrical retelling), not more story, though AniList may chain it as a sequel. `others` are the stops
+ * AniList lists as another version of it, either way, with their roles set. A film that came first, with a series
+ * made from it later, is the other way round and stays; so does a version of a series off the main line (an older
+ * adaptation), and a film not out yet, whose date may still move.
+ */
+export function versionOf(m: Stop, others: Iterable<Stop>): number | undefined {
+  if (m.role !== 'main' || m.format !== 'MOVIE' || m.status === 'NOT_YET_RELEASED' || !m.startDate?.year) return undefined;
+  for (const o of others) if (o.role === 'main' && SERIES.has(o.format ?? '') && o.startDate?.year && dateKey(m) > dateKey(o)) return o.id;
+  return undefined;
 }
 
 // ---- train services: which stops most people skip ---------------------------
@@ -136,6 +165,7 @@ export function service(m: Stop, anchor: Pick<Media, 'popularity'> | null | unde
   const s = m.startDate || {};
   const fresh = !!s.year && (now.getFullYear() * 12 + now.getMonth()) - (s.year * 12 + (s.month || 1) - 1) < FRESH;
   if (m.role === 'main') {
+    if (m.versionOf) return { level: 'local', why: 'film version of a series on this line' };
     // theatrical compilations of TV seasons are often linked as sequels; real story movies get added to lists,
     // compilations mostly don't (JJK 0: 45% as many lists as the series, the JJK recap films: 2-3%). A count can't
     // tell which it is (the second half of a two-part finale collects fewer too), so the reason says only what was
@@ -154,12 +184,6 @@ export function service(m: Stop, anchor: Pick<Media, 'popularity'> | null | unde
   if (reach === null) return { level: 'local', why: 'list count unknown' };
   return { level: reach >= REACH ? 'rapid' : 'local', why: share };
 }
-
-const dateKey = (m: Pick<Media, 'startDate'>): number => {
-  const s = m.startDate || {};
-  return (s.year ?? 9999) * 10000 + (s.month ?? 12) * 100 + (s.day ?? 31);
-};
-export const byDate = (a: Pick<Media, 'id' | 'startDate'>, b: Pick<Media, 'id' | 'startDate'>): number => dateKey(a) - dateKey(b) || a.id - b.id;
 
 // ---- Junction Box: where spin-offs and other versions branch off the line ---------------------------------
 // Each transfer hangs off the stop it's related to (from either side's relations). If that stop isn't shown
