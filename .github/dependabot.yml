@@ -15,3 +15,9 @@ updates:
     groups:
       dev-dependencies:
         dependency-type: development
+    # No majors of these for now: typescript-eslint peers typescript <6.1 (#53 failed npm ci), and graphql 17 needs Node 22 where engines says 20. Revisit when typescript-eslint supports TypeScript 7.
+    ignore:
+      - dependency-name: typescript
+        update-types: ['version-update:semver-major']
+      - dependency-name: graphql
+        update-types: ['version-update:semver-major']
