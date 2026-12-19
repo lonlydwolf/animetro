@@ -39,7 +39,7 @@ const ALT_LISTED = `${ALT} [Completed]`;
 
 // Why an extra is where it is: the tag on each stop that has one ("skip:" when the page marks it as one most people skip)
 const REASON = {
-  [T.digest]: 'skip: Inferred compilation; lists vs main show: 4%',
+  [T.digest]: 'skip: Few lists vs main show: 4%',
   [T.staticSpecial]: 'skip: Side story · lists vs main show: 3%',
   [T.shorts]: 'skip: Side story · 8-minute extra',
   [T.archive]: 'skip: Side story · list count unknown',
@@ -492,7 +492,7 @@ const EXPRESS_SKIPS = [
   [T.staticSpecial, 'Special · 2018', 'A side story on 3% as many lists as the main show, so most riders skip it.'],
   [T.nightShift, 'OVA · 2019', 'A side story on 40% as many lists as the main show. Express keeps to the main story.'],
   [T.recap, 'Special · 2019', 'A recap of earlier episodes.'],
-  [T.digest, 'Movie · 2021', 'Looks like a compilation of the TV series: on 4% as many lists as the main show.'],
+  [T.digest, 'Movie · 2021', 'Linked to the main story, but on only 4% as many lists as the main show.'],
   [T.shorts, 'ONA · 2021', 'A short extra, 8 minutes an episode.'],
   [T.archive, 'OVA · 2023', 'A side story with no list count to judge it by.'],
   [T.fresh, 'Movie · 2026', 'A new side story: too early to tell how many fans watch it.'],

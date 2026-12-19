@@ -97,8 +97,8 @@ test('a measured count is evidence, zero included: 0, 80, 750 and 1500 lists aga
   const anchor = { popularity: 1000 };
   const old = (role, popularity) => ({ role, popularity, format: 'MOVIE', status: 'FINISHED', duration: 100, startDate: { year: 2012, month: 4 } });
   const now = new Date(2026, 10, 6);
-  assert.deepEqual(service(old('main', 0), anchor, now), { level: 'local', why: 'inferred compilation; lists vs main show: <1%' });
-  assert.deepEqual(service(old('main', 80), anchor, now), { level: 'local', why: 'inferred compilation; lists vs main show: 8%' });
+  assert.deepEqual(service(old('main', 0), anchor, now), { level: 'local', why: 'few lists vs main show: <1%' });
+  assert.deepEqual(service(old('main', 80), anchor, now), { level: 'local', why: 'few lists vs main show: 8%' });
   assert.deepEqual(service(old('main', 750), anchor, now), { level: 'express' });
   assert.deepEqual(service(old('side', 0), anchor, now), { level: 'local', why: 'lists vs main show: <1%' });
   assert.deepEqual(service(old('side', 80), anchor, now), { level: 'local', why: 'lists vs main show: 8%' });
@@ -110,6 +110,8 @@ test('a measured count is evidence, zero included: 0, 80, 750 and 1500 lists aga
   for (const p of [0, 80, 750, 1500]) for (const role of ['main', 'side']) {
     const { why = '' } = service(old(role, p), anchor, now);
     assert.doesNotMatch(why, /fans|viewers|audience|watched/, `${role} ${p}: ${why}`);
+    // and a count can't tell a compilation from a story film, so the reason doesn't claim either
+    assert.doesNotMatch(why, /compilation|recap|story/, `${role} ${p}: ${why}`);
   }
 });
 

@@ -120,10 +120,11 @@ export function service(m: Stop, anchor: Pick<Media, 'popularity'> | null | unde
   const fresh = !!s.year && (now.getFullYear() * 12 + now.getMonth()) - (s.year * 12 + (s.month || 1) - 1) < FRESH;
   if (m.role === 'main') {
     // theatrical compilations of TV seasons are often linked as sequels; real story movies get added to lists,
-    // compilations mostly don't (JJK 0: 45% as many lists as the series, the JJK recap films: 2-3%). That is a
-    // guess, so it says so, and it needs a measured count: without one the movie stays on the main story
+    // compilations mostly don't (JJK 0: 45% as many lists as the series, the JJK recap films: 2-3%). A count can't
+    // tell which it is (the second half of a two-part finale collects fewer too), so the reason says only what was
+    // measured, and it needs a measured count: without one the movie stays on the main story
     if (reach !== null && m.format !== 'TV' && m.format !== 'TV_SHORT' && m.format && m.status !== 'NOT_YET_RELEASED' && !fresh && reach < .1)
-      return { level: 'local', why: `inferred compilation; ${share}` };
+      return { level: 'local', why: `few ${share}` };
     return { level: 'express' };
   }
   if (m.role === 'recap') return { level: 'local', why: 'recap of earlier episodes' };
