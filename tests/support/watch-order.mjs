@@ -25,7 +25,7 @@
 //   9814  Tower Kids            TV       2024-04    12 x 24      25000      spin-off of 9808     transfer: spin-off
 //   9815  Tower Theme           MUSIC    2019-01     1 x 4       40000      side story of 9801   not shown
 //   9899  (AniList returns nothing for it)                                  side story of 9801   not shown
-import { ID } from './catalog.mjs';
+import { ID, NOW } from './catalog.mjs';
 
 export const TOWER = {
   tower: 9801, tower2: 9802, zero: 9803, digest: 9804, tower3: 9805, nightShift: 9806, staticSpecial: 9807, shorts: 9808,
@@ -127,5 +127,27 @@ export function riderHistory(account, s) {
   ]);
 }
 
+/**
+ * Signal Tower II still on air, for the tests of a stop still airing (the plain line has none): RELEASING, with `out`
+ * of its 12 episodes aired and the rest one a week, the next in `days` days. AniList's own answer has the next one as
+ * nextAiringEpisode; asAnswer() gives plain Node the same.
+ */
+export function airSignalTower(s, { out = 7, days = 2 } = {}) {
+  const sec = NOW / 1000;
+  Object.assign(s.tower2, {
+    status: 'RELEASING', endDate: { year: null, month: null, day: null },
+    airing: Array.from({ length: 12 - out }, (_, i) => ({ episode: out + 1 + i, airingAt: sec + Math.round((days + i * 7) * 864e2) })),
+  });
+  return s.tower2;
+}
+
 /** A catalogue show as AniList's answer to the line's query has it (relations as edges), for tests in plain Node. */
-export const asAnswer = m => m && ({ ...m, relations: { edges: m.relations.map(r => ({ relationType: r.relationType, node: { id: r.node.id, type: 'ANIME' } })) } });
+export const asAnswer = m => m && ({
+  ...m, relations: { edges: m.relations.map(r => ({ relationType: r.relationType, node: { id: r.node.id, type: 'ANIME' } })) },
+  nextAiringEpisode: next(m),
+});
+// the next episode to air as the made-up AniList answers it (tests/support/services/anilist.mjs), or null
+function next(m) {
+  const a = m.airing?.find(x => x.airingAt > NOW / 1000);
+  return a ? { episode: a.episode, timeUntilAiring: a.airingAt - NOW / 1000 } : null;
+}
