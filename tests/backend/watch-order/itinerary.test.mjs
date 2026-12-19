@@ -322,6 +322,7 @@ test('why a stop is skipped: a sentence for each reason its service gives, with 
   assert.equal(side('local', 'lists vs main show: <1%'), 'A side story on under 1% as many lists as the main show, so most riders skip it.');
   assert.equal(side('local', 'chibi comedy short'), 'A chibi comedy short.');
   assert.equal(side('local', '12-minute extra'), 'A short extra, 12 minutes an episode.');
+  assert.equal(side('local', '1-minute extra'), 'A short extra, 1 minute an episode.');
   const main = why => skipReason({ role: 'main', svc: { level: 'local', why } });
   assert.equal(main('few lists vs main show: <1%'), 'Linked to the main story, but on only under 1% as many lists as the main show.');
   assert.equal(main('film version of a series on this line'), 'A film version of a series on this line, made after it.');
