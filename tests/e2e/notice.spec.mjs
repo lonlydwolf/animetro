@@ -275,9 +275,14 @@ test('the account changing while Rapid rating\'s list is on its way: neither acc
   const held = world.hold('anilist', { match: lists, times: 1 });
   await page.goto('/rate.html');
   await held.arrived();
+  // session.ts starts the page over once it hears of the new login: this one stays, so that it is the one the list comes to
+  await page.evaluate(() => addEventListener('beforeunload', e => e.preventDefault()));
+  page.on('dialog', d => void d.dismiss());
   const tab = await context.newPage();
   await tab.goto('/favicon.svg');
   await tab.evaluate(t => localStorage.setItem('animetro.token', t), world.accounts.other.token);
+  // and only once it knows (WebKit can take a while to show one page what another stored)
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('animetro.token'))).toBe(world.accounts.other.token);
   held.release();
   await page.waitForTimeout(500);
   await expect(notice(page)).toHaveCount(0);

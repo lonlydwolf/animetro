@@ -646,7 +646,7 @@ test('the end of the line doesn\'t say every show has a score while one is to co
   await expect(current(page)).toHaveText(first);
   await page.keyboard.press('5');
   await expect(end).toContainText("You rated 4 shows. Every show you've finished has a score.");
-  expect(world.accounts.rider.entries.get(9508).score).toBe(5);
+  await expect.poll(() => world.accounts.rider.entries.get(9508).score).toBe(5); // sent in the background, maybe still on its way
 });
 
 test('another account signing in during a check stops the page; what was asked is listed, not guessed', async ({ signIn, context, world, guard }) => {
