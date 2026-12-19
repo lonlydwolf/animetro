@@ -9,7 +9,7 @@ import type { ScoreText } from '../../backend/history/index.js';
 
 // What each card draws. The pages build these from what they show.
 export type CardStopState = 'done' | 'here' | 'todo' | 'soon';
-export interface LineCardData { name: string; color: string; banner: string | null | undefined; stops: { name: string; state: CardStopState }[]; facts: string[]; progress: number | null; rider?: string | null }
+export interface LineCardData { name: string; color: string; banner: string | null | undefined; stops: { name: string; state: CardStopState }[]; facts: string[]; progress: number | null; approx?: boolean; rider?: string | null }
 export interface PassCardData {
   name: string; avatar: string | null | undefined; banner: string | null | undefined; color: string; since: string | number;
   tier: { name: string; jp: string; c: string }; points: number; next: { at: number; name: string } | null | undefined; pct: number;
@@ -130,7 +130,7 @@ export async function lineCard(line: LineCardData): Promise<HTMLCanvasElement> {
 
   if (line.progress != null) {
     g.fillStyle = C.ink; g.font = `600 20px ${BODY}`;
-    g.fillText(`${line.rider} has ridden ${line.progress}% of the line`, 60, 512);
+    g.fillText(`${line.rider} has ridden ${line.approx ? 'about ' : ''}${line.progress}% of the line`, 60, 512);
     g.fillStyle = C.rail; rrect(g, 60, 528, W - 120, 14, 7); g.fill();
     g.fillStyle = line.color; rrect(g, 60, 528, Math.max(14, (W - 120) * line.progress / 100), 14, 7); g.fill();
   }
