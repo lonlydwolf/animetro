@@ -56,6 +56,13 @@ test('connect, check, send: one write at a time, at least 1.1 s apart', async ({
   expect(world.writes).toEqual([]); // and AniList is never changed
 });
 
+test('a backup of one show counts 1 title, 1 episode and 1 score', async ({ signIn, world }) => {
+  world.accounts.empty.entries.set(ID.harbor, { ...world.accounts.rider.entries.get(ID.harbor), progress: 1, score: 7 });
+  const page = await open(await signIn('empty', connected));
+  await page.locator('#check').click();
+  await expect(page.locator('.sync-sum > div')).toHaveText(['1title to update', '1new on Simkl', '1episode', '1score']);
+});
+
 test('a renewed login and one Too Many Requests do not stop a backup', async ({ signIn, world }) => {
   const page = await open(await signIn('rider', { ...connected, 'animetro.simkl.token': JSON.stringify({ access: 'an-old-one', refresh: 'synthetic-simkl-refresh', expires: Date.UTC(2030, 0, 1) }) }));
   world.rateLimit('simkl', { seconds: 1, match: r => r.url.pathname === '/sync/history' });

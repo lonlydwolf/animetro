@@ -7,7 +7,7 @@ import { store } from '../../platform/storage.js';
 import { header } from '../shell/header.js';
 import { $, $maybe, closest, qs } from '../shell/dom.js';
 import { esc, safeUrl, safeColor } from '../shell/escape.js';
-import { FORMAT, STATUS, statusLabel, minutes, countdown } from '../shell/labels.js';
+import { FORMAT, STATUS, statusLabel, minutes, countdown, count } from '../shell/labels.js';
 import { cards } from '../shell/card-grid.js';
 import { nsfw, cover, tint } from '../shell/cards.js';
 import { message, toast, fail, listNote } from '../shell/messages.js';
@@ -81,7 +81,7 @@ async function boot(): Promise<void> {
             ${m.averageScore ? `<span class="tag">${m.averageScore}% score</span>` : ''}
             ${m.isAdult ? '<span class="tag" style="background:var(--marunouchi);color:#fff">18+</span>' : ''}
             <span class="tag">${FORMAT[m.format ?? ''] || esc(cap(m.format))}</span>
-            ${m.episodes ? `<span class="tag">${m.episodes} episodes${m.duration ? ` of ${m.duration} min` : ''}</span>` : ''}
+            ${m.episodes ? `<span class="tag">${count(m.episodes, 'episode')}${m.duration ? ` of ${m.duration} min` : ''}</span>` : ''}
             ${m.season ? `<span class="tag">${esc(cap(m.season))} ${esc(m.seasonYear)}</span>` : ''}
             <span class="tag">${esc(cap(m.status))}</span>
             ${m.genres.map(g => `<a class="tag" href="explore.html?genres=${encodeURIComponent(g)}" style="text-decoration:none">${esc(g)}</a>`).join('')}
@@ -141,7 +141,7 @@ async function boot(): Promise<void> {
         </dl>
         ${ranks.length ? `<div>${ranks.map(r => `<div class="rank"><b>#${r.rank}</b><span>${esc(cap(r.context))}${r.season ? ` (${esc(cap(r.season))} ${esc(r.year)})` : r.year ? ` (${esc(r.year)})` : ''}</span></div>`).join('')}</div>` : ''}
         ${dist.length ? `<div><h3>Score spread</h3><p></p>
-          <div class="dist">${dist.map(d => `<i style="height:${(d.amount / maxAmt) * 100}%" title="${d.score}: ${d.amount.toLocaleString()} users"></i>`).join('')}</div>
+          <div class="dist">${dist.map(d => `<i style="height:${(d.amount / maxAmt) * 100}%" title="${d.score}: ${count(d.amount, 'user')}"></i>`).join('')}</div>
           <div class="dist-labels"><span>10</span><span>100</span></div></div>` : ''}
         <a class="btn ghost" href="${safeUrl(m.siteUrl) || `https://anilist.co/anime/${+m.id}`}" target="_blank" rel="noopener">Open on AniList</a>
       </aside>

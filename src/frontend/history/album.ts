@@ -7,7 +7,7 @@ import { prefs } from '../shell/prefs.js';
 import { header } from '../shell/header.js';
 import { $, closest } from '../shell/dom.js';
 import { esc, safeUrl } from '../shell/escape.js';
-import { minutes, FORMAT } from '../shell/labels.js';
+import { minutes, plural, FORMAT } from '../shell/labels.js';
 import { cover, tint, nsfw } from '../shell/cards.js';
 import { fail } from '../shell/messages.js';
 import { ticketStubs, album, serial, ordinal, type NumberedStub } from '../../backend/history/index.js';
@@ -42,10 +42,10 @@ function render(user: Rider, list: NumberedStub[]): void {
       <h1>Ticket stubs</h1>
       <p class="hint album-lead">Every show you've completed, punched and kept. Stubs are numbered in the order you finished them; share any one as a picture.</p>
       <div class="sync-sum map-sum">
-        <div><b>${list.length.toLocaleString()}</b><span>stubs collected</span></div>
+        <div><b>${list.length.toLocaleString()}</b><span>${plural(list.length, 'stub')} collected</span></div>
         <div><b>${minutes(total)}</b><span>ridden</span></div>
-        <div><b>${dated.length}</b><span>${dated.length === 1 ? 'year' : 'years'} on the line</span></div>
-        <div><b>${rewatched}</b><span>${rewatched === 1 ? 'show' : 'shows'} ridden again</span></div>
+        <div><b>${dated.length}</b><span>${plural(dated.length, 'year')} on the line</span></div>
+        <div><b>${rewatched}</b><span>${plural(rewatched, 'show')} ridden again</span></div>
       </div>
       ${groups.length > 1 ? `<nav class="album-years" aria-label="Jump to a year">${groups.map(g =>
         `<a href="#y-${g.year ?? 'undated'}">${g.year ?? 'Undated'}<small>${g.stubs.length}</small></a>`).join('')}</nav>` : ''}

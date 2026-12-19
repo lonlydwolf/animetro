@@ -6,6 +6,7 @@ import { header } from '../shell/header.js';
 import { $, $maybe, closest } from '../shell/dom.js';
 import { esc, safeUrl, safeColor } from '../shell/escape.js';
 import { cover, tint, nsfw } from '../shell/cards.js';
+import { count, plural } from '../shell/labels.js';
 import { message, toast } from '../shell/messages.js';
 import { getProfile, pickPlanned, TIERS, type Current, type Ride } from '../../backend/profile/index.js';
 import { BACKUP_SYNC, syncOn, simklConnected, simklStored } from '../../backend/sync/index.js';
@@ -72,8 +73,8 @@ async function boot(): Promise<void> {
         <div class="ic-who"><img src="${safeUrl(user.avatar?.large)}" alt=""><div><b>${esc(user.name)}</b>
           <small>Rider since ${since}${user.canWrite ? '' : ', read only'}</small></div></div>
         <div class="ic-stats">
-          <div><b>${s.count}</b>titles</div>
-          <div><b>${s.episodesWatched.toLocaleString()}</b>episodes</div>
+          <div><b>${s.count}</b>${plural(s.count, 'title')}</div>
+          <div><b>${s.episodesWatched.toLocaleString()}</b>${plural(s.episodesWatched, 'episode')}</div>
           <div><b>${(s.minutesWatched / 1440).toFixed(1)}</b>days riding</div>
           <div><b>${s.meanScore ? Math.round(s.meanScore) : '–'}</b>mean score</div>
         </div>
@@ -99,7 +100,7 @@ async function boot(): Promise<void> {
     <section>
       <div class="section-head"><h2>Tonight's ride</h2></div>
       <div class="tonight" id="tonight">
-        <div><b>Can't pick from your Planning list?</b><p class="hint" style="margin:0">${planned ? `You have ${planned} shows waiting.` : 'Got a backlog?'} Let the machine choose one.</p></div>
+        <div><b>Can't pick from your Planning list?</b><p class="hint" style="margin:0">${planned ? `You have ${count(planned, 'show')} waiting.` : 'Got a backlog?'} Let the machine choose one.</p></div>
         <button class="btn" id="pick">Pick one for me</button>
       </div>
     </section>
@@ -127,7 +128,7 @@ async function boot(): Promise<void> {
   $('#card').onclick = () => void showCard(() => passCard({
     name: user.name, avatar: user.avatar?.large, banner: safeUrl(user.bannerImage) ? user.bannerImage : null, color: pc, since,
     tier: rank.tier, points: rank.points, next: rank.next, pct: rank.pct, persona,
-    stats: [[String(s.count), 'titles'], [s.episodesWatched.toLocaleString(), 'episodes'], [(s.minutesWatched / 1440).toFixed(1), 'days riding'], [s.meanScore ? String(Math.round(s.meanScore)) : '–', 'mean score']],
+    stats: [[String(s.count), plural(s.count, 'title')], [s.episodesWatched.toLocaleString(), plural(s.episodesWatched, 'episode')], [(s.minutesWatched / 1440).toFixed(1), 'days riding'], [s.meanScore ? String(Math.round(s.meanScore)) : '–', 'mean score']],
     stamps: [rank.stamps.filter(x => x.got).length, rank.stamps.length],
     stampList: rank.stamps.map((x, i) => ({ ...x, c: INK[i % INK.length]! })), // i % length is always an index of INK
   }), `${user.name}-animetro-pass.png`);
@@ -141,17 +142,17 @@ function rankHTML({ points, parts, stamps, i, tier, next, pct }: Ride): string {
   const INK = ['ginza', 'marunouchi', 'tozai', 'chiyoda', 'hanzomon', 'namboku', 'fukutoshin', 'yurakucho'];
   return `
     <section class="rider" style="--tc:${tier.c}">
-      <div class="section-head"><h2>Rider rank</h2><span class="hint" style="margin:0">${points.toLocaleString()} ride points</span></div>
+      <div class="section-head"><h2>Rider rank</h2><span class="hint" style="margin:0">${count(points, 'ride point')}</span></div>
       <div class="rank-card">
         <div class="rank-now"><small lang="ja">${tier.jp}</small><b>${tier.name}</b></div>
         <div class="rank-progress">
           <div class="bar big" role="progressbar" aria-valuenow="${Math.round(pct * 100)}" aria-valuemin="0" aria-valuemax="100" aria-label="Progress to next tier"><i style="width:${pct * 100}%"></i></div>
-          <p>${next ? `<b>${(next.at - points).toLocaleString()}</b> points to <b class="tier-name" style="--tc:${next.c}">${next.name}</b> <span lang="ja">${next.jp}</span>` : 'Top of the line. There is no next stop, only stars.'}</p>
+          <p>${next ? `<b>${(next.at - points).toLocaleString()}</b> ${plural(next.at - points, 'point')} to <b class="tier-name" style="--tc:${next.c}">${next.name}</b> <span lang="ja">${next.jp}</span>` : 'Top of the line. There is no next stop, only stars.'}</p>
         </div>
       </div>
       <ol class="tier-line">${TIERS.map((t, j) => `
         <li class="${j < i ? 'passed' : j === i ? 'now' : ''}" style="--c:${t.c}" tabindex="0"><i></i><b>${t.name}</b><small>${t.at.toLocaleString()}</small>
-          <span class="tip" role="tooltip">${t.about}<small>${j < i ? 'Passed' : j === i ? "You're here" : `${(t.at - points).toLocaleString()} points to go`}</small></span></li>`).join('')}</ol>
+          <span class="tip" role="tooltip">${t.about}<small>${j < i ? 'Passed' : j === i ? "You're here" : `${count(t.at - points, 'point')} to go`}</small></span></li>`).join('')}</ol>
       <div class="points">${parts.map(([k, v, how]) => `<div><b>${v.toLocaleString()}</b><span>${k}</span><small>${how}</small></div>`).join('')}</div>
     </section>
     <section>
@@ -285,7 +286,7 @@ async function pick(user: Rider, total: number): Promise<void> {
     $('#tonight').className = `tonight${nsfw(m)}`;
     $('#tonight').innerHTML = `
       <img src="${cover(m)}" alt="">
-      <div><b>${esc(title(m))}</b><p class="hint" style="margin:0 0 12px">${[m.seasonYear, m.episodes && `${m.episodes} episodes`, m.averageScore && `${m.averageScore}%`].filter(Boolean).join(', ')}. ${esc((m.genres || []).slice(0, 3).join(', '))}.</p>
+      <div><b>${esc(title(m))}</b><p class="hint" style="margin:0 0 12px">${[m.seasonYear, m.episodes && count(m.episodes, 'episode'), m.averageScore && `${m.averageScore}%`].filter(Boolean).join(', ')}. ${esc((m.genres || []).slice(0, 3).join(', '))}.</p>
         <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn" href="line.html?id=${m.id}">See watch order</a><button class="btn ghost" id="pick">Pick again</button></div></div>`;
     $('#pick').onclick = () => void pick(user, total);
   } catch (e) { toast(message(e)); $<HTMLButtonElement>('#pick').disabled = false; }

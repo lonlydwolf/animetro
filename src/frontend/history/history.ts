@@ -5,7 +5,7 @@ import { prefs } from '../shell/prefs.js';
 import { header } from '../shell/header.js';
 import { $, $maybe } from '../shell/dom.js';
 import { esc, safeColor, safeUrl } from '../shell/escape.js';
-import { minutes } from '../shell/labels.js';
+import { count, minutes, plural } from '../shell/labels.js';
 import { nsfw, cover, tint } from '../shell/cards.js';
 import { message, fail, toast } from '../shell/messages.js';
 import {
@@ -53,17 +53,17 @@ async function boot(): Promise<void> {
 
 function render(history: RideDay[]): void {
   const now = Date.now() / 1000, today = dayKey(now);
-  const week = acts.filter(a => a.createdAt > now - WEEK).map(describe);
+  const week = acts.filter(a => a.createdAt > now - WEEK).map(describe), weekEps = week.reduce((a, x) => a + x.eps, 0);
   const counts = new Map(history.map(x => [dayKey(x.date, 'UTC'), x.amount]));
   page.innerHTML = `
     <section class="fy-hero">
       <p class="hint" style="margin:0">Journey log</p>
       <h1>Watch history</h1>
       <div class="sync-sum map-sum">
-        <div><b>${week.reduce((a, x) => a + x.eps, 0)}</b><span>episodes this week</span></div>
+        <div><b>${weekEps}</b><span>${plural(weekEps, 'episode')} this week</span></div>
         <div><b>${minutes(week.reduce((a, x) => a + x.minutes, 0))}</b><span>watched this week</span></div>
         <div><b>${streak([...counts.keys()], today)}</b><span>day streak</span></div>
-        <div><b>${counts.size}</b><span>active days, last 6 months</span></div>
+        <div><b>${counts.size}</b><span>${plural(counts.size, 'active day')}, last 6 months</span></div>
       </div>
       <p class="album-link"><a class="btn ghost" href="tickets.html">Your ticket stubs</a><span class="hint">every show you've completed, by year</span></p>
     </section>
@@ -166,7 +166,6 @@ const pauseNote = () => `Pausing ${Math.max(1, Math.ceil(((pause ?? 0) - Date.no
 
 const shortDay = (key: string) => new Date(key + 'T12:00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
 const monthName = (i: number, style: 'short' | 'long' | 'narrow' = 'short') => new Date(2000, i, 1).toLocaleDateString(undefined, { month: style });
-const plural = (n: number, one: string, many = one + 's') => `${n.toLocaleString()} ${n === 1 ? one : many}`;
 
 function yearChips(): void {
   const el = $maybe('#yr-years');
@@ -250,7 +249,7 @@ function progress(y: number, s: YearState, done?: string): string {
     : done || ((pause ?? 0) > Date.now() ? pauseNote() : oldest !== undefined ? `Back to ${shortDay(dayKey(oldest))}` : `Boarding ${y}…`);
   return `<div class="yr-load">
     <div class="yr-track" role="progressbar" aria-label="Reading ${y}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(pct)}"><i style="width:${pct}%"></i></div>
-    <p><b>${plural(s.pages, 'page')}</b> · <b>${plural(s.acts.length, 'log')}</b> so far <span class="hint" id="yr-note">${note}</span></p>
+    <p><b>${count(s.pages, 'page')}</b> · <b>${count(s.acts.length, 'log')}</b> so far <span class="hint" id="yr-note">${note}</span></p>
     ${s.error ? '<button class="btn ghost" type="button" id="yr-retry">Try again</button>' : ''}
   </div>`;
 }
@@ -262,7 +261,7 @@ const rode = (r: Review): r is Rode => !!(r.days && r.streak && r.first && r.las
 function summary(r: Review, x: Extras): string {
   const y = r.year, now = y === THIS_YEAR;
   if (!rode(r)) {
-    return `<div class="yr-empty"><p>No episodes logged on AniList ${now ? 'yet this year' : `in ${y}`}.${r.logs ? ` Just ${plural(r.logs, 'list update')} (plans, drops and the like).` : ''}</p>
+    return `<div class="yr-empty"><p>No episodes logged on AniList ${now ? 'yet this year' : `in ${y}`}.${r.logs ? ` Just ${count(r.logs, 'list update')} (plans, drops and the like).` : ''}</p>
       ${years.length > 1 ? '<p class="hint">Pick another year above.</p>' : ''}</div>`;
   }
   const b = r.busiest, top = r.lines.slice(0, 5), most = top[0]?.eps || 1;
@@ -280,27 +279,27 @@ function summary(r: Review, x: Extras): string {
       <button class="btn" type="button" id="yr-share">Share poster</button>
     </header>
     <div class="sync-sum yr-sum">
-      <div><b>${r.eps.toLocaleString()}</b><span>episodes ridden</span></div>
+      <div><b>${r.eps.toLocaleString()}</b><span>${plural(r.eps, 'episode')} ridden</span></div>
       <div><b>${minutes(r.minutes)}</b><span>on board</span></div>
-      <div><b>${plural(st.days, 'day')}</b><span>longest streak</span><small>${st.days > 1 ? `${shortDay(st.from)} – ${shortDay(st.to)}` : shortDay(st.from)}</small></div>
-      <div><b>${r.days}</b><span>days you rode</span></div>
-      <div><b>${r.completed.length}</b><span>shows completed</span></div>
-      <div><b>${x.error ? '–' : r.districts.length}</b><span>new districts</span></div>
+      <div><b>${count(st.days, 'day')}</b><span>longest streak</span><small>${st.days > 1 ? `${shortDay(st.from)} – ${shortDay(st.to)}` : shortDay(st.from)}</small></div>
+      <div><b>${r.days}</b><span>${plural(r.days, 'day')} you rode</span></div>
+      <div><b>${r.completed.length}</b><span>${plural(r.completed.length, 'show')} completed</span></div>
+      <div><b>${x.error ? '–' : r.districts.length}</b><span>new ${x.error ? 'districts' : plural(r.districts.length, 'district')}</span></div>
     </div>
-    ${r.bulk ? `<p class="hint yr-bulk">${plural(r.bulk.shows, 'show was', 'shows were')} marked completed in one go on ${shortDay(r.bulk.day)}, most likely an import or a sync. They count, as AniList logged them.</p>` : ''}
+    ${r.bulk ? `<p class="hint yr-bulk">${count(r.bulk.shows, 'show was', 'shows were')} marked completed in one go on ${shortDay(r.bulk.day)}, most likely an import or a sync. They count, as AniList logged them.</p>` : ''}
     <div class="yr-grid">
       <section class="yr-panel">
         <h4>Busiest line</h4>
         ${b ? `<a class="yr-busiest" href="line.html?id=${b.id}"><span class="roundel" aria-hidden="true">${(b.name.match(/[A-Za-z]/)?.[0] || 'A').toUpperCase()}</span><b>${esc(b.name)}</b></a>
-        <p class="hint">${plural(b.eps, 'episode')} · ${minutes(b.minutes)}${b.shows > 1 ? ` · ${b.shows} stations` : ''}</p>`
+        <p class="hint">${count(b.eps, 'episode')} · ${minutes(b.minutes)}${b.shows > 1 ? ` · ${b.shows} stations` : ''}</p>`
           : `<p class="hint">No episodes logged ${now ? 'yet this year' : `in ${y}`}, only completions, so no line was busiest.</p>`}
         ${top.length > 1 ? `<ol class="yr-lines">${top.map(l => `<li style="--c:${color(l)};--w:${(l.eps / most) * 100}%"><a href="line.html?id=${l.id}">${esc(l.name)}</a><i></i><b>${l.eps}</b></li>`).join('')}</ol>` : ''}
       </section>
       <section class="yr-panel">
         <h4>The year as a line</h4>
-        <ol class="yr-months">${r.months.map((m, i) => `<li class="${m.eps ? 'on' : ''}${i === r.busiestMonth ? ' peak' : ''}" title="${monthName(i, 'long')}: ${plural(m.eps, 'episode')}, ${plural(m.days, 'day')}">
+        <ol class="yr-months">${r.months.map((m, i) => `<li class="${m.eps ? 'on' : ''}${i === r.busiestMonth ? ' peak' : ''}" title="${monthName(i, 'long')}: ${count(m.eps, 'episode')}, ${count(m.days, 'day')}">
           <div class="yr-bar"><b>${m.eps || ''}</b><i style="--h:${(m.eps / maxMonth) * 100}%"></i></div><em></em><span>${monthName(i, 'narrow')}</span></li>`).join('')}</ol>
-        ${r.busiestMonth != null ? `<p class="hint">Busiest month: <b>${monthName(r.busiestMonth, 'long')}</b>, ${plural(r.months[r.busiestMonth]?.eps ?? 0, 'episode')}</p>` : ''}
+        ${r.busiestMonth != null ? `<p class="hint">Busiest month: <b>${monthName(r.busiestMonth, 'long')}</b>, ${count(r.months[r.busiestMonth]?.eps ?? 0, 'episode')}</p>` : ''}
       </section>
       <section class="yr-panel">
         <h4>New districts opened</h4>

@@ -5,7 +5,7 @@ import { prefs } from '../shell/prefs.js';
 import { header } from '../shell/header.js';
 import { $, $maybe, closest, qs } from '../shell/dom.js';
 import { esc, safeUrl } from '../shell/escape.js';
-import { STATUS } from '../shell/labels.js';
+import { STATUS, count, plural } from '../shell/labels.js';
 import { card } from '../shell/cards.js';
 import { message, fail } from '../shell/messages.js';
 import { franchises, districts, ride, rewind, firstYear, clean, overlay, apart, compatibility, rideTogether, STEP, MIN_SHARED, MIN_SCORED, type District, type Line, type Station, type Compatibility, type RiderEntry, type SharedLine, mapList, findRider, showCards, type MapList } from '../../backend/map/index.js';
@@ -140,14 +140,13 @@ const chips = () => ([['all', 'All lines'], ...(riding() ? [['shared', 'Shared l
 // ---- shared carriage: compatibility and ride together -----------------------
 const SCALE: Readonly<Record<ScoreFormat, string>> = { POINT_100: '100-point', POINT_10_DECIMAL: '10-point decimal', POINT_10: '10-point', POINT_5: '5-star', POINT_3: '3-face' };
 const step = (f: ScoreFormat | null | undefined) => (f ? STEP[f] : 0);
-const plural = (n: number, one: string, many = one + 's') => `${n.toLocaleString()} ${n === 1 ? one : many}`;
 // The score on an LED board, then how it was reached.
 function score(f: Ready): string {
   const c = f.compat, them = esc(f.name);
   const row = (label: string, got: number, of: number, why: string) => `<li><span>${label}</span><b>${got}<small>/${of}</small></b><div class="bar" aria-hidden="true"><i style="width:${(100 * got) / of}%"></i></div><p>${why}</p></li>`;
-  const common = `${plural(c.shared, 'show')} you've both ridden, of your ${c.mine.toLocaleString()} and ${them}'s ${c.theirs.toLocaleString()} (${Math.round(100 * c.overlap)}% overlap).`;
+  const common = `${count(c.shared, 'show')} you've both ridden, of your ${c.mine.toLocaleString()} and ${them}'s ${c.theirs.toLocaleString()} (${Math.round(100 * c.overlap)}% overlap).`;
   let why: string;
-  if (c.basis === null) why = `<p class="compat-note">Too little in common to judge: ${plural(c.shared, 'show')} you've both ridden, and it takes ${MIN_SHARED}.</p>`;
+  if (c.basis === null) why = `<p class="compat-note">Too little in common to judge: ${count(c.shared, 'show')} you've both ridden, and it takes ${MIN_SHARED}.</p>`;
   else if (c.basis === 'overlap') why = `<ul class="compat-why">${row('Shows in common', c.points.overlap, 100, common)}</ul>
       <p class="compat-note">Scores not compared: ${c.scored ? `you've both scored only ${c.scored} of these` : "you haven't both scored any of these"} and it takes ${MIN_SCORED}, so this is overlap alone.</p>`;
   else {
@@ -157,13 +156,13 @@ function score(f: Ready): string {
     const lean = Math.round(c.lean ?? 0); // basis 'both': lean and apart are numbers
     why = `<ul class="compat-why">
       ${row('Shows in common', c.points.overlap, 50, common)}
-      ${row('Score agreement', c.points.scores, 50, `${plural(Math.round(c.apart ?? 0), 'point')} apart on average, out of 100, on the ${plural(c.scored, 'show')} you both scored.${allow ? ` Differences within ${allow} count as agreeing, since ${coarse} scale can't be finer.` : ''}${Math.abs(lean) >= 3 ? ` On average you score ${plural(Math.abs(lean), 'point')} ${lean > 0 ? 'higher' : 'lower'} than ${them}.` : ''}`)}
+      ${row('Score agreement', c.points.scores, 50, `${count(Math.round(c.apart ?? 0), 'point')} apart on average, out of 100, on the ${count(c.scored, 'show')} you both scored.${allow ? ` Differences within ${allow} count as agreeing, since ${coarse} scale can't be finer.` : ''}${Math.abs(lean) >= 3 ? ` On average you score ${count(Math.abs(lean), 'point')} ${lean > 0 ? 'higher' : 'lower'} than ${them}.` : ''}`)}
     </ul>`;
   }
   const lines = f.view.lines.filter(l => l.shared), both = lines.reduce((a, l) => a + l.both, 0);
   return `<div class="compat">
       <div class="compat-led"><b>${c.score ?? '––'}</b><span>${c.score == null ? 'not enough to go on' : 'compatibility'}</span></div>
-      <div class="compat-body">${why}<p class="hint">${plural(lines.length, 'shared line')}, ${plural(both, 'station')} you've both ridden.</p></div>
+      <div class="compat-body">${why}<p class="hint">${count(lines.length, 'shared line')}, ${count(both, 'station')} you've both ridden.</p></div>
     </div>`;
 }
 
@@ -175,7 +174,7 @@ async function together(my: number, all = false): Promise<void> {
   if (!f) return;
   const picks = f.picks, them = esc(f.name);
   const head = `<div class="district-head"><span class="district-name">Ride together</span><span class="hint" style="margin:0">${picks.length
-    ? `${plural(picks.length, 'show')} on both your Planning lists: out now first, then by AniList score` : ''}</span></div>`;
+    ? `${count(picks.length, 'show')} on both your Planning lists: out now first, then by AniList score` : ''}</span></div>`;
   if (!picks.length) return void (el.innerHTML = `<section class="district together">${head}<p class="hint">Nothing on both your Planning lists yet. Add something you'd both like, then come back with ${them}.</p></section>`);
   const ids = picks.slice(0, all ? 50 : PICKS).map(m => m.id);
   if (!all) el.innerHTML = `<section class="district together">${head}<div class="loading"><div class="train" aria-hidden="true"><i></i><i></i><i></i></div></div></section>`;
@@ -310,10 +309,10 @@ function draw(): void {
   const full = own.filter(l => l.total > 1);
   const stations = own.reduce((a, l) => a + l.total, 0), ridden = own.reduce((a, l) => a + l.done, 0);
   $('#sum').innerHTML = `
-    <div><b>${full.length}</b><span>lines</span></div>
-    <div><b>${ridden.toLocaleString()} / ${stations.toLocaleString()}</b><span>stations ridden</span></div>
-    <div><b>${full.filter(l => l.complete).length}</b><span>lines ridden end to end</span></div>
-    <div><b>${full.filter(l => l.riding).length}</b><span>lines you're on now</span></div>`;
+    <div><b>${full.length}</b><span>${plural(full.length, 'line')}</span></div>
+    <div><b>${ridden.toLocaleString()} / ${stations.toLocaleString()}</b><span>${plural(stations, 'station')} ridden</span></div>
+    <div><b>${full.filter(l => l.complete).length}</b><span>${plural(full.filter(l => l.complete).length, 'line')} ridden end to end</span></div>
+    <div><b>${full.filter(l => l.riding).length}</b><span>${plural(full.filter(l => l.riding).length, 'line')} you're on now</span></div>`;
   document.querySelectorAll<HTMLElement>('[data-svc]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset['svc'] === svc)));
   $('#svc-note').textContent = NOTE[svc];
   const width = Math.min(el.clientWidth || 1100, 1140) - 2;
@@ -363,7 +362,7 @@ function overlaid(f: Ready, multi: SharedLine[], single: SharedLine[], width: nu
   if (!theirs.length) return html;
   return html + `<section class="district their-lines">
       <div class="district-head"><span class="district-name">Where ${esc(f.name)} rides without you</span><span class="hint" style="margin:0">${theirs.length} line${theirs.length === 1 ? '' : 's'} you've never been on</span></div>
-      <div class="locals">${(allTheirs ? theirs : theirs.slice(0, SOME)).map(l => `<a class="local" href="line.html?id=${l.anchor.id}&stops=${svc}" style="--c:${l.color}" title="${esc(`${title(l.anchor)}: ${f.name} has boarded ${l.rode} of ${l.total} stations, finished ${l.done}`)}">${icon({ who: 'friend' }, l.color)}<span>${esc(title(l.anchor))}</span><small>${l.rode}/${l.total}</small></a>`).join('')}</div>
+      <div class="locals">${(allTheirs ? theirs : theirs.slice(0, SOME)).map(l => `<a class="local" href="line.html?id=${l.anchor.id}&stops=${svc}" style="--c:${l.color}" title="${esc(`${title(l.anchor)}: ${f.name} has boarded ${l.rode} of ${count(l.total, 'station')}, finished ${l.done}`)}">${icon({ who: 'friend' }, l.color)}<span>${esc(title(l.anchor))}</span><small>${l.rode}/${l.total}</small></a>`).join('')}</div>
       ${!allTheirs && theirs.length > SOME ? `<button class="btn ghost their-more" type="button" data-more>Show all ${theirs.length}</button>` : ''}
     </section>`;
 }

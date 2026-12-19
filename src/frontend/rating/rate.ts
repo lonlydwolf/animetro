@@ -12,7 +12,7 @@ import { prefs } from '../shell/prefs.js';
 import { header } from '../shell/header.js';
 import { $, closest } from '../shell/dom.js';
 import { esc } from '../shell/escape.js';
-import { FORMAT } from '../shell/labels.js';
+import { FORMAT, plural } from '../shell/labels.js';
 import { cover, tint, nsfw } from '../shell/cards.js';
 import { toast, fail } from '../shell/messages.js';
 import { reportSavesInFlight } from '../../platform/window.js';
@@ -199,7 +199,7 @@ function paint(): void {
         </div>
       </div>
     </article></div>
-    ${queue.length > 1 ? `<section class="rate-next"><h3>Next stops</h3><div>${queue.slice(1, 11).map((x, i) => `
+    ${queue.length > 1 ? `<section class="rate-next"><h3>Next ${plural(queue.length - 1, 'stop')}</h3><div>${queue.slice(1, 11).map((x, i) => `
       <button type="button" class="${nsfw(x.media).trim()}" data-jump="${i + 1}" title="Rate ${esc(title(x.media))} now"><img src="${cover(x.media)}" alt="${esc(title(x.media))}" loading="lazy"></button>`).join('')}
       ${queue.length > 11 ? `<span>+${queue.length - 11}</span>` : ''}</div></section>` : ''}`
     : `<section class="rate-done">
