@@ -416,20 +416,22 @@ function showFit(): void {
   showDeparture();
   // with a Next departure, the time is picked up there and the whole plan for it shows down here
   const plan = $maybe('#plan'), link = $maybe('#plan-link'), el = $maybe('#fit');
-  const { picks, used } = budget < 10 ? { picks: [], used: 0 } : fit(budget, riding, planning);
+  const { picks, used, estimated } = budget < 10 ? { picks: [], used: 0, estimated: 0 } : fit(budget, riding, planning);
   if (plan) plan.hidden = budget < 10;
   if (link) link.innerHTML = picks.length ? `<a href="#plan">See a plan for all of ${minutes(budget)} ↓</a>` : '';
   if (!el || budget < 10) { if (el) el.innerHTML = ''; return; }
   if (!picks.length) { el.innerHTML = `<p class="hint">Nothing fits in ${minutes(budget)}. Even one episode runs longer.</p>`; return; }
+  // a length AniList doesn't have is a guess: the pick and what the plan fills say "about"
+  const about = estimated ? 'about ' : '';
   el.innerHTML = `
     <ol class="fit-list">${picks.map(p => `
       <li class="${nsfw(p.media)}" style="--c:${tint(p.media, 'var(--platform)')}">
         <img src="${cover(p.media)}" alt="" loading="lazy">
         <div><a href="anime.html?id=${p.media.id}"><b>${esc(title(p.media))}</b></a>
           <small>${p.media.format === 'MOVIE' ? 'The movie' : p.eps === 1 ? `Episode ${p.from}` : `Episodes ${p.from} to ${p.to}`}${p.finishes ? ', and that finishes it' : p.fresh ? ', a new start' : ''}</small></div>
-        <span>${minutes(p.minutes)}</span>
+        <span>${p.estimated ? '<small class="q">about</small> ' : ''}${minutes(p.minutes)}</span>
       </li>`).join('')}</ol>
-    <p class="hint">Fills ${minutes(used)} of ${minutes(budget)}.${budget - used >= 10 ? ` ${minutes(budget - used)} left over for snacks.` : ''}</p>`;
+    <p class="hint">Fills ${about}${minutes(used)} of ${minutes(budget)}${estimated ? `, ${estimated} length${estimated === 1 ? '' : 's'} estimated` : ''}.${budget - used >= 10 ? ` ${estimated ? 'About ' : ''}${minutes(budget - used)} left over for snacks.` : ''}</p>`;
 }
 
 function welcome(): void {

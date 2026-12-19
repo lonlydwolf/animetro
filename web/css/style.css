@@ -917,6 +917,7 @@ body.night { --platform: #ff5470; background: radial-gradient(ellipse at 70% -10
 .fit-list a { text-decoration: none; overflow-wrap: anywhere; }
 .fit-list small { display: block; color: var(--dim); }
 .fit-list span { font: 400 .95rem var(--display); color: var(--ink); }
+.fit-list span .q { display: inline; font: 700 .78rem var(--body); color: var(--dim); }
 /* Next departure: one show to watch next, and the time you have, above Ready to watch */
 .departure { margin-top: 32px; display: grid; gap: 12px; padding: 16px 18px 18px; border-radius: 18px; background: var(--tunnel); box-shadow: inset 4px 0 0 var(--platform); }
 .departure h2 { font: 700 .78rem var(--body); letter-spacing: .12em; text-transform: uppercase; color: var(--platform); }

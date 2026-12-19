@@ -67,3 +67,15 @@ test('an airing show with a schedule: what has aired is out, capped at the final
   assert.equal(remaining({ progress: 3, media: { ...airing, episodes: 12 } }).left, 2);
   assert.equal(remaining({ progress: 0, media: show(10, { format: 'MOVIE', episodes: null }) }).left, 1, 'a finished movie with no count is one sitting');
 });
+
+test('a length AniList doesn\'t have: the same guess (24 minutes, 100 for a movie), and the plan says which picks rest on it', () => {
+  const noLength = { progress: 11, media: show(11, { duration: null }) }, movie = { progress: 0, media: show(12, { format: 'MOVIE', episodes: 1, duration: null, averageScore: 95 }) };
+  const f = fit(180, [noLength, { progress: 10, media: show(3) }], [movie]);
+  assert.deepEqual(f.picks.map(x => [x.media.id, x.eps, x.minutes, x.estimated]), [[11, 1, 24, true], [3, 2, 48, false], [12, 1, 100, true]]); // closest to finishing first, then the movie
+  assert.equal(f.estimated, 2);
+  assert.equal(f.used, 172);
+  const known = fit(60, riding, planning);
+  assert.equal(known.estimated, 0, 'every length known: nothing estimated');
+  assert.ok(known.picks.every(x => !x.estimated));
+  assert.deepEqual(fit(5, riding, planning), { picks: [], used: 0, estimated: 0 });
+});
