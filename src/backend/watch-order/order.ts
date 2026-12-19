@@ -102,7 +102,11 @@ export function classify(rootId: number, { media, want, expanded }: Graph, { adu
 // AniList has no "canon" flag, so we read the crowd: popularity is how many users have an entry on their
 // list. An extra on only a few % as many lists as the main show is usually skippable. That compares two totals:
 // AniList doesn't say who has both on their list, so the wording never claims it.
-const REACH = .25; // a side stop on a quarter as many lists as the main show still rides the Rapid
+// A side stop on 15% as many lists as the main show still rides the Rapid. Tried on 41 franchises: the extras most
+// fans watch (a standalone series film, a liked prequel OVA) sat at 13-21% and the skippable ones below 12%, so a
+// quarter left most of the first on the Local. The same cut ends the fresh rule below: a new extra under it rides the
+// Rapid anyway, one already past it rides by its count.
+const REACH = .15;
 // months: newer entries haven't collected list adds yet, so popularity can't judge them. Kept short because real
 // story movies get added fast (Chainsaw Man's Reze movie: 250k lists within a year; the JJK compilation: 2%)
 const FRESH = 6;

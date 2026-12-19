@@ -115,6 +115,36 @@ test('a measured count is evidence, zero included: 0, 80, 750 and 1500 lists aga
   }
 });
 
+test('an extra rides the Rapid from 15% as many lists as the main show', () => {
+  const anchor = { popularity: 1000 };
+  const now = new Date(2026, 10, 6);
+  const ova = (popularity, extra = {}) => ({ role: 'side', popularity, format: 'OVA', status: 'FINISHED', duration: 25, startDate: { year: 2015, month: 4 }, ...extra });
+  // a liked film or OVA most fans watch sits at 13-21% (a standalone series film at 18%), skippable extras below 12%
+  assert.deepEqual(service(ova(140), anchor, now), { level: 'local', why: 'lists vs main show: 14%' });
+  assert.deepEqual(service(ova(150), anchor, now), { level: 'rapid', why: 'lists vs main show: 15%' });
+  assert.deepEqual(service(ova(160), anchor, now), { level: 'rapid', why: 'lists vs main show: 16%' });
+  assert.deepEqual(service(ova(149), anchor, now), { level: 'local', why: 'lists vs main show: 15%' }, 'the cut is on the count, not the rounded share');
+  assert.deepEqual(service(ova(200), anchor, now), { level: 'rapid', why: 'lists vs main show: 20%' }, 'was Local under the old 25% cut');
+  // the rules that don't need a count still come first
+  assert.deepEqual(service(ova(200, { duration: 12 }), anchor, now), { level: 'local', why: '12-minute extra' });
+  assert.deepEqual(service(ova(200, { tags: [{ name: 'Chibi' }] }), anchor, now), { level: 'local', why: 'chibi comedy short' });
+});
+
+test('a new extra below the Rapid cut rides it anyway, and one above it is judged by its count', () => {
+  const anchor = { popularity: 1000 };
+  const now = new Date(2026, 10, 6);
+  const fresh = (popularity, extra = {}) => ({ role: 'side', popularity, format: 'MOVIE', status: 'FINISHED', duration: 90, startDate: { year: 2026, month: 8 }, ...extra });
+  assert.deepEqual(service(fresh(100), anchor, now), { level: 'rapid', why: 'new, too early to judge' });
+  assert.deepEqual(service(fresh(149), anchor, now), { level: 'rapid', why: 'new, too early to judge' });
+  assert.deepEqual(service(fresh(null), anchor, now), { level: 'rapid', why: 'new, too early to judge' });
+  // already past the cut: on the Rapid by its count, which says more than "too early"
+  assert.deepEqual(service(fresh(200), anchor, now), { level: 'rapid', why: 'lists vs main show: 20%' });
+  assert.deepEqual(service(fresh(400), anchor, now), { level: 'rapid', why: 'lists vs main show: 40%' });
+  // six months on, the same count is judged like any other
+  assert.deepEqual(service(fresh(100, { startDate: { year: 2026, month: 5 } }), anchor, now), { level: 'local', why: 'lists vs main show: 10%' });
+  assert.deepEqual(service(fresh(100, { startDate: { year: 2026, month: 6 } }), anchor, now), { level: 'rapid', why: 'new, too early to judge' });
+});
+
 test('junctions hang spin-offs and other versions off the stop they branch from', async () => {
   const { junctions } = await import('../../../web/js/backend/watch-order/order.js');
   const st = (id, year, edges = []) => ({ id, startDate: { year }, relations: { edges: edges.map(([relationType, node]) => ({ relationType, node: { id: node } })) } });
