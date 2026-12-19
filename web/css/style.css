@@ -348,12 +348,14 @@ button[data-check].tag:hover:not(:disabled, [aria-disabled=true]) { box-shadow: 
 }
 .stop-link { display: flex; gap: 14px; align-items: center; text-decoration: none; min-width: 0; flex: 1 1 280px; }
 .stop-link img { width: 58px; height: 82px; object-fit: cover; border-radius: 6px; flex: none; box-shadow: 0 0 0 2px var(--c); }
-.stop-link b { display: block; font-size: 1.05rem; line-height: 1.3; }
+.stop-link b { display: block; font-size: 1.05rem; line-height: 1.3; overflow-wrap: anywhere; } /* a title that is one long word breaks */
 .stop-link:hover b { color: var(--platform); }
-.romaji { display: block; color: var(--dim); font-size: .82rem; line-height: 1.3; }
+.romaji { display: block; color: var(--dim); font-size: .82rem; line-height: 1.3; overflow-wrap: anywhere; }
 .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; color: var(--dim); font-size: .84rem; margin-top: 4px; }
 .meta i { width: 1px; height: 11px; background: var(--rail); }
-.tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.tags { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+/* on the narrowest phones a stop's tags may wrap, so a long reason ("Inferred compilation; lists vs main show: 4%") fits */
+@media (max-width: 400px) { .stop .tags .tag { white-space: normal; } }
 
 .role-side { --nodecol: 36px; }
 .role-side .node { width: 18px; height: 18px; box-shadow: 0 0 0 5px var(--line); }
@@ -371,6 +373,33 @@ button[data-check].tag:hover:not(:disabled, [aria-disabled=true]) { box-shadow: 
 .done .stop-link img { filter: saturate(.5); }
 .here .node { animation: here 1.6s ease-out infinite; }
 @keyframes here { 0% { box-shadow: 0 0 0 6px var(--line), 0 0 0 6px color-mix(in srgb, var(--line) 66%, transparent); } 100% { box-shadow: 0 0 0 6px var(--line), 0 0 0 22px transparent; } }
+/* the stops a service skips: the count opens a list of them, each with why, to add one back to this route */
+.skips { margin: -12px 0 14px; }
+.skips-toggle {
+  display: inline-flex; align-items: center; gap: 9px; max-width: 100%; padding: 5px 13px; border-radius: 99px; cursor: pointer;
+  border: 1px solid var(--rail); background: var(--tunnel); color: var(--ink); font: 700 .86rem var(--body); text-align: left;
+}
+.skips-toggle:hover { border-color: var(--platform); }
+.skips-toggle .chev { flex: none; width: 7px; height: 7px; border: solid currentColor; border-width: 0 2px 2px 0; transform: translateY(-2px) rotate(45deg); transition: transform .2s; }
+.skips-toggle[aria-expanded="true"] .chev { transform: translateY(2px) rotate(-135deg); }
+.skip-panel { margin-top: 10px; padding: 12px 14px 14px; border-radius: 14px; background: var(--tunnel); box-shadow: inset 0 0 0 1px var(--rail); }
+.skip-panel .hint { margin: 0 0 4px; }
+.skip-list { list-style: none; margin: 0; padding: 0; }
+.skip-item { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 6px 12px; padding: 10px 0; }
+.skip-item + .skip-item { border-top: 1px solid var(--rail); }
+.skip-text { display: grid; gap: 2px; min-width: 0; flex: 1 1 150px; overflow-wrap: anywhere; }
+.skip-text b { line-height: 1.3; }
+.skip-text small { color: var(--dim); font-size: .8rem; }
+.skip-why { color: var(--dim); font-size: .85rem; line-height: 1.45; }
+.skip-act { display: flex; flex: none; gap: 6px; align-items: center; }
+.skip-act .tag { padding: 4px 12px; }
+.tag.added { background: color-mix(in srgb, var(--platform) 20%, transparent); color: var(--platform); }
+.tag.drop { background: transparent; box-shadow: inset 0 0 0 1px var(--rail); color: var(--ink); cursor: pointer; }
+.tag.drop:hover { box-shadow: inset 0 0 0 1px var(--platform); }
+.planner .skip-panel .btn { margin-top: 6px; }
+/* a stop the rider added back: on this route, though the service skips it */
+.stop.added .stop-body { opacity: 1; outline: 2px solid color-mix(in srgb, var(--platform) 65%, transparent); outline-offset: -2px; }
+.stop.added.role-recap .stop-body { background: var(--tunnel); }
 .you {
   position: absolute; z-index: 2; top: -4px; left: calc(var(--code) + var(--gap) * 2 + var(--nodecol) + 10px);
   background: var(--platform); color: var(--night); font-size: .72rem; font-weight: 700; padding: 1px 10px; border-radius: 99px;

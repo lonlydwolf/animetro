@@ -5,7 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { crawl, classify, service } from '../../../web/js/backend/watch-order/order.js';
-import { buildItinerary, episodeCount, episodeLength, episodesSeen } from '../../../web/js/backend/watch-order/itinerary.js';
+import { buildItinerary, episodeCount, episodeLength, episodesSeen, skipReason, readAdded, writeAdded } from '../../../web/js/backend/watch-order/itinerary.js';
 import { makeShows, NOW } from '../../support/catalog.mjs';
 import { addSignalTower, addHugeFranchise, riderHistory, asAnswer, TOWER, HUB } from '../../support/watch-order.mjs';
 
@@ -189,6 +189,118 @@ test('a franchise too big to map: the cap is carried through, and the totals are
   assert.deepEqual([local.stops.length, local.episodes, local.minutes], [120, 131, 3144]);
   const express = buildItinerary({ ...huge, order: 'release', service: 'express', list: new Map(), perDay: 3, now: NOW_MS });
   assert.deepEqual([express.stops.length, express.episodes, express.minutes, express.omitted.length], [1, 12, 288, 119]);
+});
+
+// ---- stops added back -------------------------------------------------------------------------------------------
+// A rider adds skipped stops back to one route and keeps the service. Worked out by hand from the e2e spec's table:
+//   Express + Night Shift (Planning, 2 x 30), Tower Recap (Completed, 1 x 24, now counted), Relay Point (not out, 0)
+//   and Archive Reel (no runtime: 1 x 24 assumed): 4 + 4 stops, 25 + 2 + 1 + 0 + 1 = 29 episodes,
+//   676 + 60 + 24 + 0 + 24 = 784 minutes, 408 + 24 = 432 ridden (55%), 8 + 2 + 0 + 0 + 1 = 11 left, 4 days at 3 a day
+//   Rapid + Tower Recap, Signal Tower Digest (1 x 95) and Archive Reel: 7 + 3 stops, 28 + 3 = 31 episodes,
+//   806 + 24 + 95 + 24 = 949 minutes, 432 ridden (46%), 11 + 2 = 13 left, 5 days
+// Every set also names stops the service already rides, a transfer and an id not on the line: they change nothing.
+const IGNORED = [TOWER.tower, TOWER.alt, 424242];
+const ADDED = {
+  express: { ids: [TOWER.nightShift, TOWER.recap, TOWER.upcoming, TOWER.archive, TOWER.tower2], totals: { stops: 8, episodes: 29, minutes: 784, ridden: 432, progress: 55, left: 11, days: 4 }, skipped: 8 },
+  rapid: { ids: [TOWER.recap, TOWER.digest, TOWER.archive, TOWER.nightShift], totals: { stops: 10, episodes: 31, minutes: 949, ridden: 432, progress: 46, left: 13, days: 5 }, skipped: 5 },
+};
+const ADDED_VIEWS = {
+  'release express': {
+    stops: ['tower', 'nightShift', 'recap', 'tower2', 'zero', 'archive', 'upcoming', 'tower3'], added: ['nightShift', 'recap', 'archive', 'upcoming'],
+    here: 'nightShift', card: 'done here done todo todo todo soon soon', plan: ['zero', 'archive', 'upcoming', 'tower3'], omitted: ['staticSpecial', 'digest', 'shorts', 'fresh'],
+  },
+  'story express': {
+    stops: ['zero', 'tower', 'recap', 'tower2', 'nightShift', 'archive', 'upcoming', 'tower3'], added: ['recap', 'nightShift', 'archive', 'upcoming'],
+    here: 'zero', card: 'here done done todo todo todo soon soon', plan: ['zero', 'archive', 'upcoming', 'tower3'], omitted: ['staticSpecial', 'digest', 'shorts', 'fresh'],
+  },
+  'release rapid': {
+    stops: ['tower', 'nightShift', 'recap', 'tower2', 'digest', 'zero', 'archive', 'fresh', 'upcoming', 'tower3'], added: ['recap', 'digest', 'archive'],
+    here: 'nightShift', card: 'done here done todo todo todo todo todo soon soon', plan: ['digest', 'zero', 'archive', 'fresh', 'upcoming', 'tower3'], omitted: ['staticSpecial', 'shorts'],
+  },
+  'story rapid': {
+    stops: ['zero', 'tower', 'recap', 'tower2', 'nightShift', 'digest', 'archive', 'fresh', 'upcoming', 'tower3'], added: ['recap', 'digest', 'archive'],
+    here: 'zero', card: 'here done done todo todo todo todo todo soon soon', plan: ['zero', 'digest', 'archive', 'fresh', 'upcoming', 'tower3'], omitted: ['staticSpecial', 'shorts'],
+  },
+};
+for (const [view, want] of Object.entries(ADDED_VIEWS)) {
+  const [order, svc] = view.split(' ');
+  test(`Signal Tower, ${view} with stops added back: the service stays, and every total, the card and Planning count them`, () => {
+    const { ids, totals: t, skipped } = ADDED[svc];
+    const it = ride(order, svc, { added: new Set([...ids, ...IGNORED]) });
+    assert.equal(it.service, svc, 'the service as chosen');
+    assert.deepEqual(names(it.stops), want.stops);
+    assert.deepEqual(it.stops.filter(s => s.added).map(s => NAME[s.stop.id]), want.added, 'marked: only the ones the service skips');
+    assert.deepEqual(it.added.map(id => NAME[id]), want.added, 'the ones that count, in the route\'s order');
+    assert.deepEqual(it.omitted.map(o => NAME[o.stop.id]), want.omitted);
+    assert.equal(it.skipped.length, skipped, 'the service skips as many as ever');
+    assert.deepEqual(it.skipped.filter(s => s.added).map(s => NAME[s.stop.id]), want.added);
+    assert.equal(NAME[it.stops[it.here].stop.id], want.here);
+    assert.equal(states(it), want.card);
+    assert.deepEqual(it.planning.map(id => NAME[id]), want.plan);
+    assert.deepEqual([it.stops.length, it.episodes, it.minutes, it.ridden.minutes, it.progress, it.left.episodes], [t.stops, t.episodes, t.minutes, t.ridden, t.progress, t.left]);
+    assert.equal(it.left.minutes, t.minutes - t.ridden);
+    assert.deepEqual(it.arrival, { perDay: 3, days: t.days, at: NOW_MS + t.days * DAY });
+  });
+}
+
+test('stops added back: one the service rides anyway, a transfer, an id not on the line or no set at all change nothing', () => {
+  for (const [order, svc] of [['release', 'express'], ['story', 'rapid'], ['story', 'local']]) {
+    const plain = ride(order, svc);
+    assert.deepEqual(ride(order, svc, { added: new Set(IGNORED) }), plain);
+    assert.deepEqual(ride(order, svc, { added: new Set() }), plain);
+    assert.deepEqual(plain.added, []);
+    assert.ok(plain.stops.every(s => !s.added) && plain.skipped.every(s => !s.added));
+  }
+  assert.deepEqual(ride('release', 'rapid', { added: new Set([TOWER.nightShift, TOWER.fresh]) }), ride('release', 'rapid'), 'Rapid stops, on the Rapid');
+  assert.deepEqual(ride('release', 'local', { added: new Set([TOWER.recap]) }).stops.find(s => s.stop.id === TOWER.recap).counted, false, 'on the Local a recap stays a skippable extra');
+});
+
+test('a recap added back is counted, offered to Planning and still to ride on the card, whoever rides', () => {
+  const it = ride('release', 'rapid', { list: new Map(), added: new Set([TOWER.recap]) }), recap = it.stops.find(s => s.stop.id === TOWER.recap);
+  assert.deepEqual([recap.added, recap.counted, recap.card, recap.slot], [true, true, 'todo', 'absent']);
+  assert.ok(it.planning.includes(TOWER.recap));
+  assert.deepEqual([it.stops.length, it.episodes, it.minutes], [8, 29, 830]); // the Rapid's 28 episodes and 806 minutes, plus 1 x 24
+});
+
+test('the stops added back are left as they were', () => {
+  const added = new Set([TOWER.recap, 424242]);
+  ride('story', 'express', { added });
+  assert.deepEqual([...added], [TOWER.recap, 424242]);
+});
+
+test('why a stop is skipped: a sentence for each reason its service gives, with nothing about the story', () => {
+  const express = ride('release', 'express').skipped.map(s => [NAME[s.stop.id], s.reason]);
+  assert.deepEqual(express, [
+    ['staticSpecial', 'A side story on 3% as many lists as the main show, so most riders skip it.'],
+    ['nightShift', 'A side story on 40% as many lists as the main show. Express keeps to the main story.'],
+    ['recap', 'A recap of earlier episodes.'],
+    ['digest', 'Looks like a compilation of the TV series: on 4% as many lists as the main show.'],
+    ['shorts', 'A short extra, 8 minutes an episode.'],
+    ['archive', 'A side story with no list count to judge it by.'],
+    ['fresh', 'A new side story: too early to tell how many fans watch it.'],
+    ['upcoming', 'A side story that isn\'t out yet.'],
+  ]);
+  assert.deepEqual(ride('story', 'rapid').skipped.map(s => s.reason), [express[0][1], express[2][1], express[3][1], express[4][1], express[5][1]], 'the same reasons on the Rapid');
+  const side = (level, why) => skipReason({ role: 'side', svc: { level, why } });
+  assert.equal(side('local', 'lists vs main show: <1%'), 'A side story on under 1% as many lists as the main show, so most riders skip it.');
+  assert.equal(side('local', 'chibi comedy short'), 'A chibi comedy short.');
+  assert.equal(side('local', '12-minute extra'), 'A short extra, 12 minutes an episode.');
+  assert.equal(skipReason({ role: 'main', svc: { level: 'local', why: 'inferred compilation; lists vs main show: <1%' } }), 'Looks like a compilation of the TV series: on under 1% as many lists as the main show.');
+  assert.equal(side('local', 'something new'), 'Something new.', 'a reason it doesn\'t know is said as it is');
+  assert.equal(side('local', undefined), 'Not on this service.');
+});
+
+test('the stops a link adds back: whole ids, each once, at most 120, and nothing else', () => {
+  assert.deepEqual(readAdded('9806,9810'), [9806, 9810]);
+  assert.deepEqual(readAdded('9810,9806,9810'), [9810, 9806], 'each once');
+  for (const bad of [null, undefined, '', ',', 'abc', '0', '007', '-5', '1e3', '9.5', ' 9806', '9806 ', '9806;9810', '0x10', '99999999999', '2147483648'])
+    assert.deepEqual(readAdded(bad), [], JSON.stringify(bad));
+  assert.deepEqual(readAdded('2147483647'), [2147483647]);
+  assert.deepEqual(readAdded('x,9806,,9806,abc,9810,'), [9806, 9810], 'what is malformed goes, the rest stays');
+  assert.equal(readAdded(Array.from({ length: 200 }, (_, i) => i + 1).join(',')).length, 120);
+  assert.equal(writeAdded([9810, 9806, 12]), '12,9806,9810');
+  assert.equal(writeAdded(new Set()), '');
+  assert.deepEqual(readAdded(writeAdded(new Set([9810, 9806]))), [9806, 9810]);
 });
 
 // ---- small made-up lines ----------------------------------------------------------------------------------------
