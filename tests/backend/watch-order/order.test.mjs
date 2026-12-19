@@ -229,6 +229,36 @@ test('a film that came first keeps its place, and so does a version of a series 
   assert.deepEqual(services(341, side)[342], { role: 'side', level: 'local', why: 'lists vs main show: 3%' });
 });
 
+test('a TV special on the chain that clears the Rapid cut is main story, as a finale AniList files as a special is', () => {
+  // Iron Wall: two TV seasons, then the ending in two specials an hour or more each
+  const line = [
+    m(501, 'TV', 2013, { SEQUEL: [502] }, 1000),
+    m(502, 'TV', 2020, { PREQUEL: [501], SEQUEL: [503] }, 600),
+    { ...on(m(503, 'SPECIAL', 2023, { PREQUEL: [502], SEQUEL: [504] }, 240), 3), duration: 61 },
+    { ...on(m(504, 'SPECIAL', 2023, { PREQUEL: [503] }, 160), 11), duration: 85 },
+  ];
+  assert.deepEqual(services(501, line), {
+    501: { role: 'main', level: 'express' }, 502: { role: 'main', level: 'express' },
+    503: { role: 'main', level: 'express' }, 504: { role: 'main', level: 'express' },
+  });
+  // one special after a season, on 14, 15 and 16% as many lists as the main show
+  const after = (popularity, extra = {}) => services(511, [m(511, 'TV', 2013, { SEQUEL: [512] }, 1000), { ...on(m(512, 'SPECIAL', 2016, { PREQUEL: [511] }, popularity), 6), duration: 45, ...extra }])[512];
+  assert.deepEqual(after(140), { role: 'side', level: 'local', why: 'lists vs main show: 14%' });
+  assert.deepEqual(after(150), { role: 'main', level: 'express' });
+  assert.deepEqual(after(160), { role: 'main', level: 'express' });
+  // what still keeps one off the main story: a short or chibi extra, one not out yet, no count, a summary link
+  assert.deepEqual(after(400, { duration: 12 }), { role: 'side', level: 'local', why: '12-minute extra' });
+  assert.deepEqual(after(400, { tags: [{ name: 'Chibi' }] }), { role: 'side', level: 'local', why: 'chibi comedy short' });
+  assert.deepEqual(after(400, { status: 'NOT_YET_RELEASED' }), { role: 'side', level: 'rapid', why: 'not out yet' });
+  assert.deepEqual(after(null), { role: 'side', level: 'local', why: 'list count unknown' });
+  const summary = [m(521, 'TV', 2013, { SEQUEL: [522], SUMMARY: [522] }, 1000), { ...on(m(522, 'SPECIAL', 2016, { PREQUEL: [521] }, 400), 6), duration: 100 }];
+  assert.deepEqual(services(521, summary)[522], { role: 'recap', level: 'local', why: 'recap of earlier episodes' });
+  // only a special: an OVA on the chain is an extra and rides the Rapid on its count; so does a special off the chain
+  assert.deepEqual(after(400, { format: 'OVA' }), { role: 'side', level: 'rapid', why: 'lists vs main show: 40%' });
+  const off = [m(531, 'TV', 2013, { SIDE_STORY: [532] }, 1000), { ...on(m(532, 'SPECIAL', 2016, { PARENT: [531] }, 400), 6), duration: 45 }];
+  assert.deepEqual(services(531, off)[532], { role: 'side', level: 'rapid', why: 'lists vs main show: 40%' });
+});
+
 test('junctions hang spin-offs and other versions off the stop they branch from', async () => {
   const { junctions } = await import('../../../web/js/backend/watch-order/order.js');
   const st = (id, year, edges = []) => ({ id, startDate: { year }, relations: { edges: edges.map(([relationType, node]) => ({ relationType, node: { id: node } })) } });

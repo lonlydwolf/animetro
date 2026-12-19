@@ -101,7 +101,7 @@ export function classify(rootId: number, { media, want, expanded }: Graph, { adu
   const stops: Stop[] = [], transfers: Stop[] = [];
   for (const m of all) {
     const rel = inbound.get(m.id)!;
-    if (chain.has(m.id)) m.role = chainRole(m, rel);
+    if (chain.has(m.id)) m.role = chainRole(m, rel, anchor);
     else if (rel.has('SUMMARY') || rel.has('COMPILATION')) m.role = 'recap';
     else if (want.get(m.id)) m.role = 'side';
     else m.role = rel.has('ALTERNATIVE') ? 'Alternate version' : 'Spin-off';
@@ -113,17 +113,23 @@ export function classify(rootId: number, { media, want, expanded }: Graph, { adu
 }
 
 /**
- * What a stop on the prequel/sequel chain is, from the relation types other stops link to it with (`into`). Shared by
- * classify() and My map, so a stop rides the same service on both.
+ * What a stop on the prequel/sequel chain is, from the relation types other stops link to it with (`into`) and the
+ * line's main show. Shared by classify() and My map, so a stop rides the same service on both.
  */
-export function chainRole(m: Stop, into: ReadonlySet<MediaRelation>): 'main' | 'recap' | 'side' {
+export function chainRole(m: Stop, into: ReadonlySet<MediaRelation>, anchor: Pick<Media, 'popularity'> | null | undefined): 'main' | 'recap' | 'side' {
   const recap = into.has('SUMMARY') || into.has('COMPILATION');
   // a format AniList hasn't filled in yet (upcoming sequels) still counts as main story
   if (!m.format) return 'main';
   // AniList chains theatrical summaries of a series as sequels too; one it also lists as a summary or compilation is
   // a recap, however many lists it is on (in 41 franchises, 10 of 10 such films were). A TV season stays a season.
   if (MAIN_FORMATS.has(m.format)) return recap && m.format !== 'TV' && m.format !== 'TV_SHORT' ? 'recap' : 'main';
-  return recap ? 'recap' : 'side';
+  if (recap) return 'recap';
+  // AniList files some endings as TV specials (an hour or more each). One on the chain that is on enough lists to ride
+  // the Rapid as an extra is the story itself. A short or chibi one stays an extra, and so does one not out yet or
+  // without a count, which nothing can judge
+  const lists = reachOf(m, anchor);
+  const story = m.format === 'SPECIAL' && m.status !== 'NOT_YET_RELEASED' && lists !== null && lists >= REACH && !short(m);
+  return story ? 'main' : 'side';
 }
 
 /**
@@ -146,8 +152,8 @@ export function versionOf(m: Stop, others: Iterable<Stop>): number | undefined {
 // AniList doesn't say who has both on their list, so the wording never claims it.
 // A side stop on 15% as many lists as the main show still rides the Rapid. Tried on 41 franchises: the extras most
 // fans watch (a standalone series film, a liked prequel OVA) sat at 13-21% and the skippable ones below 12%, so a
-// quarter left most of the first on the Local. The same cut ends the fresh rule below: a new extra under it rides the
-// Rapid anyway, one already past it rides by its count.
+// quarter left most of the first on the Local. The same cut ends the fresh rule below (a new extra under it rides the
+// Rapid anyway, one already past it rides by its count) and makes a TV special on the chain main story (chainRole()).
 const REACH = .15;
 // months: newer entries haven't collected list adds yet, so popularity can't judge them. Kept short because real
 // story movies get added fast (Chainsaw Man's Reze movie: 250k lists within a year; the JJK compilation: 2%)
@@ -155,11 +161,17 @@ const FRESH = 6;
 export interface Service { level: Level; why?: string }
 // A count AniList left out or sent as null is unknown, not zero: only a number is a measurement (0 included).
 const count = (n: number | null | undefined): number | null => (typeof n === 'number' && Number.isFinite(n) && n >= 0 ? n : null);
-export function service(m: Stop, anchor: Pick<Media, 'popularity'> | null | undefined, now: Date = new Date()): Service {
+// How many lists a stop is on next to the main show. null when either count is unknown or the main show has none to
+// compare with: no evidence either way. Not capped: an extra can be on more lists than the main show (150%, not 100%)
+function reachOf(m: Pick<Media, 'popularity'>, anchor: Pick<Media, 'popularity'> | null | undefined): number | null {
   const own = count(m.popularity), base = count(anchor?.popularity);
-  // null when either count is unknown or the main show has none to compare with: no evidence either way. Not capped:
-  // an extra can be on more lists than the main show, and the reason shows the real ratio (150%, not 100%)
-  const reach = own !== null && base ? own / base : null;
+  return own !== null && base ? own / base : null;
+}
+// a chibi comedy short or an extra of 15 minutes or less: what it is decides, not how many lists it is on
+const chibi = (m: Stop): boolean => !!m.tags?.some(t => t.name === 'Chibi');
+const short = (m: Stop): boolean => chibi(m) || (!!m.duration && m.duration <= 15 && m.format !== 'TV');
+export function service(m: Stop, anchor: Pick<Media, 'popularity'> | null | undefined, now: Date = new Date()): Service {
+  const reach = reachOf(m, anchor);
   // short, as a stop's tag doesn't wrap on a phone
   const share = reach === null ? '' : `lists vs main show: ${reach < .01 ? '<1%' : `${Math.round(reach * 100)}%`}`;
   const s = m.startDate || {};
@@ -178,8 +190,8 @@ export function service(m: Stop, anchor: Pick<Media, 'popularity'> | null | unde
   // not out yet: hardly anyone has it on their list, so popularity says nothing
   if (m.status === 'NOT_YET_RELEASED') return { level: 'rapid', why: 'not out yet' };
   if (fresh && (reach === null || reach < REACH)) return { level: 'rapid', why: 'new, too early to judge' };
-  if (m.tags?.some(t => t.name === 'Chibi')) return { level: 'local', why: 'chibi comedy short' };
-  if (m.duration && m.duration <= 15 && m.format !== 'TV') return { level: 'local', why: `${m.duration}-minute extra` };
+  if (chibi(m)) return { level: 'local', why: 'chibi comedy short' };
+  if (short(m)) return { level: 'local', why: `${m.duration}-minute extra` };
   // an extra rides the Rapid only on a count that shows it; with none it stays on the Local, as before, but says why
   if (reach === null) return { level: 'local', why: 'list count unknown' };
   return { level: reach >= REACH ? 'rapid' : 'local', why: share };
