@@ -262,13 +262,17 @@ for (const [path, change, save] of [['/index.html', [ID.planned, { status: 'PLAN
     const page = await signIn('rider', left(change));
     world.fail('anilist', { status: 500, match: r => !r.mutation && !!r.fields?.includes('Viewer') });
     await page.goto(path);
-    await expect.poll(() => guard.requests('anilist', r => !r.mutation).length).toBeGreaterThan(0);
-    await page.waitForTimeout(500);
+    // the page gave up on its one read (AniList's 500 is not asked again), and nothing else was asked that could find out
+    await expect(page.locator('#page .empty')).toHaveText('AniList returned an empty response.');
+    expect(guard.requests('anilist', r => !r.mutation)).toHaveLength(1);
     await expect(notice(page)).toHaveCount(0);
     expect(await kept(page)).toBe(1);
   });
 }
 
+// The answer to a question about your list has reached the page: gql() keeps it in the tab's cache right before it hands
+// it on, and Rapid rating decides then, with nothing awaited in between, whether it settles anything.
+const answered = page => page.evaluate(() => Object.keys(sessionStorage).some(k => k.startsWith('animetro.q.p.') && sessionStorage.getItem(k).includes('"list":')));
 test('the account changing while Rapid rating\'s list is on its way: neither account is told, and the change stays open', async ({ signIn, context, world }) => {
   world.accounts.rider.entries.get(9508).score = 7;
   const page = await signIn('rider', spent(SCORE));
@@ -283,8 +287,9 @@ test('the account changing while Rapid rating\'s list is on its way: neither acc
   await tab.evaluate(t => localStorage.setItem('animetro.token', t), world.accounts.other.token);
   // and only once it knows (WebKit can take a while to show one page what another stored)
   await expect.poll(() => page.evaluate(() => localStorage.getItem('animetro.token'))).toBe(world.accounts.other.token);
+  expect(await answered(page)).toBe(false);
   held.release();
-  await page.waitForTimeout(500);
+  await expect.poll(() => answered(page)).toBe(true);
   await expect(notice(page)).toHaveCount(0);
   expect(await kept(page)).toBe(1);
 });
