@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { crawl, classify, service } from '../../../web/js/backend/watch-order/order.js';
 import { buildItinerary, episodeCount, episodeLength, episodesSeen, skipReason, readAdded, writeAdded } from '../../../web/js/backend/watch-order/itinerary.js';
 import { makeShows, NOW } from '../../support/catalog.mjs';
-import { addSignalTower, addHugeFranchise, airSignalTower, riderHistory, asAnswer, TOWER, HUB } from '../../support/watch-order.mjs';
+import { addSignalTower, addHugeFranchise, airSignalTower, riderHistory, asAnswer, TOWER, HUB, HUB_SIDE } from '../../support/watch-order.mjs';
 
 const NOW_MS = new Date(NOW).getTime(), DAY = 864e5;
 const NAME = Object.fromEntries(Object.entries(TOWER).map(([k, id]) => [id, k]));
@@ -31,12 +31,13 @@ const states = it => it.stops.map(s => s.card).join(' ');
 const at = it => Object.fromEntries(it.stops.filter(s => s.junctions.length).map(s => [NAME[s.stop.id], s.junctions.map(j => `${NAME[j.media.id]} ${j.kind}${j.earlier ? ' earlier' : ''}`)]));
 
 // tests/e2e/watch-order.spec.mjs's table: stops counted and not out yet ("coming"), episodes, minutes, minutes ridden,
-// % ridden, episodes left. Signal Tower III and Relay Point aren't out, so count for nothing; on the Local, Tower Recap
+// % ridden, episodes left, and the counted stops whose length is assumed (Signal Tower II and Zero, and on the Local
+// Archive Reel too). Signal Tower III and Relay Point aren't out, so count for nothing; on the Local, Tower Recap
 // (Completed, 1 x 24) counts like any other stop.
 const TOTALS = {
-  express: { stops: 3, coming: 1, episodes: 25, minutes: 676, ridden: 408, progress: 60, left: 8, days: 3, omitted: 8 },
-  rapid: { stops: 5, coming: 2, episodes: 28, minutes: 806, ridden: 408, progress: 51, left: 11, days: 4, omitted: 5 },
-  local: { stops: 10, coming: 2, episodes: 38, minutes: 1021, ridden: 456, progress: 45, left: 19, days: 7, omitted: 0 },
+  express: { stops: 3, coming: 1, episodes: 25, minutes: 676, ridden: 408, progress: 60, left: 8, days: 3, omitted: 8, estimated: ['tower2', 'zero'] },
+  rapid: { stops: 5, coming: 2, episodes: 28, minutes: 806, ridden: 408, progress: 51, left: 11, days: 4, omitted: 5, estimated: ['tower2', 'zero'] },
+  local: { stops: 10, coming: 2, episodes: 38, minutes: 1021, ridden: 456, progress: 45, left: 19, days: 7, omitted: 0, estimated: ['tower2', 'zero', 'archive'] },
 };
 // each view's stops, "You are here", the share card, + Planning offered (`absent`: a stop not out yet keeps its own),
 // what Add all asks about (`plan`: only stops out already), and junctions (as the e2e rows have them)
@@ -91,6 +92,10 @@ for (const [view, want] of Object.entries(VIEWS)) {
     assert.equal(it.ridden.minutes, t.ridden);
     assert.equal(it.left.minutes, t.minutes - t.ridden);
     assert.equal(it.progress, t.progress);
+    assert.deepEqual(it.stops.filter(s => s.guessed === 'length').map(s => NAME[s.stop.id]).sort(), [...t.estimated].sort());
+    assert.ok(it.stops.every(s => s.guessed !== 'episodes'));
+    assert.deepEqual([it.estimated, it.unknown, it.partial], [t.estimated.length, 0, false], 'estimated lengths: about, not partial');
+    assert.equal(it.ridden.estimated, true, 'Signal Tower II, 5 x 24 assumed, is ridden in part');
     assert.equal(it.left.episodes, t.left);
     assert.equal(it.left.out, t.left, 'nothing is still airing');
     assert.deepEqual(it.toAir, { episodes: 0, stops: 0 });
@@ -138,6 +143,11 @@ test('missing runtimes and counts: what the line assumes is said, and counted as
   assert.deepEqual(basis('archive'), [1, 'anilist', 24, 'assumed']);
   assert.deepEqual(basis('tower3'), [0, 'unreleased', 24, 'assumed']);
   assert.deepEqual(basis('upcoming'), [0, 'unreleased', 24, 'anilist'], 'not out yet: its planned 4 episodes are not counted');
+  const guessed = Object.fromEntries(it.stops.map(s => [NAME[s.stop.id], s.guessed]));
+  assert.deepEqual(guessed, {
+    tower: null, staticSpecial: null, nightShift: null, recap: null, tower2: 'length', digest: null, shorts: null, zero: 'length',
+    archive: 'length', fresh: null, upcoming: null, tower3: null, // not out yet: counted for nothing, so nothing guessed
+  });
 });
 
 test('an empty history: no progress or next stop, every stop offered + Planning; Add all has the recap, not what isn\'t out', () => {
@@ -197,8 +207,24 @@ test('a franchise too big to map: the cap is carried through, and the totals are
   const local = buildItinerary({ ...huge, order: 'release', service: 'local', list: new Map(), perDay: 3, now: NOW_MS });
   assert.equal(local.capped, true);
   assert.deepEqual([local.stops.length, local.episodes, local.minutes], [120, 131, 3144]);
+  assert.deepEqual([local.partial, local.unknown, local.estimated, local.progress], [true, 0, 0, null], 'every length known, but more stops than these');
   const express = buildItinerary({ ...huge, order: 'release', service: 'express', list: new Map(), perDay: 3, now: NOW_MS });
   assert.deepEqual([express.stops.length, express.episodes, express.minutes, express.omitted.length], [1, 12, 288, 119]);
+  assert.equal(express.partial, true, 'one stop shown, still a capped line');
+  // ridden on the hub: minutes ridden, but no share of a line whose end isn't known
+  const ridden = buildItinerary({ ...huge, order: 'release', service: 'local', list: new Map([[HUB, { status: 'COMPLETED', progress: 12 }]]), perDay: 3, now: NOW_MS });
+  assert.deepEqual([ridden.history, ridden.ridden.minutes, ridden.progress], [true, 288, null]);
+});
+
+test('a huge franchise with lengths missing: partial and estimated at once', async () => {
+  const big = makeShows();
+  addHugeFranchise(big, 130);
+  for (const id of [HUB_SIDE, HUB_SIDE + 1]) big.get(id).duration = null; // two platforms with no length on AniList
+  const huge = await line(big, HUB);
+  const it = buildItinerary({ ...huge, order: 'release', service: 'local', list: new Map([[HUB_SIDE, { status: 'COMPLETED', progress: 1 }]]), perDay: 3, now: NOW_MS });
+  assert.deepEqual([it.capped, it.partial, it.estimated, it.unknown], [true, true, 2, 0]);
+  assert.deepEqual([it.episodes, it.minutes], [131, 3144], 'the same guesses: 24 minutes an episode');
+  assert.deepEqual([it.ridden.minutes, it.ridden.estimated, it.progress], [24, true, null]);
 });
 
 // ---- stops added back -------------------------------------------------------------------------------------------
@@ -366,6 +392,8 @@ test('a line with no minutes yet: no progress to share, no next stop, nothing le
   const soon = stop({ status: 'NOT_YET_RELEASED', episodes: 12 }), unknown = stop({ episodes: null, format: 'OVA' });
   const it = plain([soon, unknown], new Map([[soon.id, { status: 'PLANNING', progress: 0 }]]));
   assert.deepEqual([it.episodes, it.minutes, it.left.episodes, it.progress, it.here, it.history], [0, 0, 0, null, -1, true]);
+  assert.deepEqual(it.stops.map(s => s.guessed), [null, 'episodes'], 'not out yet guesses nothing; no count is a guess');
+  assert.deepEqual([it.unknown, it.estimated, it.partial], [1, 0, true]);
   assert.deepEqual(it.arrival, { perDay: 3, days: 0, at: NOW_MS });
   assert.equal(states(it), 'soon todo');
   assert.deepEqual(it.count, { stops: 1, coming: 1 });
@@ -519,4 +547,41 @@ test('no stop on this service: nothing shown, everything omitted, no years', () 
   const it = plain([side], new Map(), { service: 'express' });
   assert.deepEqual([it.stops.length, it.omitted.length, it.years, it.here, it.progress], [0, 1, null, -1, null]);
   assert.deepEqual(it.omitted.map(o => o.why), ['chibi comedy short']);
+});
+
+// ---- how far the totals rest on guesses ----------------------------------------------------------------------------
+test('an assumed length: the stop says so, and the ride time and share of it are estimates; the totals stay whole', () => {
+  const known = stop(), guess = stop({ duration: null }), movie = stop({ format: 'MOVIE', episodes: null, duration: null });
+  const it = plain([known, guess, movie], new Map([[known.id, { status: 'COMPLETED', progress: 12 }]]));
+  assert.deepEqual(it.stops.map(s => [s.guessed, s.length, s.lengthFrom]), [[null, 24, 'anilist'], ['length', 24, 'assumed'], ['length', 100, 'assumed']], 'the same guesses: 24 minutes, 100 for a movie');
+  assert.deepEqual([it.estimated, it.unknown, it.partial], [2, 0, false]);
+  assert.deepEqual([it.minutes, it.ridden.minutes, it.ridden.estimated, it.progress], [12 * 24 * 2 + 100, 288, false, 43], 'what was ridden has a known length: 288 of 676');
+  const part = plain([known, guess], new Map([[guess.id, { status: 'CURRENT', progress: 3 }]]));
+  assert.deepEqual([part.ridden.minutes, part.ridden.estimated, part.progress], [72, true, 13]);
+});
+
+test('an unknown episode count: the stop says so, the totals are partial, and there is no share of them', () => {
+  const show = stop(), noCount = stop({ status: 'HIATUS', episodes: null, format: 'TV' });
+  const it = plain([show, noCount], new Map([[show.id, { status: 'COMPLETED', progress: 12 }], [noCount.id, { status: 'CURRENT', progress: 4 }]]));
+  assert.deepEqual(it.stops.map(s => [s.episodes, s.episodesFrom, s.guessed]), [[12, 'anilist', null], [0, 'unknown', 'episodes']]);
+  assert.deepEqual([it.unknown, it.estimated, it.partial, it.capped], [1, 0, true, false]);
+  assert.deepEqual([it.episodes, it.minutes, it.ridden.minutes, it.progress], [12, 288, 288, null]);
+  assert.deepEqual([it.left.episodes, it.arrival.days], [0, 0], 'nothing counted is left, though more may be out');
+});
+
+test('an unknown count beside a stop still airing: partial, and arrival is when the rider is caught up at the earliest', () => {
+  const airing = stop({ status: 'RELEASING', episodes: 12, nextAiringEpisode: { episode: 8, timeUntilAiring: 3600 } });
+  const noCount = stop({ status: 'RELEASING', episodes: null, nextAiringEpisode: null });
+  const it = plain([airing, noCount], new Map([[airing.id, { status: 'CURRENT', progress: 1 }]]));
+  assert.deepEqual(it.stops.map(s => [s.guessed, s.aired]), [[null, 7], ['episodes', null]]);
+  assert.deepEqual([it.partial, it.unknown, it.left.out, it.toAir.episodes, it.arrival.days], [true, 1, 6, 5, 2]);
+  assert.equal(it.progress, null);
+});
+
+test('zero minutes: nothing estimated or partial, and no share without minutes; one stop counts as one', () => {
+  const soon = stop({ status: 'NOT_YET_RELEASED', duration: null });
+  const none = plain([soon], new Map([[soon.id, { status: 'PLANNING', progress: 0 }]]));
+  assert.deepEqual([none.minutes, none.estimated, none.unknown, none.partial, none.progress, none.history], [0, 0, 0, false, null, true]);
+  const one = plain([stop()], new Map());
+  assert.deepEqual([one.count.stops, one.estimated, one.partial, one.minutes], [1, 0, false, 288]);
 });
