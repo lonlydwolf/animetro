@@ -87,14 +87,27 @@ export function classify(rootId: number, { media, want, expanded }: Graph, { adu
   const stops: Stop[] = [], transfers: Stop[] = [];
   for (const m of all) {
     const rel = inbound.get(m.id)!;
-    // a format AniList hasn't filled in yet (upcoming sequels) still counts as main story
-    if (chain.has(m.id) && (MAIN_FORMATS.has(m.format ?? '') || !m.format)) m.role = 'main';
+    if (chain.has(m.id)) m.role = chainRole(m, rel);
     else if (rel.has('SUMMARY') || rel.has('COMPILATION')) m.role = 'recap';
-    else if (want.get(m.id) || chain.has(m.id)) m.role = 'side';
+    else if (want.get(m.id)) m.role = 'side';
     else m.role = rel.has('ALTERNATIVE') ? 'Alternate version' : 'Spin-off';
     (ROLE[m.role] ? stops : transfers).push(m);
   }
   return { stops, transfers, anchor };
+}
+
+/**
+ * What a stop on the prequel/sequel chain is, from the relation types other stops link to it with (`into`). Shared by
+ * classify() and My map, so a stop rides the same service on both.
+ */
+export function chainRole(m: Stop, into: ReadonlySet<MediaRelation>): 'main' | 'recap' | 'side' {
+  const recap = into.has('SUMMARY') || into.has('COMPILATION');
+  // a format AniList hasn't filled in yet (upcoming sequels) still counts as main story
+  if (!m.format) return 'main';
+  // AniList chains theatrical summaries of a series as sequels too; one it also lists as a summary or compilation is
+  // a recap, however many lists it is on (in 41 franchises, 10 of 10 such films were). A TV season stays a season.
+  if (MAIN_FORMATS.has(m.format)) return recap && m.format !== 'TV' && m.format !== 'TV_SHORT' ? 'recap' : 'main';
+  return recap ? 'recap' : 'side';
 }
 
 // ---- train services: which stops most people skip ---------------------------

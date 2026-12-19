@@ -145,6 +145,49 @@ test('a new extra below the Rapid cut rides it anyway, and one above it is judge
   assert.deepEqual(service(fresh(100, { startDate: { year: 2026, month: 6 } }), anchor, now), { level: 'rapid', why: 'new, too early to judge' });
 });
 
+// A whole line as a finished crawl leaves it (every stop fetched, followed and walked), and what each stop becomes.
+const graphOf = stops => ({ media: new Map(stops.map(s => [s.id, s])), want: new Map(stops.map(s => [s.id, true])), expanded: new Set(stops.map(s => s.id)) });
+const services = (root, stops, now = new Date(2026, 10, 6)) => {
+  const { stops: out, anchor } = classify(root, graphOf(stops));
+  return Object.fromEntries(out.map(s => [s.id, { role: s.role, ...service(s, anchor, now) }]));
+};
+const on = (stop, month, extra = {}) => ({ ...stop, status: 'FINISHED', startDate: { ...stop.startDate, month }, ...extra });
+
+test('a film chained as a sequel that AniList also lists as a summary or compilation is a recap', () => {
+  // Deepwell: a TV series, two theatrical summaries of it chained between it and the story film that follows
+  const line = [
+    m(101, 'TV', 2017, { SUMMARY: [102, 103], SEQUEL: [102] }, 400000),
+    on(m(102, 'MOVIE', 2019, { PREQUEL: [101], SEQUEL: [103] }, 42000), 1),
+    on(m(103, 'MOVIE', 2019, { PREQUEL: [102], SEQUEL: [104] }, 47000), 1),
+    on(m(104, 'MOVIE', 2020, { PREQUEL: [103] }, 168000), 1),
+  ];
+  assert.deepEqual(services(101, line), {
+    101: { role: 'main', level: 'express' },
+    102: { role: 'recap', level: 'local', why: 'recap of earlier episodes' },
+    103: { role: 'recap', level: 'local', why: 'recap of earlier episodes' },
+    104: { role: 'main', level: 'express' },
+  }, 'on 10.5% and 11.8% as many lists, above the cut for a film on few lists');
+  // a compilation the same, and an ONA too
+  const ona = [m(111, 'TV', 2017, { COMPILATION: [112], SEQUEL: [112] }, 1000), m(112, 'ONA', 2019, { PREQUEL: [111] }, 500)];
+  assert.deepEqual(services(111, ona)[112], { role: 'recap', level: 'local', why: 'recap of earlier episodes' });
+  // linked as a summary by a stop that was never walked (a transfer): not evidence, as for recaps off the chain
+  const leaf = { ...graphOf([m(121, 'TV', 2017, { SEQUEL: [122] }, 1000), m(122, 'MOVIE', 2019, { PREQUEL: [121] }, 500), m(123, 'TV', 2018, { SUMMARY: [122] })]) };
+  leaf.expanded.delete(123);
+  assert.equal(classify(121, leaf).stops.find(s => s.id === 122).role, 'main');
+});
+
+test('a TV season stays main story whatever links to it, and a recap film not out yet is still a recap', () => {
+  const tv = [m(131, 'TV', 2017, { SUMMARY: [132], SEQUEL: [132] }, 1000), m(132, 'TV', 2019, { PREQUEL: [131] }, 50)];
+  assert.deepEqual(services(131, tv)[132], { role: 'main', level: 'express' });
+  const short = [m(141, 'TV', 2017, { SUMMARY: [142], SEQUEL: [142] }, 1000), m(142, 'TV_SHORT', 2019, { PREQUEL: [141] }, 50)];
+  assert.deepEqual(services(141, short)[142], { role: 'main', level: 'express' });
+  const soon = [m(151, 'TV', 2017, { SUMMARY: [152], SEQUEL: [152] }, 1000), { ...m(152, 'MOVIE', 2027, { PREQUEL: [151] }, 20), status: 'NOT_YET_RELEASED' }];
+  assert.deepEqual(services(151, soon)[152], { role: 'recap', level: 'local', why: 'recap of earlier episodes' }, 'AniList\'s link says what it is, out or not');
+  // a format AniList hasn't filled in yet stays main story, as before
+  const blank = [m(161, 'TV', 2017, { SUMMARY: [162], SEQUEL: [162] }, 1000), { ...m(162, null, 2027, { PREQUEL: [161] }), status: 'NOT_YET_RELEASED' }];
+  assert.equal(services(161, blank)[162].role, 'main');
+});
+
 test('junctions hang spin-offs and other versions off the stop they branch from', async () => {
   const { junctions } = await import('../../../web/js/backend/watch-order/order.js');
   const st = (id, year, edges = []) => ({ id, startDate: { year }, relations: { edges: edges.map(([relationType, node]) => ({ relationType, node: { id: node } })) } });
