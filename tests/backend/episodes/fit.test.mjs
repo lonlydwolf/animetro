@@ -16,7 +16,7 @@ const planning = [{ progress: 0, media: show(4, { averageScore: 90 }) }, { progr
   { progress: 0, media: show(6, { averageScore: 80 }) }, { progress: 0, media: show(7, { averageScore: 75 }) }];
 
 test('what is left of a show, and when it is the last episode', () => {
-  assert.deepEqual(remaining({ progress: 11, media: show(1) }), { out: 12, left: 1, airing: false, unknown: false, last: true, more: true, minutes: 24 });
+  assert.deepEqual(remaining({ progress: 11, media: show(1) }), { out: 12, left: 1, airing: false, unknown: false, last: true, more: true, minutes: 24, length: 24, estimated: false });
   assert.equal(remaining({ progress: 5, media: airing }).left, 0, 'caught up with an airing show');
   assert.equal(remaining({ progress: 3, media: airing }).last, false, 'airing shows have no last episode');
 });
@@ -47,7 +47,7 @@ test('nothing fits a too-short budget; a movie fits whole or not at all', () => 
 test('an airing show with no schedule on AniList: aired count unknown, never "all watched" or "all ready"', () => {
   const noSchedule = extra => show(8, { status: 'RELEASING', episodes: null, nextAiringEpisode: null, ...extra });
   const unknown = remaining({ progress: 3, media: noSchedule() });
-  assert.deepEqual(unknown, { out: null, left: 0, airing: true, unknown: true, last: false, more: true, minutes: 0 });
+  assert.deepEqual(unknown, { out: null, left: 0, airing: true, unknown: true, last: false, more: true, minutes: 0, length: 24, estimated: false });
   const counted = remaining({ progress: 3, media: noSchedule({ episodes: 12 }) });
   assert.equal(counted.left, 0, 'a known final count is not a count of episodes out');
   assert.ok(counted.airing && counted.unknown && counted.more, 'still airing, and +1 stays open');
@@ -78,4 +78,15 @@ test('a length AniList doesn\'t have: the same guess (24 minutes, 100 for a movi
   assert.equal(known.estimated, 0, 'every length known: nothing estimated');
   assert.ok(known.picks.every(x => !x.estimated));
   assert.deepEqual(fit(5, riding, planning), { picks: [], used: 0, estimated: 0 });
+});
+
+test('what is left of a show with no length on AniList: the same guess, and it says the minutes are one', () => {
+  const tv = remaining({ progress: 4, media: show(13, { duration: null }) });
+  assert.deepEqual([tv.left, tv.length, tv.minutes, tv.estimated], [8, 24, 192, true]);
+  const movie = remaining({ progress: 0, media: show(14, { format: 'MOVIE', episodes: 1, duration: null }) });
+  assert.deepEqual([movie.left, movie.length, movie.minutes, movie.estimated], [1, 100, 100, true]);
+  const known = remaining({ progress: 4, media: show(15, { duration: 45 }) });
+  assert.deepEqual([known.length, known.minutes, known.estimated], [45, 360, false], 'AniList\'s length: nothing estimated');
+  const done = remaining({ progress: 12, media: show(16, { duration: null }) });
+  assert.deepEqual([done.minutes, done.estimated], [0, false], 'nothing left: no minutes to guess');
 });
