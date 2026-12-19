@@ -40,6 +40,52 @@ test('the last episode completes the show, and it leaves the platform', async ({
   expect(world.writes).toEqual([{ account: 'test_rider', mediaId: ID.last, status: 'COMPLETED', progress: 12 }]);
 });
 
+// A completed show's card leaves Ready to watch (last episodes first: One Stop Before Dawn, then Terminus, then Harbor
+// of Small Gods). Focus goes to the card after it, else the one before, else the heading of what follows; the status
+// message still says what happened.
+const byKeyboard = async (page, id, control) => {
+  await card(page, id).locator(control).focus();
+  await page.keyboard.press('Enter');
+  await expect(card(page, id)).toHaveCount(0);
+};
+test('completing a show from the keyboard moves focus to the next card in Ready to watch', async ({ signIn }) => {
+  const page = await open(await signIn('rider'));
+  await byKeyboard(page, ID.last, '[data-plus]');
+  await expect(card(page, ID.lantern3).locator('.ride-title')).toBeFocused();
+  await expect(page.getByRole('status')).toHaveText('End of the line! One Stop Before Dawn completed.');
+});
+
+test('completing the last card in Ready to watch moves focus to the one before it', async ({ signIn, world }) => {
+  const { entries } = world.accounts.rider;
+  entries.delete(ID.lantern3);
+  entries.get(ID.harbor).progress = 12; // every episode watched, still on Watching: Mark completed, after the last episode
+  const page = await open(await signIn('rider'));
+  await byKeyboard(page, ID.harbor, '[data-complete]');
+  await expect(card(page, ID.last).locator('.ride-title')).toBeFocused();
+  await expect(page.getByRole('status')).toHaveText('End of the line! Harbor of Small Gods completed.');
+});
+
+test('completing the only show ready to watch moves focus to the heading that follows', async ({ signIn, world }) => {
+  const { entries } = world.accounts.rider;
+  entries.delete(ID.lantern3);
+  entries.delete(ID.harbor);
+  const page = await open(await signIn('rider'));
+  await byKeyboard(page, ID.last, '[data-plus]');
+  await expect(page.getByRole('heading', { name: 'Ready to watch' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Waiting at the platform' })).toBeFocused();
+});
+
+test('focus moved elsewhere while a completed card leaves stays where it was put', async ({ signIn }) => {
+  const page = await open(await signIn('rider'));
+  const search = page.getByRole('searchbox', { name: 'Find a series' });
+  await card(page, ID.last).locator('[data-plus]').focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('status')).toHaveText('End of the line! One Stop Before Dawn completed.');
+  await search.focus(); // during the card's exit
+  await expect(card(page, ID.last)).toHaveCount(0);
+  await expect(search).toBeFocused();
+});
+
 test('a save AniList turns away is not retried and can be pressed again', async ({ signIn, world, guard }) => {
   const page = await open(await signIn('rider'));
   world.rateLimit('anilist', { match: saves, seconds: 1 });

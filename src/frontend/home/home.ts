@@ -11,7 +11,7 @@ import { toast, fail } from '../shell/messages.js';
 import { remaining, fit, ago, nextDeparture, type NextDeparture, type Remaining } from '../../backend/episodes/index.js';
 import { chime, soundOn, setSound } from '../shell/chime.js';
 import { recapOn, setRecap } from '../episodes/recap.js';
-import { holdFocus, refocus } from './focus.js';
+import { holdFocus, refocus, type FocusHold } from './focus.js';
 import { refreshes } from './refresh.js';
 import { changes, openChanges, saveChecked, setsEntry, nextEpisode, markCompleted, watchingLists, watchPending, type Fields, type Settled, type Unconfirmed, type WatchEntry, type WatchLists } from '../../backend/library/index.js';
 import { checkEntry, describeEntry, foundOut, mayBe, notSaved, alsoFound, overtaken } from '../library/plan.js';
@@ -184,16 +184,16 @@ function render(): void {
       </div></section>` : ''}
 
     ${ready.length ? `<section>
-      <div class="section-head"><h2>Ready to watch</h2></div>
+      <div class="section-head"><h2 id="ready-h" tabindex="-1">Ready to watch</h2></div>
       <div class="rides">${ready.map(ride).join('')}</div></section>` : ''}
 
     ${waiting.length ? `<section>
-      <div class="section-head"><h2>Waiting at the platform</h2><a href="departures.html">Full board</a></div>
+      <div class="section-head"><h2 id="waiting-h" tabindex="-1">Waiting at the platform</h2><a href="departures.html">Full board</a></div>
       <p class="hint">${waiting.some(x => x.r.unknown) ? 'These are the next episodes on their way. Shows with no schedule on AniList may have new ones out already.' : "You're caught up. These are the next episodes on their way."}</p>
       <div class="rides">${waiting.map(ride).join('')}</div></section>` : ''}
 
     ${paused.length ? `<section>
-      <div class="section-head"><h2>Paused at the platform</h2><span class="hint" style="margin:0">${paused.length} waiting for you</span></div>
+      <div class="section-head"><h2 id="paused-h" tabindex="-1">Paused at the platform</h2><span class="hint" style="margin:0">${paused.length} waiting for you</span></div>
       <div class="paused">${paused.slice(0, 8).map(e => `
         <a class="paused-stop${nsfw(e.media)}" href="anime.html?id=${e.media.id}&recap=1" style="--c:${tint(e.media, 'var(--platform)')}">
           <img src="${cover(e.media)}" alt="" loading="lazy">
@@ -204,11 +204,11 @@ function render(): void {
     ${!riding.length ? `<section><p class="empty">Start something from <a href="foryou.html">For you</a> or <a href="search.html">Discover</a>, and it will show up here.</p></section>` : ''}
 
     ${dep ? `<section id="plan"${budget >= 10 ? '' : ' hidden'}>
-      <div class="section-head"><h2>Got some time?</h2></div>
+      <div class="section-head"><h2 id="plan-h" tabindex="-1">Got some time?</h2></div>
       <p class="hint">Animetro fills the time you picked from what you're watching (closest to finishing first), then the best-rated shows on your Planning list.</p>
       <div id="fit"></div>
     </section>` : `<section>
-      <div class="section-head"><h2>Got some time?</h2></div>
+      <div class="section-head"><h2 id="plan-h" tabindex="-1">Got some time?</h2></div>
       <p class="hint">Pick how long you have. Animetro fills it from what you're watching (closest to finishing first), then the best-rated shows on your Planning list.</p>${chips()}
       <div id="fit"></div>
     </section>`}`;
@@ -298,6 +298,19 @@ function focusKey(el: Element): string | null {
   return null;
 }
 
+// A card that leaves Home (its show completed) takes the focused control with it. Focus goes to the card after it, else
+// the one before (by title, which every card has), else the heading of its section or of the next one there is. Read
+// just before the redraw. Focus moved meanwhile stays where it was put, or comes back to that control after the redraw.
+const HEADINGS = ['#ready-h', '#waiting-h', '#paused-h', '#plan-h'];
+function leaving(hold: FocusHold, id: number): string[] {
+  const card = page.querySelector(`.ride[data-id="${id}"]`);
+  const at = (el: Element | null | undefined): string[] => (el instanceof HTMLElement && el.matches('.ride') ? [`.ride[data-id="${el.dataset['id']}"] .ride-title`] : []);
+  const own = HEADINGS.findIndex(h => card?.closest('section')?.querySelector(h));
+  const near = [...at(card?.nextElementSibling), ...at(card?.previousElementSibling), ...HEADINGS.slice(Math.max(0, own))];
+  const to = hold.settle(focusKey, near);
+  return to.length ? [...to, ...near] : to; // a control you moved to on the leaving card goes with it
+}
+
 page.addEventListener('click', ev => void clicked(ev));
 // A show's buttons sit on its own card and, when it's the one suggested, on the Next departure card. Focus goes back to
 // the card that was used: the show's own, or the Next departure, whichever show that suggests by then.
@@ -350,14 +363,13 @@ async function clicked(ev: Event): Promise<void> {
       e.updatedAt = r.saved.get(m.id)?.updatedAt ?? Math.floor(Date.now() / 1000); // just watched: the most recent now
       if (finished) {
         const kept = card.matches('.dep'); // the Next departure stays (with the next show), so focus stays in it
-        if (!kept) hold.drop();
         chime('done');
         toast(`End of the line! ${title(m)} completed.`);
         page.querySelector(`.ride[data-id="${m.id}"]`)?.classList.add('arrived');
         // the card stays locked through its exit: a second click here would log past the final episode
         setTimeout(() => {
+          const to = kept ? hold.settle(focusKey, ['.dep [data-plus]', '.dep a', '.ride-title']) : leaving(hold, m.id);
           riding = riding.filter(x => x !== e);
-          const to = kept ? hold.settle(focusKey, ['.dep [data-plus]', '.dep a', '.ride-title']) : [];
           pending.delete(m.id);
           render();
           refocus(page, to);
