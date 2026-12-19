@@ -116,7 +116,7 @@ test('omitted stops keep their order and the reason their service gives', () => 
     ['staticSpecial', 'local', 'lists vs main show: 3%'],
     ['nightShift', 'rapid', 'lists vs main show: 40%'],
     ['recap', 'local', 'recap of earlier episodes'],
-    ['digest', 'local', 'inferred compilation; lists vs main show: 4%'],
+    ['digest', 'local', 'few lists vs main show: 4%'],
     ['shorts', 'local', '8-minute extra'],
     ['archive', 'local', 'list count unknown'],
     ['fresh', 'rapid', 'new, too early to judge'],
@@ -311,7 +311,7 @@ test('why a stop is skipped: a sentence for each reason its service gives, with 
     ['staticSpecial', 'A side story on 3% as many lists as the main show, so most riders skip it.'],
     ['nightShift', 'A side story on 40% as many lists as the main show. Express keeps to the main story.'],
     ['recap', 'A recap of earlier episodes.'],
-    ['digest', 'Looks like a compilation of the TV series: on 4% as many lists as the main show.'],
+    ['digest', 'Linked to the main story, but on only 4% as many lists as the main show.'],
     ['shorts', 'A short extra, 8 minutes an episode.'],
     ['archive', 'A side story with no list count to judge it by.'],
     ['fresh', 'A new side story: too early to tell how many fans watch it.'],
@@ -322,7 +322,9 @@ test('why a stop is skipped: a sentence for each reason its service gives, with 
   assert.equal(side('local', 'lists vs main show: <1%'), 'A side story on under 1% as many lists as the main show, so most riders skip it.');
   assert.equal(side('local', 'chibi comedy short'), 'A chibi comedy short.');
   assert.equal(side('local', '12-minute extra'), 'A short extra, 12 minutes an episode.');
-  assert.equal(skipReason({ role: 'main', svc: { level: 'local', why: 'inferred compilation; lists vs main show: <1%' } }), 'Looks like a compilation of the TV series: on under 1% as many lists as the main show.');
+  const main = why => skipReason({ role: 'main', svc: { level: 'local', why } });
+  assert.equal(main('few lists vs main show: <1%'), 'Linked to the main story, but on only under 1% as many lists as the main show.');
+  assert.equal(main('film version of a series on this line'), 'A film version of a series on this line, made after it.');
   assert.equal(side('local', 'something new'), 'Something new.', 'a reason it doesn\'t know is said as it is');
   assert.equal(side('local', undefined), 'Not on this service.');
 });

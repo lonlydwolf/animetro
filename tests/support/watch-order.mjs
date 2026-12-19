@@ -12,7 +12,7 @@
 //   9801  Signal Tower          TV       2018-01    12 x 24     200000      (anchor)             main, Express
 //   9802  Signal Tower II       TV       2020-01    12 x -      150000      sequel of 9801       main, Express
 //   9803  Signal Tower Zero     MOVIE    2022-07     - x -       90000      prequel of 9801      main, Express (45%)
-//   9804  Signal Tower Digest   MOVIE    2021-04     1 x 95       8000      sequel of 9802       main, Local: compilation (4%)
+//   9804  Signal Tower Digest   MOVIE    2021-04     1 x 95       8000      sequel of 9802       main, Local: few lists (4%)
 //   9805  Signal Tower III      TV       2027-01, not out yet     30000      sequel of 9804       main, Express
 //   9806  Night Shift           OVA      2019-04     2 x 30      80000      side story of 9802   Rapid (40%)
 //   9807  Static Special        SPECIAL  2018-10     1 x 24       6000      side story of 9801   Local (3%)

@@ -197,7 +197,9 @@ export function skipReason(m: Pick<LineStop, 'role' | 'svc'>): string {
   const share = /lists vs main show: (<?\d+%)$/.exec(why)?.[1]?.replace('<', 'under ');
   const lists = share && `on ${share} as many lists as the main show`;
   if (m.role === 'recap') return 'A recap of earlier episodes.';
-  if (why.startsWith('inferred compilation')) return `Looks like a compilation of the TV series${lists ? `: ${lists}` : ''}.`;
+  // linked as part of the main story, but on few lists: what it is, the count can't say
+  if (why.startsWith('few lists')) return `Linked to the main story, but on ${lists ? `only ${share} as many lists as the main show` : 'few lists'}.`;
+  if (why === 'film version of a series on this line') return 'A film version of a series on this line, made after it.';
   if (why === 'not out yet') return 'A side story that isn\'t out yet.';
   if (why === 'new, too early to judge') return 'A new side story: too early to tell how many fans watch it.';
   if (why === 'chibi comedy short') return 'A chibi comedy short.';

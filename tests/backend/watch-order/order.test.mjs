@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { crawl, classify, storyOrder, byDate, service, MAX_STOPS } from '../../../web/js/backend/watch-order/order.js';
 
 const m = (id, format, year, rel = {}, popularity = 100) => ({
-  id, format, popularity, isAdult: false, startDate: { year, month: 1, day: 1 },
+  id, format, popularity, isAdult: false, startDate: { year, month: 1, day: 1 }, tags: [],
   relations: { edges: Object.entries(rel).flatMap(([type, ids]) => ids.map(n => ({ relationType: type, node: { id: n, type: 'ANIME' } }))) },
 });
 // A tiny fake franchise: 1 and 2 are the TV series, 3 a prequel movie released later, 4 an OVA side story,
@@ -97,8 +97,8 @@ test('a measured count is evidence, zero included: 0, 80, 750 and 1500 lists aga
   const anchor = { popularity: 1000 };
   const old = (role, popularity) => ({ role, popularity, format: 'MOVIE', status: 'FINISHED', duration: 100, startDate: { year: 2012, month: 4 } });
   const now = new Date(2026, 10, 6);
-  assert.deepEqual(service(old('main', 0), anchor, now), { level: 'local', why: 'inferred compilation; lists vs main show: <1%' });
-  assert.deepEqual(service(old('main', 80), anchor, now), { level: 'local', why: 'inferred compilation; lists vs main show: 8%' });
+  assert.deepEqual(service(old('main', 0), anchor, now), { level: 'local', why: 'few lists vs main show: <1%' });
+  assert.deepEqual(service(old('main', 80), anchor, now), { level: 'local', why: 'few lists vs main show: 8%' });
   assert.deepEqual(service(old('main', 750), anchor, now), { level: 'express' });
   assert.deepEqual(service(old('side', 0), anchor, now), { level: 'local', why: 'lists vs main show: <1%' });
   assert.deepEqual(service(old('side', 80), anchor, now), { level: 'local', why: 'lists vs main show: 8%' });
@@ -110,7 +110,155 @@ test('a measured count is evidence, zero included: 0, 80, 750 and 1500 lists aga
   for (const p of [0, 80, 750, 1500]) for (const role of ['main', 'side']) {
     const { why = '' } = service(old(role, p), anchor, now);
     assert.doesNotMatch(why, /fans|viewers|audience|watched/, `${role} ${p}: ${why}`);
+    // and a count can't tell a compilation from a story film, so the reason doesn't claim either
+    assert.doesNotMatch(why, /compilation|recap|story/, `${role} ${p}: ${why}`);
   }
+});
+
+test('an extra rides the Rapid from 15% as many lists as the main show', () => {
+  const anchor = { popularity: 1000 };
+  const now = new Date(2026, 10, 6);
+  const ova = (popularity, extra = {}) => ({ role: 'side', popularity, format: 'OVA', status: 'FINISHED', duration: 25, startDate: { year: 2015, month: 4 }, ...extra });
+  // a liked film or OVA most fans watch sits at 13-21% (a standalone series film at 18%), skippable extras below 12%
+  assert.deepEqual(service(ova(140), anchor, now), { level: 'local', why: 'lists vs main show: 14%' });
+  assert.deepEqual(service(ova(150), anchor, now), { level: 'rapid', why: 'lists vs main show: 15%' });
+  assert.deepEqual(service(ova(160), anchor, now), { level: 'rapid', why: 'lists vs main show: 16%' });
+  assert.deepEqual(service(ova(149), anchor, now), { level: 'local', why: 'lists vs main show: 15%' }, 'the cut is on the count, not the rounded share');
+  assert.deepEqual(service(ova(200), anchor, now), { level: 'rapid', why: 'lists vs main show: 20%' }, 'was Local under the old 25% cut');
+  // the rules that don't need a count still come first
+  assert.deepEqual(service(ova(200, { duration: 12 }), anchor, now), { level: 'local', why: '12-minute extra' });
+  assert.deepEqual(service(ova(200, { tags: [{ name: 'Chibi' }] }), anchor, now), { level: 'local', why: 'chibi comedy short' });
+});
+
+test('a new extra below the Rapid cut rides it anyway, and one above it is judged by its count', () => {
+  const anchor = { popularity: 1000 };
+  const now = new Date(2026, 10, 6);
+  const fresh = (popularity, extra = {}) => ({ role: 'side', popularity, format: 'MOVIE', status: 'FINISHED', duration: 90, startDate: { year: 2026, month: 8 }, ...extra });
+  assert.deepEqual(service(fresh(100), anchor, now), { level: 'rapid', why: 'new, too early to judge' });
+  assert.deepEqual(service(fresh(149), anchor, now), { level: 'rapid', why: 'new, too early to judge' });
+  assert.deepEqual(service(fresh(null), anchor, now), { level: 'rapid', why: 'new, too early to judge' });
+  // already past the cut: on the Rapid by its count, which says more than "too early"
+  assert.deepEqual(service(fresh(200), anchor, now), { level: 'rapid', why: 'lists vs main show: 20%' });
+  assert.deepEqual(service(fresh(400), anchor, now), { level: 'rapid', why: 'lists vs main show: 40%' });
+  // six months on, the same count is judged like any other
+  assert.deepEqual(service(fresh(100, { startDate: { year: 2026, month: 5 } }), anchor, now), { level: 'local', why: 'lists vs main show: 10%' });
+  assert.deepEqual(service(fresh(100, { startDate: { year: 2026, month: 6 } }), anchor, now), { level: 'rapid', why: 'new, too early to judge' });
+});
+
+// A whole line as a finished crawl leaves it (every stop fetched, followed and walked), and what each stop becomes.
+const graphOf = stops => ({ media: new Map(stops.map(s => [s.id, s])), want: new Map(stops.map(s => [s.id, true])), expanded: new Set(stops.map(s => s.id)) });
+const services = (root, stops, now = new Date(2026, 10, 6)) => {
+  const { stops: out, anchor } = classify(root, graphOf(stops));
+  return Object.fromEntries(out.map(s => [s.id, { role: s.role, ...service(s, anchor, now) }]));
+};
+const on = (stop, month, extra = {}) => ({ ...stop, status: 'FINISHED', startDate: { ...stop.startDate, month }, ...extra });
+
+test('a film chained as a sequel that AniList also lists as a summary or compilation is a recap', () => {
+  // Deepwell: a TV series, two theatrical summaries of it chained between it and the story film that follows
+  const line = [
+    m(101, 'TV', 2017, { SUMMARY: [102, 103], SEQUEL: [102] }, 400000),
+    on(m(102, 'MOVIE', 2019, { PREQUEL: [101], SEQUEL: [103] }, 42000), 1),
+    on(m(103, 'MOVIE', 2019, { PREQUEL: [102], SEQUEL: [104] }, 47000), 1),
+    on(m(104, 'MOVIE', 2020, { PREQUEL: [103] }, 168000), 1),
+  ];
+  assert.deepEqual(services(101, line), {
+    101: { role: 'main', level: 'express' },
+    102: { role: 'recap', level: 'local', why: 'recap of earlier episodes' },
+    103: { role: 'recap', level: 'local', why: 'recap of earlier episodes' },
+    104: { role: 'main', level: 'express' },
+  }, 'on 10.5% and 11.8% as many lists, above the cut for a film on few lists');
+  // a compilation the same, and an ONA too
+  const ona = [m(111, 'TV', 2017, { COMPILATION: [112], SEQUEL: [112] }, 1000), m(112, 'ONA', 2019, { PREQUEL: [111] }, 500)];
+  assert.deepEqual(services(111, ona)[112], { role: 'recap', level: 'local', why: 'recap of earlier episodes' });
+  // linked as a summary by a stop that was never walked (a transfer): not evidence, as for recaps off the chain
+  const leaf = { ...graphOf([m(121, 'TV', 2017, { SEQUEL: [122] }, 1000), m(122, 'MOVIE', 2019, { PREQUEL: [121] }, 500), m(123, 'TV', 2018, { SUMMARY: [122] })]) };
+  leaf.expanded.delete(123);
+  assert.equal(classify(121, leaf).stops.find(s => s.id === 122).role, 'main');
+});
+
+test('a TV season stays main story whatever links to it, and a recap film not out yet is still a recap', () => {
+  const tv = [m(131, 'TV', 2017, { SUMMARY: [132], SEQUEL: [132] }, 1000), m(132, 'TV', 2019, { PREQUEL: [131] }, 50)];
+  assert.deepEqual(services(131, tv)[132], { role: 'main', level: 'express' });
+  const short = [m(141, 'TV', 2017, { SUMMARY: [142], SEQUEL: [142] }, 1000), m(142, 'TV_SHORT', 2019, { PREQUEL: [141] }, 50)];
+  assert.deepEqual(services(141, short)[142], { role: 'main', level: 'express' });
+  const soon = [m(151, 'TV', 2017, { SUMMARY: [152], SEQUEL: [152] }, 1000), { ...m(152, 'MOVIE', 2027, { PREQUEL: [151] }, 20), status: 'NOT_YET_RELEASED' }];
+  assert.deepEqual(services(151, soon)[152], { role: 'recap', level: 'local', why: 'recap of earlier episodes' }, 'AniList\'s link says what it is, out or not');
+  // a format AniList hasn't filled in yet stays main story, as before
+  const blank = [m(161, 'TV', 2017, { SUMMARY: [162], SEQUEL: [162] }, 1000), { ...m(162, null, 2027, { PREQUEL: [161] }), status: 'NOT_YET_RELEASED' }];
+  assert.equal(services(161, blank)[162].role, 'main');
+});
+
+test('a film AniList lists as another version of a series on the line, made after it, is a film version: Local', () => {
+  // Lamplight: a TV series, two films that are another version of it a year later, chained into the story film after
+  const line = [
+    on(m(201, 'TV', 2011, { ALTERNATIVE: [202, 203], SEQUEL: [204] }, 300000), 1),
+    on(m(202, 'MOVIE', 2012, { ALTERNATIVE: [201], SEQUEL: [203] }, 50000), 10, { startDate: { year: 2012, month: 10, day: 6 } }),
+    on(m(203, 'MOVIE', 2012, { PREQUEL: [202], SEQUEL: [204] }, 49000), 10, { startDate: { year: 2012, month: 10, day: 13 } }),
+    on(m(204, 'MOVIE', 2013, { PREQUEL: [203, 201] }, 110000), 10),
+  ];
+  const film = { role: 'main', level: 'local', why: 'film version of a series on this line' };
+  assert.deepEqual(services(201, line), { 201: { role: 'main', level: 'express' }, 202: film, 203: film, 204: { role: 'main', level: 'express' } },
+    'on 16.7% and 16.3% as many lists, linked from either side');
+  const { stops } = classify(201, graphOf(line));
+  assert.deepEqual(stops.filter(s => s.versionOf).map(s => [s.id, s.versionOf]), [[202, 201], [203, 201]], 'which series it is a version of');
+});
+
+test('a film that came first keeps its place, and so does a version of a series off the line, or one not out yet', () => {
+  // Ember Blade: the film came out first and AniList lists the TV cut made from it a year later as another version
+  const ember = [
+    on(m(301, 'TV', 2019, { SEQUEL: [302] }, 1000000), 4),
+    on(m(302, 'MOVIE', 2020, { PREQUEL: [301], SEQUEL: [303], ALTERNATIVE: [303] }, 500000), 10),
+    on(m(303, 'TV', 2021, { PREQUEL: [302], ALTERNATIVE: [302], SEQUEL: [304] }, 370000), 10),
+    on(m(304, 'TV', 2021, { PREQUEL: [303] }, 300000), 12),
+  ];
+  assert.deepEqual(Object.values(services(301, ember)).map(s => s.level), ['express', 'express', 'express', 'express']);
+  // a sequel film, then a new TV series AniList links to it as another version: the film is first, so it stays
+  const bridge = [on(m(311, 'TV', 2002, { SEQUEL: [312] }, 750000), 10), on(m(312, 'MOVIE', 2015, { PREQUEL: [311], SEQUEL: [313], ALTERNATIVE: [313] }, 100000), 8), on(m(313, 'TV', 2017, { PREQUEL: [312] }, 230000), 4)];
+  assert.equal(services(311, bridge)[312].level, 'express');
+  // another version of an older adaptation that isn't on the main line: not a film version of this line's series
+  const remake = [on(m(321, 'TV', 2015, { SEQUEL: [322], ALTERNATIVE: [323] }, 1000), 4), on(m(322, 'MOVIE', 2018, { PREQUEL: [321], ALTERNATIVE: [323] }, 300), 4), on(m(323, 'TV', 2005, { ALTERNATIVE: [321, 322] }, 200), 4)];
+  assert.deepEqual(services(321, remake)[322], { role: 'main', level: 'express' });
+  const late = (film, extra = {}) => [on(m(331, 'TV', 2015, { SEQUEL: [332], ALTERNATIVE: [332] }, 1000), 4), { ...on(m(332, film, 2018, { PREQUEL: [331] }, 300), 4), ...extra }];
+  assert.deepEqual(services(331, late('MOVIE', { status: 'NOT_YET_RELEASED' }))[332], { role: 'main', level: 'express' }, 'not out yet: its date may still move');
+  assert.deepEqual(services(331, late('MOVIE', { startDate: { year: 2015, month: 4, day: 1 } }))[332], { role: 'main', level: 'express' }, 'out the same day: not after it');
+  assert.deepEqual(services(331, late('MOVIE', { startDate: {} }))[332], { role: 'main', level: 'express' }, 'no date to compare');
+  assert.deepEqual(services(331, late('ONA'))[332], { role: 'main', level: 'express' }, 'only a film');
+  assert.deepEqual(services(331, late('MOVIE'))[332], { role: 'main', level: 'local', why: 'film version of a series on this line' });
+  // a film off the chain that is another version is an extra, judged by its count as before
+  const side = [on(m(341, 'TV', 2013, { ALTERNATIVE: [342], SIDE_STORY: [342] }, 1000), 4), on(m(342, 'MOVIE', 2014, { PARENT: [341] }, 30), 11)];
+  assert.deepEqual(services(341, side)[342], { role: 'side', level: 'local', why: 'lists vs main show: 3%' });
+});
+
+test('a TV special on the chain that clears the Rapid cut is main story, as a finale AniList files as a special is', () => {
+  // Iron Wall: two TV seasons, then the ending in two specials an hour or more each
+  const line = [
+    m(501, 'TV', 2013, { SEQUEL: [502] }, 1000),
+    m(502, 'TV', 2020, { PREQUEL: [501], SEQUEL: [503] }, 600),
+    { ...on(m(503, 'SPECIAL', 2023, { PREQUEL: [502], SEQUEL: [504] }, 240), 3), duration: 61 },
+    { ...on(m(504, 'SPECIAL', 2023, { PREQUEL: [503] }, 160), 11), duration: 85 },
+  ];
+  assert.deepEqual(services(501, line), {
+    501: { role: 'main', level: 'express' }, 502: { role: 'main', level: 'express' },
+    503: { role: 'main', level: 'express' }, 504: { role: 'main', level: 'express' },
+  });
+  // one special after a season, on 14, 15 and 16% as many lists as the main show
+  const after = (popularity, extra = {}) => services(511, [m(511, 'TV', 2013, { SEQUEL: [512] }, 1000), { ...on(m(512, 'SPECIAL', 2016, { PREQUEL: [511] }, popularity), 6), duration: 45, ...extra }])[512];
+  assert.deepEqual(after(140), { role: 'side', level: 'local', why: 'lists vs main show: 14%' });
+  assert.deepEqual(after(150), { role: 'main', level: 'express' });
+  assert.deepEqual(after(160), { role: 'main', level: 'express' });
+  // what still keeps one off the main story: a short or chibi extra, one not out yet, no count, a summary link
+  assert.deepEqual(after(400, { duration: 12 }), { role: 'side', level: 'local', why: '12-minute extra' });
+  assert.deepEqual(after(400, { tags: [{ name: 'Chibi' }] }), { role: 'side', level: 'local', why: 'chibi comedy short' });
+  assert.deepEqual(after(400, { status: 'NOT_YET_RELEASED' }), { role: 'side', level: 'rapid', why: 'not out yet' });
+  assert.deepEqual(after(null), { role: 'side', level: 'local', why: 'list count unknown' });
+  // tags not sent (My map doesn't ask for them): nothing rules out a chibi short, so it rides by its count as an extra
+  assert.deepEqual(after(400, { tags: undefined }), { role: 'side', level: 'rapid', why: 'lists vs main show: 40%' });
+  const summary = [m(521, 'TV', 2013, { SEQUEL: [522], SUMMARY: [522] }, 1000), { ...on(m(522, 'SPECIAL', 2016, { PREQUEL: [521] }, 400), 6), duration: 100 }];
+  assert.deepEqual(services(521, summary)[522], { role: 'recap', level: 'local', why: 'recap of earlier episodes' });
+  // only a special: an OVA on the chain is an extra and rides the Rapid on its count; so does a special off the chain
+  assert.deepEqual(after(400, { format: 'OVA' }), { role: 'side', level: 'rapid', why: 'lists vs main show: 40%' });
+  const off = [m(531, 'TV', 2013, { SIDE_STORY: [532] }, 1000), { ...on(m(532, 'SPECIAL', 2016, { PARENT: [531] }, 400), 6), duration: 45 }];
+  assert.deepEqual(services(531, off)[532], { role: 'side', level: 'rapid', why: 'lists vs main show: 40%' });
 });
 
 test('junctions hang spin-offs and other versions off the stop they branch from', async () => {

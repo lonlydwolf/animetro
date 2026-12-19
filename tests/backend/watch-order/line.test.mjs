@@ -69,6 +69,6 @@ test('getLine: a sequel movie without a list count keeps its place on Express, a
   assert.deepEqual(await svc(1000, null), { level: 'express' }, 'the movie\'s count unknown');
   assert.deepEqual(await svc(null, 80), { level: 'express' }, 'the series\' count unknown');
   assert.deepEqual(await svc(1000, 750), { level: 'express' });
-  assert.deepEqual(await svc(1000, 80), { level: 'local', why: 'inferred compilation; lists vs main show: 8%' });
-  assert.deepEqual(await svc(1000, 0), { level: 'local', why: 'inferred compilation; lists vs main show: <1%' });
+  assert.deepEqual(await svc(1000, 80), { level: 'local', why: 'few lists vs main show: 8%' });
+  assert.deepEqual(await svc(1000, 0), { level: 'local', why: 'few lists vs main show: <1%' });
 });

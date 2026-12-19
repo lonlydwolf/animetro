@@ -45,7 +45,7 @@ test('each stop\'s train service and the reason it gives', async () => {
   const svc = Object.fromEntries(stops.map(m => [NAME[m.id], service(m, anchor, new Date(NOW))]));
   assert.deepEqual(svc, {
     tower: { level: 'express' }, tower2: { level: 'express' }, zero: { level: 'express' }, tower3: { level: 'express' },
-    digest: { level: 'local', why: 'inferred compilation; lists vs main show: 4%' },
+    digest: { level: 'local', why: 'few lists vs main show: 4%' },
     nightShift: { level: 'rapid', why: 'lists vs main show: 40%' },
     upcoming: { level: 'rapid', why: 'not out yet' },
     fresh: { level: 'rapid', why: 'new, too early to judge' },
