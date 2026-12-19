@@ -1,5 +1,6 @@
-// Franchises for the watch-order tests only. A test adds one to its own world (world.shows, an account's entries), so
-// nothing else in the catalogue changes: other pages, searches and pictures never see these shows. All invented.
+// Franchises for the watch-order tests only (the line page, and My map where it must agree with it). A test adds one
+// to its own world (world.shows, an account's entries), so nothing else in the catalogue changes: other pages,
+// searches and pictures never see these shows. All invented.
 //
 // Signal Tower is built so that each choice the line page makes shows up in what it draws:
 //   - release and story order differ: Signal Tower Zero is a prequel film released after the second season, and the
@@ -83,6 +84,34 @@ export function addSignalTower(shows) {
   relate(s.tower, 'SIDE_STORY', gone);
   for (const x of [s.nightShift, s.shorts, s.upcoming, s.fresh]) relate(s.tower2, 'SIDE_STORY', x, 'PARENT');
   relate(s.shorts, 'SPIN_OFF', s.spin, 'PARENT');
+  for (const x of Object.values(s)) shows.set(x.id, x);
+  return s;
+}
+
+/**
+ * Night Ferry, for the stops that only their tags decide, so My map and the line page can be held to the same services:
+ *
+ *   id    title                    format   start    eps x min   list count   linked from            comes out as
+ *   9701  Night Ferry              TV       2016-01   12 x 24      100000      (anchor)               main, Express
+ *   9702  Night Ferry II           TV       2018-01   12 x 24       80000      sequel of 9701         main, Express
+ *   9703  Night Ferry: Last Light  SPECIAL  2019-10    2 x 60       20000      sequel of 9702         main, Express: the finale (20%)
+ *   9704  Night Ferry Minis        OVA      2017-07    4 x 20       22000      side story of 9701     Local: chibi comedy short (22%)
+ *   9705  Harbor Lights            OVA      2017-04    1 x 30       30000      side story of 9702     Rapid (30%)
+ */
+export const FERRY = { ferry: 9701, ferry2: 9702, finale: 9703, minis: 9704, harbor: 9705 };
+export function addNightFerry(shows) {
+  const t = shows.get(ID.lantern), F = FERRY;
+  const s = {
+    ferry: make(t, F.ferry, 'Night Ferry', { format: 'TV', season: 'WINTER', year: 2016, episodes: 12, duration: 24, popularity: 100000 }),
+    ferry2: make(t, F.ferry2, 'Night Ferry II', { format: 'TV', season: 'WINTER', year: 2018, episodes: 12, duration: 24, popularity: 80000 }),
+    finale: make(t, F.finale, 'Night Ferry: Last Light', { format: 'SPECIAL', season: 'FALL', year: 2019, episodes: 2, duration: 60, popularity: 20000 }),
+    minis: make(t, F.minis, 'Night Ferry Minis', { format: 'OVA', season: 'SUMMER', year: 2017, episodes: 4, duration: 20, popularity: 22000, tags: ['Chibi', 'Trains'] }),
+    harbor: make(t, F.harbor, 'Harbor Lights', { format: 'OVA', season: 'SPRING', year: 2017, episodes: 1, duration: 30, popularity: 30000 }),
+  };
+  relate(s.ferry, 'SEQUEL', s.ferry2, 'PREQUEL');
+  relate(s.ferry2, 'SEQUEL', s.finale, 'PREQUEL');
+  relate(s.ferry, 'SIDE_STORY', s.minis, 'PARENT');
+  relate(s.ferry2, 'SIDE_STORY', s.harbor, 'PARENT');
   for (const x of Object.values(s)) shows.set(x.id, x);
   return s;
 }

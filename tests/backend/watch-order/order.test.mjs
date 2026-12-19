@@ -251,7 +251,7 @@ test('a TV special on the chain that clears the Rapid cut is main story, as a fi
   assert.deepEqual(after(400, { tags: [{ name: 'Chibi' }] }), { role: 'side', level: 'local', why: 'chibi comedy short' });
   assert.deepEqual(after(400, { status: 'NOT_YET_RELEASED' }), { role: 'side', level: 'rapid', why: 'not out yet' });
   assert.deepEqual(after(null), { role: 'side', level: 'local', why: 'list count unknown' });
-  // tags not sent (My map doesn't ask for them): nothing rules out a chibi short, so it rides by its count as an extra
+  // tags missing from the answer: nothing rules out a chibi short, so it rides by its count as an extra
   assert.deepEqual(after(400, { tags: undefined }), { role: 'side', level: 'rapid', why: 'lists vs main show: 40%' });
   const summary = [m(521, 'TV', 2013, { SEQUEL: [522], SUMMARY: [522] }, 1000), { ...on(m(522, 'SPECIAL', 2016, { PREQUEL: [521] }, 400), 6), duration: 100 }];
   assert.deepEqual(services(521, summary)[522], { role: 'recap', level: 'local', why: 'recap of earlier episodes' });
