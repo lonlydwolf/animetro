@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { crawl, classify, service } from '../../../web/js/backend/watch-order/order.js';
 import { buildItinerary, episodeCount, episodeLength, episodesSeen, skipReason, readAdded, writeAdded } from '../../../web/js/backend/watch-order/itinerary.js';
 import { makeShows, NOW } from '../../support/catalog.mjs';
-import { addSignalTower, addHugeFranchise, riderHistory, asAnswer, TOWER, HUB } from '../../support/watch-order.mjs';
+import { addSignalTower, addHugeFranchise, airSignalTower, riderHistory, asAnswer, TOWER, HUB } from '../../support/watch-order.mjs';
 
 const NOW_MS = new Date(NOW).getTime(), DAY = 864e5;
 const NAME = Object.fromEntries(Object.entries(TOWER).map(([k, id]) => [id, k]));
@@ -30,40 +30,43 @@ const names = list => list.map(s => NAME[s.stop.id]);
 const states = it => it.stops.map(s => s.card).join(' ');
 const at = it => Object.fromEntries(it.stops.filter(s => s.junctions.length).map(s => [NAME[s.stop.id], s.junctions.map(j => `${NAME[j.media.id]} ${j.kind}${j.earlier ? ' earlier' : ''}`)]));
 
-// tests/e2e/watch-order.spec.mjs's table: stops, episodes, minutes, minutes ridden, % ridden, episodes left
+// tests/e2e/watch-order.spec.mjs's table: stops counted and not out yet ("coming"), episodes, minutes, minutes ridden,
+// % ridden, episodes left. Signal Tower III and Relay Point aren't out, so count for nothing; on the Local, Tower Recap
+// (Completed, 1 x 24) counts like any other stop.
 const TOTALS = {
-  express: { stops: 4, episodes: 25, minutes: 676, ridden: 408, progress: 60, left: 8, days: 3, omitted: 8 },
-  rapid: { stops: 7, episodes: 28, minutes: 806, ridden: 408, progress: 51, left: 11, days: 4, omitted: 5 },
-  local: { stops: 12, episodes: 37, minutes: 997, ridden: 432, progress: 43, left: 19, days: 7, omitted: 0 },
+  express: { stops: 3, coming: 1, episodes: 25, minutes: 676, ridden: 408, progress: 60, left: 8, days: 3, omitted: 8 },
+  rapid: { stops: 5, coming: 2, episodes: 28, minutes: 806, ridden: 408, progress: 51, left: 11, days: 4, omitted: 5 },
+  local: { stops: 10, coming: 2, episodes: 38, minutes: 1021, ridden: 456, progress: 45, left: 19, days: 7, omitted: 0 },
 };
-// each view's stops, "You are here", the share card, + Planning offered, and junctions (as the e2e rows have them)
+// each view's stops, "You are here", the share card, + Planning offered (`absent`: a stop not out yet keeps its own),
+// what Add all asks about (`plan`: only stops out already), and junctions (as the e2e rows have them)
 const VIEWS = {
   'release express': {
-    stops: ['tower', 'tower2', 'zero', 'tower3'], here: 'tower2', card: 'done here todo soon', plan: ['zero', 'tower3'],
+    stops: ['tower', 'tower2', 'zero', 'tower3'], here: 'tower2', card: 'done here todo soon', absent: ['zero', 'tower3'], plan: ['zero'],
     junctions: { tower: ['alt alt earlier'], tower2: ['spin spin'] },
   },
   'release rapid': {
     stops: ['tower', 'nightShift', 'tower2', 'zero', 'fresh', 'upcoming', 'tower3'], here: 'nightShift',
-    card: 'done here todo todo todo soon soon', plan: ['zero', 'fresh', 'upcoming', 'tower3'],
+    card: 'done here todo todo todo soon soon', absent: ['zero', 'fresh', 'upcoming', 'tower3'], plan: ['zero', 'fresh'],
     junctions: { tower: ['alt alt earlier'], tower2: ['spin spin'] },
   },
   'release local': {
     stops: ['tower', 'staticSpecial', 'nightShift', 'recap', 'tower2', 'digest', 'shorts', 'zero', 'archive', 'fresh', 'upcoming', 'tower3'], here: 'nightShift',
-    card: 'done done here done todo todo todo todo todo todo soon soon', plan: ['digest', 'shorts', 'zero', 'archive', 'fresh', 'upcoming', 'tower3'],
+    card: 'done done here done todo todo todo todo todo todo soon soon', absent: ['digest', 'shorts', 'zero', 'archive', 'fresh', 'upcoming', 'tower3'], plan: ['digest', 'shorts', 'zero', 'archive', 'fresh'],
     junctions: { tower: ['alt alt earlier'], shorts: ['spin spin'] },
   },
   'story express': {
-    stops: ['zero', 'tower', 'tower2', 'tower3'], here: 'zero', card: 'here done todo soon', plan: ['zero', 'tower3'],
+    stops: ['zero', 'tower', 'tower2', 'tower3'], here: 'zero', card: 'here done todo soon', absent: ['zero', 'tower3'], plan: ['zero'],
     junctions: { tower: ['alt alt earlier'], tower2: ['spin spin'] },
   },
   'story rapid': {
     stops: ['zero', 'tower', 'tower2', 'nightShift', 'fresh', 'upcoming', 'tower3'], here: 'zero',
-    card: 'here done todo todo todo soon soon', plan: ['zero', 'fresh', 'upcoming', 'tower3'],
+    card: 'here done todo todo todo soon soon', absent: ['zero', 'fresh', 'upcoming', 'tower3'], plan: ['zero', 'fresh'],
     junctions: { tower: ['alt alt earlier'], nightShift: ['spin spin'] },
   },
   'story local': {
     stops: ['zero', 'tower', 'staticSpecial', 'recap', 'tower2', 'nightShift', 'digest', 'shorts', 'archive', 'fresh', 'upcoming', 'tower3'], here: 'zero',
-    card: 'here done done done todo todo todo todo todo todo soon soon', plan: ['zero', 'digest', 'shorts', 'archive', 'fresh', 'upcoming', 'tower3'],
+    card: 'here done done done todo todo todo todo todo todo soon soon', absent: ['zero', 'digest', 'shorts', 'archive', 'fresh', 'upcoming', 'tower3'], plan: ['zero', 'digest', 'shorts', 'archive', 'fresh'],
     junctions: { tower: ['alt alt earlier'], shorts: ['spin spin'] },
   },
 };
@@ -75,12 +78,13 @@ for (const [view, want] of Object.entries(VIEWS)) {
     assert.equal(it.order, order);
     assert.equal(it.service, svc);
     assert.deepEqual(names(it.stops), want.stops);
-    assert.equal(it.stops.length, t.stops);
+    assert.deepEqual(it.count, { stops: t.stops, coming: t.coming });
+    assert.deepEqual(it.stops.filter(s => !s.counted).map(s => NAME[s.stop.id]), ['upcoming', 'tower3'].filter(n => want.stops.includes(n)), 'only the stops not out yet go uncounted');
     assert.equal(NAME[it.stops[it.here].stop.id], want.here);
     assert.deepEqual(it.stops.filter(s => s.here).map(s => NAME[s.stop.id]), [want.here]);
     assert.equal(states(it), want.card);
-    assert.deepEqual(it.stops.filter(s => s.slot === 'absent').map(s => NAME[s.stop.id]), want.plan, 'every unlisted stop offers + Planning');
-    assert.deepEqual(it.planning.map(id => NAME[id]), want.plan, 'Add all: the same here, as the rider has the recap on their list');
+    assert.deepEqual(it.stops.filter(s => s.slot === 'absent').map(s => NAME[s.stop.id]), want.absent, 'every unlisted stop offers + Planning');
+    assert.deepEqual(it.planning.map(id => NAME[id]), want.plan, 'Add all: those that are out already');
     assert.deepEqual(at(it), want.junctions);
     assert.equal(it.episodes, t.episodes);
     assert.equal(it.minutes, t.minutes);
@@ -88,6 +92,9 @@ for (const [view, want] of Object.entries(VIEWS)) {
     assert.equal(it.left.minutes, t.minutes - t.ridden);
     assert.equal(it.progress, t.progress);
     assert.equal(it.left.episodes, t.left);
+    assert.equal(it.left.out, t.left, 'nothing is still airing');
+    assert.deepEqual(it.toAir, { episodes: 0, stops: 0 });
+    assert.ok(it.stops.every(s => s.aired === null));
     assert.deepEqual(it.arrival, { perDay: 3, days: t.days, at: NOW_MS + t.days * DAY });
     assert.equal(it.omitted.length, t.omitted);
     assert.equal(it.stops.length + it.omitted.length, 12, 'every stop is either shown or omitted');
@@ -119,7 +126,7 @@ test('ridden in full: completed, and rewatching from episode 0, count every epis
   assert.deepEqual([stop('staticSpecial').seen, stop('staticSpecial').ridden], [1, true], 'REPEATING at 0');
   assert.deepEqual([stop('tower2').seen, stop('tower2').ridden], [5, false]);
   assert.deepEqual([stop('nightShift').seen, stop('nightShift').slot], [0, 'listed'], 'Planning is on the list, with nothing seen');
-  assert.deepEqual([stop('recap').counted, stop('recap').ridden, stop('recap').card], [false, true, 'done'], 'a ridden recap is done on the card, though never counted');
+  assert.deepEqual([stop('recap').counted, stop('recap').ridden, stop('recap').card, stop('recap').seen], [true, true, 'done', 1], 'a recap already watched counts as ridden on the Local');
 });
 
 test('missing runtimes and counts: what the line assumes is said, and counted as the page does', () => {
@@ -133,18 +140,21 @@ test('missing runtimes and counts: what the line assumes is said, and counted as
   assert.deepEqual(basis('upcoming'), [0, 'unreleased', 24, 'anilist'], 'not out yet: its planned 4 episodes are not counted');
 });
 
-test('an empty history: no progress or next stop, every stop offered + Planning, recaps left out of Add all', () => {
-  const it = ride('release', 'local', { list: new Map() });
-  assert.equal(it.history, false);
-  assert.equal(it.here, -1);
-  assert.ok(it.stops.every(s => !s.here && !s.ridden && s.slot === 'absent'));
-  assert.equal(it.progress, null);
-  assert.equal(it.ridden.minutes, 0);
-  assert.equal(it.left.episodes, 37);
-  assert.deepEqual(it.arrival, { perDay: 3, days: 13, at: NOW_MS + 13 * DAY });
-  assert.equal(states(it), 'todo todo todo recap todo todo todo todo todo todo soon soon');
-  assert.equal(it.planning.length, 11);
-  assert.ok(!it.planning.includes(TOWER.recap));
+test('an empty history: no progress or next stop, every stop offered + Planning; Add all has the recap, not what isn\'t out', () => {
+  for (const order of ['release', 'story']) {
+    const it = ride(order, 'local', { list: new Map() });
+    assert.equal(it.history, false);
+    assert.equal(it.here, -1);
+    assert.ok(it.stops.every(s => !s.here && !s.ridden && s.slot === 'absent'));
+    assert.equal(it.progress, null);
+    assert.equal(it.ridden.minutes, 0);
+    assert.equal(it.left.episodes, 38);
+    assert.deepEqual(it.arrival, { perDay: 3, days: 13, at: NOW_MS + 13 * DAY });
+    assert.equal(states(it), 'todo todo todo todo todo todo todo todo todo todo soon soon');
+    assert.equal(it.planning.length, 10);
+    assert.ok(it.planning.includes(TOWER.recap), 'on the Local a recap is a stop like any other');
+    assert.ok(!it.planning.includes(TOWER.upcoming) && !it.planning.includes(TOWER.tower3), 'not out yet');
+  }
 });
 
 test('the pace and the clock are inputs: arrival moves with them, nothing else does', () => {
@@ -161,7 +171,7 @@ test('an uncertain + Planning offers Check list and stays out of Add all; a list
   assert.equal(slot('zero'), 'uncertain');
   assert.equal(slot('tower'), 'listed', 'its entry is what the page draws');
   assert.equal(slot('fresh'), 'absent');
-  assert.deepEqual(it.planning.map(id => NAME[id]), ['fresh', 'upcoming', 'tower3']);
+  assert.deepEqual(it.planning.map(id => NAME[id]), ['fresh']);
 });
 
 test('any entry for the line, a transfer\'s included, is history: progress 0%, and the first stop is next', () => {
@@ -193,33 +203,34 @@ test('a franchise too big to map: the cap is carried through, and the totals are
 
 // ---- stops added back -------------------------------------------------------------------------------------------
 // A rider adds skipped stops back to one route and keeps the service. Worked out by hand from the e2e spec's table:
-//   Express + Night Shift (Planning, 2 x 30), Tower Recap (Completed, 1 x 24, now counted), Relay Point (not out, 0)
-//   and Archive Reel (no runtime: 1 x 24 assumed): 4 + 4 stops, 25 + 2 + 1 + 0 + 1 = 29 episodes,
+//   Express + Night Shift (Planning, 2 x 30), Tower Recap (Completed, 1 x 24, now counted), Relay Point (not out, so
+//   shown but not counted) and Archive Reel (no runtime: 1 x 24 assumed): 3 + 3 stops counted (8 shown),
+//   25 + 2 + 1 + 0 + 1 = 29 episodes,
 //   676 + 60 + 24 + 0 + 24 = 784 minutes, 408 + 24 = 432 ridden (55%), 8 + 2 + 0 + 0 + 1 = 11 left, 4 days at 3 a day
-//   Rapid + Tower Recap, Signal Tower Digest (1 x 95) and Archive Reel: 7 + 3 stops, 28 + 3 = 31 episodes,
+//   Rapid + Tower Recap, Signal Tower Digest (1 x 95) and Archive Reel: 5 + 3 stops counted (10 shown), 28 + 3 = 31 episodes,
 //   806 + 24 + 95 + 24 = 949 minutes, 432 ridden (46%), 11 + 2 = 13 left, 5 days
 // Every set also names stops the service already rides, a transfer and an id not on the line: they change nothing.
 const IGNORED = [TOWER.tower, TOWER.alt, 424242];
 const ADDED = {
-  express: { ids: [TOWER.nightShift, TOWER.recap, TOWER.upcoming, TOWER.archive, TOWER.tower2], totals: { stops: 8, episodes: 29, minutes: 784, ridden: 432, progress: 55, left: 11, days: 4 }, skipped: 8 },
-  rapid: { ids: [TOWER.recap, TOWER.digest, TOWER.archive, TOWER.nightShift], totals: { stops: 10, episodes: 31, minutes: 949, ridden: 432, progress: 46, left: 13, days: 5 }, skipped: 5 },
+  express: { ids: [TOWER.nightShift, TOWER.recap, TOWER.upcoming, TOWER.archive, TOWER.tower2], totals: { stops: 6, shown: 8, episodes: 29, minutes: 784, ridden: 432, progress: 55, left: 11, days: 4 }, skipped: 8 },
+  rapid: { ids: [TOWER.recap, TOWER.digest, TOWER.archive, TOWER.nightShift], totals: { stops: 8, shown: 10, episodes: 31, minutes: 949, ridden: 432, progress: 46, left: 13, days: 5 }, skipped: 5 },
 };
 const ADDED_VIEWS = {
   'release express': {
     stops: ['tower', 'nightShift', 'recap', 'tower2', 'zero', 'archive', 'upcoming', 'tower3'], added: ['nightShift', 'recap', 'archive', 'upcoming'],
-    here: 'nightShift', card: 'done here done todo todo todo soon soon', plan: ['zero', 'archive', 'upcoming', 'tower3'], omitted: ['staticSpecial', 'digest', 'shorts', 'fresh'],
+    here: 'nightShift', card: 'done here done todo todo todo soon soon', plan: ['zero', 'archive'], omitted: ['staticSpecial', 'digest', 'shorts', 'fresh'],
   },
   'story express': {
     stops: ['zero', 'tower', 'recap', 'tower2', 'nightShift', 'archive', 'upcoming', 'tower3'], added: ['recap', 'nightShift', 'archive', 'upcoming'],
-    here: 'zero', card: 'here done done todo todo todo soon soon', plan: ['zero', 'archive', 'upcoming', 'tower3'], omitted: ['staticSpecial', 'digest', 'shorts', 'fresh'],
+    here: 'zero', card: 'here done done todo todo todo soon soon', plan: ['zero', 'archive'], omitted: ['staticSpecial', 'digest', 'shorts', 'fresh'],
   },
   'release rapid': {
     stops: ['tower', 'nightShift', 'recap', 'tower2', 'digest', 'zero', 'archive', 'fresh', 'upcoming', 'tower3'], added: ['recap', 'digest', 'archive'],
-    here: 'nightShift', card: 'done here done todo todo todo todo todo soon soon', plan: ['digest', 'zero', 'archive', 'fresh', 'upcoming', 'tower3'], omitted: ['staticSpecial', 'shorts'],
+    here: 'nightShift', card: 'done here done todo todo todo todo todo soon soon', plan: ['digest', 'zero', 'archive', 'fresh'], omitted: ['staticSpecial', 'shorts'],
   },
   'story rapid': {
     stops: ['zero', 'tower', 'recap', 'tower2', 'nightShift', 'digest', 'archive', 'fresh', 'upcoming', 'tower3'], added: ['recap', 'digest', 'archive'],
-    here: 'zero', card: 'here done done todo todo todo todo todo soon soon', plan: ['zero', 'digest', 'archive', 'fresh', 'upcoming', 'tower3'], omitted: ['staticSpecial', 'shorts'],
+    here: 'zero', card: 'here done done todo todo todo todo todo soon soon', plan: ['zero', 'digest', 'archive', 'fresh'], omitted: ['staticSpecial', 'shorts'],
   },
 };
 for (const [view, want] of Object.entries(ADDED_VIEWS)) {
@@ -237,7 +248,7 @@ for (const [view, want] of Object.entries(ADDED_VIEWS)) {
     assert.equal(NAME[it.stops[it.here].stop.id], want.here);
     assert.equal(states(it), want.card);
     assert.deepEqual(it.planning.map(id => NAME[id]), want.plan);
-    assert.deepEqual([it.stops.length, it.episodes, it.minutes, it.ridden.minutes, it.progress, it.left.episodes], [t.stops, t.episodes, t.minutes, t.ridden, t.progress, t.left]);
+    assert.deepEqual([it.count.stops, it.stops.length, it.episodes, it.minutes, it.ridden.minutes, it.progress, it.left.episodes], [t.stops, t.shown, t.episodes, t.minutes, t.ridden, t.progress, t.left]);
     assert.equal(it.left.minutes, t.minutes - t.ridden);
     assert.deepEqual(it.arrival, { perDay: 3, days: t.days, at: NOW_MS + t.days * DAY });
   });
@@ -252,14 +263,14 @@ test('stops added back: one the service rides anyway, a transfer, an id not on t
     assert.ok(plain.stops.every(s => !s.added) && plain.skipped.every(s => !s.added));
   }
   assert.deepEqual(ride('release', 'rapid', { added: new Set([TOWER.nightShift, TOWER.fresh]) }), ride('release', 'rapid'), 'Rapid stops, on the Rapid');
-  assert.deepEqual(ride('release', 'local', { added: new Set([TOWER.recap]) }).stops.find(s => s.stop.id === TOWER.recap).counted, false, 'on the Local a recap stays a skippable extra');
+  assert.deepEqual(ride('release', 'local', { added: new Set([TOWER.recap]) }), ride('release', 'local'), 'on the Local a recap is ridden anyway');
 });
 
 test('a recap added back is counted, offered to Planning and still to ride on the card, whoever rides', () => {
   const it = ride('release', 'rapid', { list: new Map(), added: new Set([TOWER.recap]) }), recap = it.stops.find(s => s.stop.id === TOWER.recap);
   assert.deepEqual([recap.added, recap.counted, recap.card, recap.slot], [true, true, 'todo', 'absent']);
   assert.ok(it.planning.includes(TOWER.recap));
-  assert.deepEqual([it.stops.length, it.episodes, it.minutes], [8, 29, 830]); // the Rapid's 28 episodes and 806 minutes, plus 1 x 24
+  assert.deepEqual([it.count.stops, it.stops.length, it.episodes, it.minutes], [6, 8, 29, 830]); // the Rapid's 28 episodes and 806 minutes, plus 1 x 24
 });
 
 test('the stops added back are left as they were', () => {
@@ -334,8 +345,9 @@ test('airing: the episodes out so far without a total, the total when AniList ha
   assert.deepEqual(episodeCount(withTotal), { count: 12, from: 'anilist' });
   assert.deepEqual(episodeCount(premiere), { count: 0, from: 'aired' });
   const caughtUp = plain([noTotal, withTotal, premiere], new Map([[noTotal.id, { status: 'CURRENT', progress: 5 }], [withTotal.id, { status: 'CURRENT', progress: 5 }]]));
-  assert.deepEqual(caughtUp.stops.map(s => [s.seen, s.ridden, s.here]), [[5, true, false], [5, false, true], [0, false, false]]);
-  assert.deepEqual([caughtUp.episodes, caughtUp.left.episodes], [17, 7]);
+  assert.deepEqual(caughtUp.stops.map(s => [s.seen, s.ridden, s.here, s.aired]), [[5, true, false, null], [5, false, true, 5], [0, false, false, null]]);
+  assert.deepEqual([caughtUp.episodes, caughtUp.left.episodes, caughtUp.left.out], [17, 7, 0]);
+  assert.deepEqual(caughtUp.toAir, { episodes: 7, stops: 1 }, 'only a total says how many are still to air');
   // caught up with everything aired: nothing is next, though new episodes are on their way
   const all = plain([noTotal, premiere], new Map([[noTotal.id, { status: 'CURRENT', progress: 5 }]]));
   assert.equal(all.here, -1);
@@ -356,15 +368,150 @@ test('a line with no minutes yet: no progress to share, no next stop, nothing le
   assert.deepEqual([it.episodes, it.minutes, it.left.episodes, it.progress, it.here, it.history], [0, 0, 0, null, -1, true]);
   assert.deepEqual(it.arrival, { perDay: 3, days: 0, at: NOW_MS });
   assert.equal(states(it), 'soon todo');
+  assert.deepEqual(it.count, { stops: 1, coming: 1 });
   assert.deepEqual(it.planning, [unknown.id]);
 });
 
-test('a recap is a stop but never counted, never next, and never in Add all', () => {
+test('on the Local a recap counts like any other stop: in the totals, next, and in Add all; Express and Rapid skip it', () => {
   const recap = stop({ role: 'recap', svc: { level: 'local', why: 'recap of earlier episodes' } }), main = stop();
-  const it = plain([recap, main], new Map([[main.id, { status: 'CURRENT', progress: 1 }]]));
-  assert.deepEqual(it.stops.map(s => [s.counted, s.here, s.card, s.slot]), [[false, false, 'recap', 'absent'], [true, true, 'here', 'listed']]);
-  assert.deepEqual([it.episodes, it.left.episodes], [12, 11]);
+  const list = new Map([[main.id, { status: 'CURRENT', progress: 1 }]]);
+  for (const order of ['release', 'story']) {
+    const it = plain([recap, main], list, { order });
+    assert.deepEqual(it.stops.map(s => [s.counted, s.here, s.card, s.slot]), [[true, true, 'here', 'absent'], [true, false, 'todo', 'listed']]);
+    assert.deepEqual([it.count.stops, it.episodes, it.minutes, it.left.episodes, it.arrival.days], [2, 24, 576, 23, 8]);
+    assert.deepEqual(it.planning, [recap.id]);
+    for (const service of ['express', 'rapid']) {
+      const skips = plain([recap, main], list, { order, service });
+      assert.deepEqual([skips.count.stops, skips.episodes, skips.left.episodes, skips.planning], [1, 12, 11, []], service);
+      assert.deepEqual(skips.omitted.map(o => o.stop.id), [recap.id]);
+    }
+  }
+});
+
+test('a recap already watched on the Local is ridden: its episode and minutes count as seen', () => {
+  const main = stop(), recap = stop({ role: 'recap', episodes: 1, svc: { level: 'local', why: 'recap of earlier episodes' } });
+  const it = plain([main, recap], new Map([[main.id, { status: 'CURRENT', progress: 6 }], [recap.id, { status: 'COMPLETED', progress: 1 }]]));
+  assert.deepEqual(it.stops.map(s => [s.counted, s.ridden, s.here, s.card]), [[true, false, true, 'here'], [true, true, false, 'done']]);
+  assert.deepEqual([it.episodes, it.minutes, it.ridden.minutes, it.left.episodes, it.progress], [13, 312, 168, 6, 54]);
   assert.deepEqual(it.planning, []);
+});
+
+// ---- not out yet ----------------------------------------------------------------------------------------------
+test('Signal Tower: a stop not out yet is shown, keeps its own + Planning, and counts for nothing, on every service', () => {
+  for (const order of ['release', 'story']) for (const svc of ['express', 'rapid', 'local']) {
+    const it = ride(order, svc), tower3 = it.stops.find(s => s.stop.id === TOWER.tower3);
+    assert.deepEqual([tower3.counted, tower3.card, tower3.slot, tower3.here, tower3.episodes], [false, 'soon', 'absent', false, 0], `${order} ${svc}`);
+    assert.ok(!it.planning.includes(TOWER.tower3), 'not in Add all');
+    assert.equal(it.count.coming, svc === 'express' ? 1 : 2, 'the main story\'s next season stays on the Express');
+  }
+});
+
+test('a stop not out yet that is on Planning stays listed and uncounted; Relay Point added back to the Express too', () => {
+  const list = new Map([...HISTORY, [TOWER.upcoming, { status: 'PLANNING', progress: 0 }]]);
+  for (const order of ['release', 'story']) {
+    const rapid = ride(order, 'rapid', { list }), upcoming = rapid.stops.find(s => s.stop.id === TOWER.upcoming);
+    assert.deepEqual([upcoming.counted, upcoming.card, upcoming.slot, upcoming.ridden], [false, 'soon', 'listed', false]);
+    assert.deepEqual(rapid.count, { stops: 5, coming: 2 });
+    assert.deepEqual([rapid.episodes, rapid.minutes, rapid.left.episodes], [28, 806, 11], 'its 4 planned episodes count for nothing');
+    const express = ride(order, 'express', { list, added: new Set([TOWER.upcoming]) });
+    assert.deepEqual(express.count, { stops: 3, coming: 2 }, 'added back, still not counted');
+    assert.deepEqual(express.added, [TOWER.upcoming]);
+    assert.deepEqual(express.planning.map(id => NAME[id]), ['zero']);
+  }
+});
+
+// ---- still airing ----------------------------------------------------------------------------------------------
+// Signal Tower II on air (airSignalTower): 7 of its 12 episodes out, the rider at 5 of them. Of each view's episodes
+// left (TOTALS), the 5 not aired are still to air, the rest are out: Express 8 - 5 = 3 out, 1 day at 3 a day; Rapid
+// 11 - 5 = 6, 2 days; Local 19 - 5 = 14, 5 days. The totals stay those of the whole line.
+const airShows = makeShows(), airTower = addSignalTower(airShows);
+airSignalTower(airTower, { out: 7 });
+const airing = await line(airShows, TOWER.tower);
+const air = (order, service, extra = {}) => buildItinerary({ ...airing, order, service, list: HISTORY, uncertain: new Set(), perDay: 3, now: NOW_MS, ...extra });
+const OUT = { express: { out: 3, days: 1 }, rapid: { out: 6, days: 2 }, local: { out: 14, days: 5 } };
+
+for (const [view, want] of Object.entries(VIEWS)) {
+  const [order, svc] = view.split(' ');
+  test(`Signal Tower II still airing, ${view}: its whole length counts, and arrival is when the rider is caught up`, () => {
+    const it = air(order, svc), t = TOTALS[svc], o = OUT[svc], tower2 = it.stops.find(s => s.stop.id === TOWER.tower2);
+    assert.deepEqual([tower2.episodes, tower2.episodesFrom, tower2.aired, tower2.seen, tower2.counted, tower2.ridden], [12, 'anilist', 7, 5, true, false]);
+    assert.equal(tower2.stop.nextAiringEpisode.episode, 8);
+    assert.deepEqual([it.count.stops, it.episodes, it.minutes, it.ridden.minutes, it.progress], [t.stops, t.episodes, t.minutes, t.ridden, t.progress]);
+    assert.deepEqual(it.left, { episodes: t.left, minutes: t.minutes - t.ridden, out: o.out });
+    assert.deepEqual(it.toAir, { episodes: 5, stops: 1 });
+    assert.deepEqual(it.arrival, { perDay: 3, days: o.days, at: NOW_MS + o.days * DAY });
+    assert.equal(NAME[it.stops[it.here].stop.id], want.here, 'next is where it was: the rider has episodes out to see');
+    assert.equal(states(it), want.card);
+    assert.deepEqual(it.planning.map(id => NAME[id]), want.plan);
+  });
+}
+
+test('still airing, not started: a guest\'s arrival counts the episodes out, the rest are still to air', () => {
+  for (const order of ['release', 'story']) {
+    const it = air(order, 'express', { list: new Map() }), tower2 = it.stops.find(s => s.stop.id === TOWER.tower2);
+    assert.deepEqual([tower2.aired, tower2.seen, it.here], [7, 0, -1]);
+    assert.deepEqual(it.left, { episodes: 25, minutes: 676, out: 20 });
+    assert.deepEqual(it.toAir, { episodes: 5, stops: 1 });
+    assert.deepEqual(it.arrival, { perDay: 3, days: 7, at: NOW_MS + 7 * DAY });
+    assert.deepEqual(it.planning.map(id => NAME[id]), order === 'story' ? ['zero', 'tower', 'tower2'] : ['tower', 'tower2', 'zero'], 'an airing show is out: Add all offers it');
+  }
+});
+
+test('still airing, caught up: nothing out is left, next is the stop on air, and arrival is today', () => {
+  const list = new Map([...HISTORY, [TOWER.tower2, { status: 'CURRENT', progress: 7 }], [TOWER.zero, { status: 'COMPLETED', progress: 1 }]]);
+  for (const order of ['release', 'story']) {
+    const it = air(order, 'express', { list });
+    assert.deepEqual(it.left, { episodes: 5, minutes: 120, out: 0 });
+    assert.deepEqual(it.toAir, { episodes: 5, stops: 1 });
+    assert.deepEqual(it.arrival, { perDay: 3, days: 0, at: NOW_MS });
+    assert.equal(it.stops[it.here].stop.id, TOWER.tower2, 'You are here: waiting for the next episode');
+    assert.equal(it.stops.find(s => s.stop.id === TOWER.tower2).ridden, false);
+    assert.equal(it.progress, 82); // (676 - 120) / 676
+  }
+  // seen more than AniList says is out: what was seen was out, and only the rest is still to air
+  const ahead = air('release', 'express', { list: new Map([...list, [TOWER.tower2, { status: 'CURRENT', progress: 9 }]]) });
+  assert.deepEqual([ahead.left.episodes, ahead.left.out, ahead.toAir.episodes], [3, 0, 3]);
+});
+
+test('still airing, rewatching or completed: ridden in full, as before, with nothing still to air for this rider', () => {
+  for (const status of ['REPEATING', 'COMPLETED']) {
+    const it = air('release', 'express', { list: new Map([...HISTORY, [TOWER.tower2, { status, progress: 2 }]]) });
+    const tower2 = it.stops.find(s => s.stop.id === TOWER.tower2);
+    assert.deepEqual([tower2.seen, tower2.ridden, tower2.card, tower2.aired], [12, true, 'done', 7], status);
+    assert.deepEqual([it.left.episodes, it.left.out, it.toAir.episodes, it.toAir.stops], [1, 1, 0, 0]);
+    assert.deepEqual(it.arrival, { perDay: 3, days: 1, at: NOW_MS + DAY });
+  }
+});
+
+test('still airing with a recap added back: the recap counts, out already, beside the episodes still to air', () => {
+  for (const order of ['release', 'story']) for (const service of ['express', 'rapid']) {
+    const it = air(order, service, { list: new Map(), added: new Set([TOWER.recap]) }), recap = it.stops.find(s => s.stop.id === TOWER.recap);
+    assert.deepEqual([recap.counted, recap.added, recap.aired], [true, true, null]);
+    const plainLeft = service === 'express' ? 25 : 28;
+    assert.deepEqual([it.left.episodes, it.left.out, it.toAir.episodes], [plainLeft + 1, plainLeft + 1 - 5, 5], `${order} ${service}`);
+    assert.ok(it.planning.includes(TOWER.recap));
+  }
+});
+
+test('two stops still airing: each adds what is out and what is still to air, and the first with an episode out is next', () => {
+  const a = stop({ status: 'RELEASING', episodes: 12, nextAiringEpisode: { episode: 6, timeUntilAiring: 3600 } });
+  const b = stop({ status: 'RELEASING', episodes: 10, nextAiringEpisode: { episode: 3, timeUntilAiring: 86400 } });
+  for (const order of ['release', 'story']) {
+    const it = plain([a, b], new Map([[a.id, { status: 'CURRENT', progress: 5 }]]), { order });
+    assert.deepEqual(it.stops.map(s => [s.aired, s.seen, s.here]), [[5, 5, false], [2, 0, true]]);
+    assert.deepEqual(it.left, { episodes: 17, minutes: 408, out: 2 });
+    assert.deepEqual(it.toAir, { episodes: 15, stops: 2 });
+    assert.deepEqual(it.arrival, { perDay: 3, days: 1, at: NOW_MS + DAY });
+  }
+});
+
+test('airing without a usable schedule: no total, no next episode, or one past the total, and everything counted is out', () => {
+  const noNext = stop({ status: 'RELEASING', episodes: 12, nextAiringEpisode: null });
+  const stale = stop({ status: 'RELEASING', episodes: 12, nextAiringEpisode: { episode: 14, timeUntilAiring: 3600 } });
+  const finished = stop({ status: 'FINISHED', episodes: 12, nextAiringEpisode: { episode: 6, timeUntilAiring: 3600 } });
+  const it = plain([noNext, stale, finished]);
+  assert.deepEqual(it.stops.map(s => s.aired), [null, null, null]);
+  assert.deepEqual([it.left.episodes, it.left.out, it.toAir.episodes], [36, 36, 0]);
 });
 
 test('no stop on this service: nothing shown, everything omitted, no years', () => {

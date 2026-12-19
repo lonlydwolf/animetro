@@ -50,8 +50,8 @@ export interface ItineraryInput {
 export type EpisodeBasis = 'anilist' | 'aired' | 'movie' | 'unreleased' | 'unknown';
 /** Where an episode's length comes from: AniList's, or assumed (100 minutes for a movie, 24 for anything else). */
 export type LengthBasis = 'anilist' | 'assumed';
-/** A stop on the share card: ridden, where the rider is, still to ride, a recap not ridden (nor added back), or not out yet. */
-export type CardState = 'done' | 'here' | 'todo' | 'recap' | 'soon';
+/** A stop on the share card: ridden, where the rider is, still to ride, or not out yet. */
+export type CardState = 'done' | 'here' | 'todo' | 'soon';
 /** The list slot under a stop: the status it has on the list, + Planning (absent), or Check list (uncertain). */
 export type Slot = 'listed' | 'absent' | 'uncertain';
 
@@ -65,13 +65,21 @@ export interface ItineraryStop {
   /** Minutes an episode, and where that number comes from. */
   length: number;
   lengthFrom: LengthBasis;
+  /**
+   * Still airing with a known total: the episodes out so far (the next one's number less one, at most `episodes`), the
+   * rest still to air. Null when every episode the stop counts for is out, or when AniList gives no airing schedule.
+   */
+  aired: number | null;
   /** Episodes ridden: all of them once completed or rewatching, otherwise the progress, at most `episodes`. */
   seen: number;
-  /** Counts towards the totals and progress: every stop but a recap, and a recap the rider added back. */
+  /**
+   * Counts towards the stop count, the totals and progress: every stop the view shows that is out already, a recap
+   * included. One not out yet is shown, and offers + Planning, but counts for nothing.
+   */
   counted: boolean;
   /** Ridden in full: on the list, every episode seen, and at least one to see. */
   ridden: boolean;
-  /** The rider's next stop ("You are here"). */
+  /** The rider's next stop ("You are here"): the first with an episode out to see, or else the first still airing. */
   here: boolean;
   card: CardState;
   slot: Slot;
@@ -103,19 +111,30 @@ export interface Itinerary {
   history: boolean;
   /** Earliest and latest start year of the shown stops, or null when none has one. */
   years: { first: number; last: number } | null;
-  /** Totals over the counted stops (recaps never count). Minutes are episodes times their length, assumed or not. */
+  /** The stops counted, and the ones shown that aren't out yet, so aren't. */
+  count: { stops: number; coming: number };
+  /**
+   * Totals over the counted stops. Minutes are episodes times their length, assumed or not. A stop still airing counts
+   * its whole length, the episodes still to air included.
+   */
   episodes: number;
   minutes: number;
-  left: { episodes: number; minutes: number };
+  /** What is left to ride, and how many of those episodes are out now (the rest are still to air). */
+  left: { episodes: number; minutes: number; out: number };
+  /** Of the episodes left, the ones still to air, and on how many stops. */
+  toAir: { episodes: number; stops: number };
   ridden: { minutes: number };
   /**
    * Share of the line's minutes ridden, 0 to 100, rounded; null without a list or when the line has no minutes yet.
    * The progress bar draws null as 0 when there is a list.
    */
   progress: number | null;
-  /** At `perDay` episodes a day: how many days the episodes left take, and the moment they'd be done. */
+  /**
+   * At `perDay` episodes a day: how many days the episodes left that are out take, and the moment they'd be seen. With
+   * none still to air that is the end of the line; otherwise it is when the rider is caught up.
+   */
   arrival: { perDay: number; days: number; at: number };
-  /** Shows Add all to Planning would ask about: shown, not recaps, not on the list and not uncertain. */
+  /** Shows Add all to Planning would ask about: counted (shown and out already), not on the list and not uncertain. */
   planning: number[];
   /** Other versions and spin-offs that branch off the whole line. */
   transfers: { alternate: number; spinOff: number };
@@ -207,35 +226,44 @@ export function buildItinerary(input: ItineraryInput): Itinerary {
     const { count: episodes, from: episodesFrom } = episodeCount(m);
     const { minutes: length, from: lengthFrom } = episodeLength(m);
     const seen = episodesSeen(entry, episodes);
-    const added = extra(m);
-    // a recap never counts, unless the rider added it back: then they mean to ride it
-    return { m, entry, episodes, episodesFrom, length, lengthFrom, seen, counted: m.role !== 'recap' || added, ridden: !!entry && seen >= episodes && episodes > 0, added };
+    // still airing with a total: the episodes out so far (a schedule past the total means the total is out of date)
+    const out = m.status === 'RELEASING' && episodesFrom === 'anilist' && m.nextAiringEpisode ? Math.max(0, m.nextAiringEpisode.episode - 1) : episodes;
+    const aired = out < episodes ? out : null;
+    // a stop shown counts once it is out, a recap like any other (the Express and Rapid only show one added back)
+    return { m, entry, episodes, episodesFrom, length, lengthFrom, aired, seen, counted: m.status !== 'NOT_YET_RELEASED', ridden: !!entry && seen >= episodes && episodes > 0, added: extra(m) };
   });
+  type Row = typeof rows[number];
+  // of a stop's episodes left, the ones out now and the ones still to air: an episode seen is out, whatever the schedule says
+  const outLeft = (r: Row) => Math.max(0, (r.aired ?? r.episodes) - r.seen);
+  const toAirLeft = (r: Row) => r.episodes - Math.max(r.aired ?? r.episodes, r.seen);
   const counted = rows.filter(r => r.counted);
-  const sum = (f: (r: typeof rows[number]) => number) => counted.reduce((s, r) => s + f(r), 0);
+  const sum = (f: (r: Row) => number) => counted.reduce((s, r) => s + f(r), 0);
   const episodes = sum(r => r.episodes), minutes = sum(r => r.episodes * r.length);
-  const left = { episodes: sum(r => r.episodes - r.seen), minutes: sum(r => (r.episodes - r.seen) * r.length) };
+  const left = { episodes: sum(r => r.episodes - r.seen), minutes: sum(r => (r.episodes - r.seen) * r.length), out: sum(outLeft) };
+  const toAir = { episodes: sum(toAirLeft), stops: counted.filter(r => toAirLeft(r) > 0).length };
   const ridden = minutes - left.minutes;
-  // the first stop still to ride that can be ridden: not a recap and out already (one not out counts 0 episodes, so
-  // has none left either; the status says it plainly)
-  const here = history ? rows.findIndex(r => r.counted && r.m.status !== 'NOT_YET_RELEASED' && r.seen < r.episodes) : -1;
+  // the rider's next stop: the first with an episode out they haven't seen; caught up with all of those, the first one
+  // still airing, where they wait for the next
+  const next = rows.findIndex(r => r.counted && outLeft(r) > 0);
+  const here = !history ? -1 : next >= 0 ? next : rows.findIndex(r => r.counted && toAirLeft(r) > 0);
 
   const branches = junctions(shown, ordered, [...input.transfers]);
   const stops = rows.map(({ m, ...r }, i): ItineraryStop => ({
     stop: m, ...r,
     here: i === here,
-    card: i === here ? 'here' : m.status === 'NOT_YET_RELEASED' ? 'soon' : r.ridden ? 'done' : !r.counted ? 'recap' : 'todo',
+    card: i === here ? 'here' : !r.counted ? 'soon' : r.ridden ? 'done' : 'todo',
     slot: r.entry ? 'listed' : uncertain.has(m.id) ? 'uncertain' : 'absent',
     junctions: branches.get(m.id) ?? [],
   }));
 
   const years = shown.map(m => m.startDate?.year).filter((y): y is number => !!y);
-  const days = Math.ceil(left.episodes / perDay);
+  const days = Math.ceil(left.out / perDay);
   const alternate = input.transfers.filter(t => t.role === 'Alternate version').length;
   return {
     order, service, stops, omitted, skipped, added: stops.filter(s => s.added).map(s => s.stop.id), here, history,
     years: years.length ? { first: Math.min(...years), last: Math.max(...years) } : null,
-    episodes, minutes, left, ridden: { minutes: ridden },
+    count: { stops: counted.length, coming: rows.length - counted.length },
+    episodes, minutes, left, toAir, ridden: { minutes: ridden },
     progress: history && minutes ? Math.round((ridden / minutes) * 100) : null,
     arrival: { perDay, days, at: now + days * DAY },
     planning: stops.filter(s => s.counted && s.slot === 'absent').map(s => s.stop.id),
