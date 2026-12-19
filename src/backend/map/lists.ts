@@ -6,10 +6,11 @@ import { CARD } from '../integrations/anilist/media.js';
 import type { RiderEntry } from './carriage.js';
 
 // The same question for you and your friend: the whole list with each show's franchise neighbours, scores on
-// AniList's 100-point scale whatever format the rider uses, and that format.
+// AniList's 100-point scale whatever format the rider uses, and that format. Tag names, on each show and neighbour,
+// because the train services read them as the line page does (a chibi extra, a finale special: chainRole(), service()).
 const LIST = `query($u:Int){ User(id:$u){ mediaListOptions{ scoreFormat } } MediaListCollection(userId:$u,type:ANIME){ lists{ entries{ status progress score(format:POINT_100) updatedAt completedAt{year month day} startedAt{year month day} media{
-    id title{english romaji} format status episodes duration popularity averageScore isAdult startDate{year month day} studios(isMain:true){ nodes{ name isAnimationStudio } }
-    relations{ edges{ relationType(version:2) node{ id type format status duration popularity isAdult title{english romaji} startDate{year month day} } } } } } } } }`;
+    id title{english romaji} format status episodes duration popularity averageScore isAdult tags{ name } startDate{year month day} studios(isMain:true){ nodes{ name isAnimationStudio } }
+    relations{ edges{ relationType(version:2) node{ id type format status duration popularity isAdult tags{ name } title{english romaji} startDate{year month day} } } } } } } } }`;
 interface ListData { User: { mediaListOptions?: { scoreFormat?: ScoreFormat | null } | null } | null; MediaListCollection: MediaListCollection<RiderEntry> | null }
 
 /** A rider's list for the map. entries is null when AniList didn't send it (a private list answers that way). */
