@@ -1,4 +1,4 @@
-// The header on every page: logo roundel, nav, quick search, the light/dark and 18+ switches, and your pass.
+// The header on every page: the cab mark, nav, quick search, the light/dark and 18+ switches, and your pass.
 import { me } from '../../backend/account/index.js';
 import { watchUnconfirmed } from '../../backend/library/index.js';
 import { watchOutcomes } from '../library/notice.js';
@@ -28,9 +28,10 @@ export function header(): void {
   const page = location.pathname.split('/').pop() || 'index.html';
   const el = document.createElement('header');
   el.className = 'top';
+  // Ko D. Ama · a lonlydwolf line
   el.innerHTML = `
     <a class="brand" href="index.html" aria-label="Animetro home">
-      <span class="roundel" aria-hidden="true">A</span><span class="brand-name">Animetro</span>
+      <img class="brand-mark" src="img/brand/mark-32.svg" width="32" height="32" alt=""><span class="brand-name">Animetro</span>
     </a>
     <nav>${NAV.map(([href, label]) => `<a href="${href}"${href === page ? ' aria-current="page"' : ''}>${label}</a>`).join('')}</nav>
     ${page === 'search.html' ? '' : '<div class="top-search"><input type="search" placeholder="Find a series…" aria-label="Find a series"></div>'}

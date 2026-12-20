@@ -110,6 +110,7 @@ html { scroll-padding-top: calc(var(--header-h) + 13px); }
   border-bottom: 1px solid var(--rail);
 }
 .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; }
+.brand-mark { display: block; flex: none; width: 32px; height: 32px; } /* the cab, as drawn: never recoloured (docs/brand.md) */
 /* in the Mac app the window's close/minimize/zoom buttons sit at the header's top left (hidden in full screen) */
 [data-app]:not([data-fullscreen]) .brand { margin-left: 66px; }
 .roundel {
