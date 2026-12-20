@@ -5,7 +5,7 @@ import { prefs } from '../shell/prefs.js';
 import { header } from '../shell/header.js';
 import { $, closest } from '../shell/dom.js';
 import { esc } from '../shell/escape.js';
-import { countdown } from '../shell/labels.js';
+import { count, countdown } from '../shell/labels.js';
 import { cover } from '../shell/cards.js';
 import { departures, type Departure } from '../../backend/episodes/index.js';
 
@@ -41,7 +41,7 @@ function render() {
   if (!rows) return; // still loading (or failed): leave the message on the board
   const niche = $<HTMLInputElement>('#niche').checked, mine = $<HTMLInputElement>('#mine').checked;
   const shown = rows.filter(a => (niche || (a.media.popularity ?? 0) >= 3000 || list.has(a.media.id)) && (!mine || list.has(a.media.id)));
-  $('#board-count').textContent = `${shown.length} departures`;
+  $('#board-count').textContent = count(shown.length, 'departure');
   $('#rows').innerHTML = shown.map(a => `
     <tr data-id="${a.media.id}" data-at="${a.airingAt}" class="${list.has(a.media.id) ? 'mine' : ''}">
       <td>${new Date(a.airingAt * 1000).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}</td>

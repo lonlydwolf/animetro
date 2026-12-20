@@ -3,6 +3,7 @@ import { title } from '../../backend/integrations/anilist/media.js';
 import { header } from '../shell/header.js';
 import { $, $maybe } from '../shell/dom.js';
 import { esc } from '../shell/escape.js';
+import { count, plural } from '../shell/labels.js';
 import { toast, fail } from '../shell/messages.js';
 import {
   BACKUP_SYNC, simklStored, forgetSimkl,
@@ -152,15 +153,15 @@ async function check(): Promise<void> {
     const [entries, library] = await Promise.all([backupList(user.id), simklLibrary()]);
     const p = plan(entries, library);
     const batches = requests(p).length;
-    if (!batches) { box.innerHTML = `<p class="done-note">Simkl already matches your AniList list (${entries.length} titles). Nothing to send.</p>`; return; }
+    if (!batches) { box.innerHTML = `<p class="done-note">Simkl already matches your AniList list (${count(entries.length, 'title')}). Nothing to send.</p>`; return; }
     const added = p.changes.filter(c => !c.from).length;
     const SHOW = 200;
     box.innerHTML = `
       <div class="sync-sum">
-        <div><b>${p.changes.length}</b><span>titles to update</span></div>
+        <div><b>${p.changes.length}</b><span>${plural(p.changes.length, 'title')} to update</span></div>
         <div><b>${added}</b><span>new on Simkl</span></div>
-        <div><b>${p.episodes.toLocaleString()}</b><span>episodes</span></div>
-        <div><b>${p.ratings.length}</b><span>scores</span></div>
+        <div><b>${p.episodes.toLocaleString()}</b><span>${plural(p.episodes, 'episode')}</span></div>
+        <div><b>${p.ratings.length}</b><span>${plural(p.ratings.length, 'score')}</span></div>
       </div>
       <div class="sync-table">${p.changes.slice(0, SHOW).map(row).join('')}</div>
       ${p.changes.length > SHOW ? `<p class="hint">…and ${p.changes.length - SHOW} more.</p>` : ''}

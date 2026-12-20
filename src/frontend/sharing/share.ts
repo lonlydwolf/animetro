@@ -2,6 +2,7 @@
 // copy, or share. No libraries; AniList's image server allows canvas export (it sends CORS headers;
 // the Mac app proxies pictures instead, see img below).
 import { safeFilename } from '../shell/escape.js';
+import { count, plural } from '../shell/labels.js';
 import { toast } from '../shell/messages.js';
 import { inApp } from '../../platform/host.js';
 import { saveImage, saveImageLabel } from '../../platform/save-image.js';
@@ -201,7 +202,7 @@ export async function passCard(p: PassCardData): Promise<HTMLCanvasElement> {
   g.fillStyle = p.tier.c; g.font = `700 18px ${BODY}`; g.fillText(p.tier.jp, rx, 110);
   g.fillStyle = C.ink; g.font = `52px ${DISPLAY}`; g.fillText(lines(g, p.tier.name, W - rx - 60, 1)[0] ?? '', rx, 168);
   g.fillStyle = C.dim; g.font = `500 20px ${BODY}`;
-  g.fillText(`${p.points.toLocaleString()} ride points${p.next ? `, ${(p.next.at - p.points).toLocaleString()} to ${p.next.name}` : ''}`, rx, 204);
+  g.fillText(`${count(p.points, 'ride point')}${p.next ? `, ${(p.next.at - p.points).toLocaleString()} to ${p.next.name}` : ''}`, rx, 204);
   g.fillStyle = C.rail; rrect(g, rx, 222, W - rx - 60, 14, 7); g.fill();
   g.fillStyle = p.tier.c; rrect(g, rx, 222, Math.max(14, (W - rx - 60) * p.pct), 14, 7); g.fill();
   g.fillStyle = C.dim; g.font = `500 18px ${BODY}`; g.fillText('Anime personality', rx, 300);
@@ -409,7 +410,7 @@ export async function yearCard(y: YearCardData): Promise<HTMLCanvasElement> {
 
   // the big numbers, each under a metro line color
   const stats: [value: string, label: string, color: string, sub?: string | null][] = [
-    [y.eps.toLocaleString(), 'EPISODES', '#f39700'],
+    [y.eps.toLocaleString(), plural(y.eps, 'EPISODE', 'EPISODES'), '#f39700'],
     [y.time, 'ON BOARD', '#e60012'],
     [`${y.streak.days} ${y.streak.days === 1 ? 'day' : 'days'}`, 'LONGEST STREAK', '#00a7db', y.streak.text],
     [String(y.completed), y.completed === 1 ? 'SHOW COMPLETED' : 'SHOWS COMPLETED', '#00a650'],
@@ -425,7 +426,7 @@ export async function yearCard(y: YearCardData): Promise<HTMLCanvasElement> {
 
   // busiest line and new districts
   g.fillStyle = C.dim; g.font = `700 15px ${BODY}`;
-  g.fillText('BUSIEST LINE', 60, 374); g.fillText('NEW DISTRICTS OPENED', 660, 374);
+  g.fillText('BUSIEST LINE', 60, 374); g.fillText(plural(y.districts.length, 'NEW DISTRICT OPENED', 'NEW DISTRICTS OPENED'), 660, 374);
   g.beginPath(); g.arc(84, 410, 19, 0, Math.PI * 2); g.fillStyle = C.night; g.fill(); g.lineWidth = 8;
   if (b) {
     g.strokeStyle = base; g.stroke();

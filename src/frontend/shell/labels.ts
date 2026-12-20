@@ -11,6 +11,11 @@ export const FORMAT: Readonly<Partial<Record<string, string>>> = {
   TV: 'TV', TV_SHORT: 'TV short', MOVIE: 'Movie', SPECIAL: 'Special', OVA: 'OVA', ONA: 'ONA', MUSIC: 'Music video',
 };
 
+// A noun for a count, singular for exactly one: plural(1, 'episode') is "episode", plural(3, 'episode') "episodes".
+// count() puts the number in front, as the page writes it: count(1200, 'stub') is "1,200 stubs".
+export const plural = (n: number, one: string, many = `${one}s`): string => (n === 1 ? one : many);
+export const count = (n: number, one: string, many?: string): string => `${n.toLocaleString()} ${plural(n, one, many)}`;
+
 export const minutes = (min: number | null | undefined): string => {
   if (!min) return '0m';
   const d = Math.floor(min / 1440), h = Math.floor((min % 1440) / 60), m = Math.round(min % 60);

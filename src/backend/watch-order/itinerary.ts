@@ -204,7 +204,7 @@ export function skipReason(m: Pick<LineStop, 'role' | 'svc'>): string {
   if (why === 'new, too early to judge') return 'A new side story: too early to tell how many fans watch it.';
   if (why === 'chibi comedy short') return 'A chibi comedy short.';
   const short = /^(\d+)-minute extra$/.exec(why)?.[1];
-  if (short) return `A short extra, ${short} minutes an episode.`;
+  if (short) return `A short extra, ${short} minute${short === '1' ? '' : 's'} an episode.`; // the backend has no frontend/shell/labels.ts plural()
   if (why === 'list count unknown') return 'A side story with no list count to judge it by.';
   if (lists) return m.svc.level === 'rapid' ? `A side story ${lists}. Express keeps to the main story.` : `A side story ${lists}, so most riders skip it.`;
   return why ? `${why.charAt(0).toUpperCase()}${why.slice(1)}.` : 'Not on this service.';

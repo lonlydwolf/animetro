@@ -21,8 +21,9 @@ export const fitting = (m: Pick<Media, 'duration' | 'format'>, left: number, tim
 // What's left of a show you're watching: episodes out but unwatched, and whether watching them all finishes it.
 // airedCount() decides what is out. When it can't tell (airing with no schedule on AniList), out is null and nothing
 // counts as ready: the show is neither "all watched" nor "every episode ready", and logging stays open up to the final
-// count. Reaching AniList's final count ends the show whatever the schedule says.
-export interface Remaining { out: number | null; left: number; airing: boolean; unknown: boolean; last: boolean; more: boolean; minutes: number }
+// count. Reaching AniList's final count ends the show whatever the schedule says. `length` is one episode's minutes
+// (epMinutes()), and `estimated` says `minutes` rests on its guess: AniList has no length and something is left.
+export interface Remaining { out: number | null; left: number; airing: boolean; unknown: boolean; last: boolean; more: boolean; minutes: number; length: number; estimated: boolean }
 export function remaining(e: Riding): Remaining {
   const m = e.media, p = e.progress || 0, total = m.episodes;
   let aired: number | null = airedCount(m);
@@ -37,6 +38,8 @@ export function remaining(e: Riding): Remaining {
     // +1 makes sense: an episode is known to be out, or might be (schedule unknown, final count not reached)
     more: left > 0 || unknown,
     minutes: left * epMinutes(m),
+    length: epMinutes(m),
+    estimated: left > 0 && guessed(m),
   };
 }
 

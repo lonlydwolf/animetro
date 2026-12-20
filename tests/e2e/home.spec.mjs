@@ -40,6 +40,52 @@ test('the last episode completes the show, and it leaves the platform', async ({
   expect(world.writes).toEqual([{ account: 'test_rider', mediaId: ID.last, status: 'COMPLETED', progress: 12 }]);
 });
 
+// A completed show's card leaves Ready to watch (last episodes first: One Stop Before Dawn, then Terminus, then Harbor
+// of Small Gods). Focus goes to the card after it, else the one before, else the heading of what follows; the status
+// message still says what happened.
+const byKeyboard = async (page, id, control) => {
+  await card(page, id).locator(control).focus();
+  await page.keyboard.press('Enter');
+  await expect(card(page, id)).toHaveCount(0);
+};
+test('completing a show from the keyboard moves focus to the next card in Ready to watch', async ({ signIn }) => {
+  const page = await open(await signIn('rider'));
+  await byKeyboard(page, ID.last, '[data-plus]');
+  await expect(card(page, ID.lantern3).locator('.ride-title')).toBeFocused();
+  await expect(page.getByRole('status')).toHaveText('End of the line! One Stop Before Dawn completed.');
+});
+
+test('completing the last card in Ready to watch moves focus to the one before it', async ({ signIn, world }) => {
+  const { entries } = world.accounts.rider;
+  entries.delete(ID.lantern3);
+  entries.get(ID.harbor).progress = 12; // every episode watched, still on Watching: Mark completed, after the last episode
+  const page = await open(await signIn('rider'));
+  await byKeyboard(page, ID.harbor, '[data-complete]');
+  await expect(card(page, ID.last).locator('.ride-title')).toBeFocused();
+  await expect(page.getByRole('status')).toHaveText('End of the line! Harbor of Small Gods completed.');
+});
+
+test('completing the only show ready to watch moves focus to the heading that follows', async ({ signIn, world }) => {
+  const { entries } = world.accounts.rider;
+  entries.delete(ID.lantern3);
+  entries.delete(ID.harbor);
+  const page = await open(await signIn('rider'));
+  await byKeyboard(page, ID.last, '[data-plus]');
+  await expect(page.getByRole('heading', { name: 'Ready to watch' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Waiting at the platform' })).toBeFocused();
+});
+
+test('focus moved elsewhere while a completed card leaves stays where it was put', async ({ signIn }) => {
+  const page = await open(await signIn('rider'));
+  const search = page.getByRole('searchbox', { name: 'Find a series' });
+  await card(page, ID.last).locator('[data-plus]').focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('status')).toHaveText('End of the line! One Stop Before Dawn completed.');
+  await search.focus(); // during the card's exit
+  await expect(card(page, ID.last)).toHaveCount(0);
+  await expect(search).toBeFocused();
+});
+
 test('a save AniList turns away is not retried and can be pressed again', async ({ signIn, world, guard }) => {
   const page = await open(await signIn('rider'));
   world.rateLimit('anilist', { match: saves, seconds: 1 });
@@ -116,4 +162,34 @@ test('the time plan with every length known says none of that', async ({ signIn 
   await page.locator('[data-fit="120"]').first().click();
   expect(await plan(page)).toEqual(['One Stop Before Dawn: 24m', 'Paper Lantern Express: Terminus: 48m', 'Harbor of Small Gods: 48m']);
   await expect(page.locator('#fit > .hint')).toHaveText('Fills 2h of 2h.');
+});
+
+// Ready to watch counts what is left of each show: One Stop Before Dawn's last episode, Terminus 5 and 6, and Harbor of
+// Small Gods 5 to 12, at 24 minutes each, 4h 24m in all. A length AniList doesn't have is the same 24-minute guess.
+const status = (page, id) => card(page, id).locator('.ride-status');
+test('Ready to watch says "about" for a length AniList doesn\'t have, on the card and in the summary', async ({ signIn, world }) => {
+  world.shows.get(ID.harbor).duration = null;
+  const page = await open(await signIn('rider'));
+  await expect(status(page, ID.harbor)).toHaveText('Ep 4 / 12 · 8 episodes left · about 3h 12m');
+  await expect(card(page, ID.harbor).locator('.ride-note')).toHaveText('Length unknown, assumed 24 min an episode');
+  await expect(page.locator('.home-sum')).toHaveText('3 ready to watch (about 4h 24m of episodes, 1 length estimated) · 2 waiting for new episodes');
+  await expect(status(page, ID.lantern3)).toHaveText('Ep 4 / 24 · 2 episodes ready · 48m');
+  await expect(card(page, ID.lantern3).locator('.ride-note')).toHaveCount(0);
+});
+
+test('a movie AniList has no length for is about 1h 40m, and the summary counts each guess', async ({ signIn, world }) => {
+  world.shows.get(ID.harbor).duration = null;
+  world.shows.get(ID.planned).duration = null;
+  Object.assign(world.accounts.rider.entries.get(ID.planned), { status: 'CURRENT', progress: 0 }); // on Watching, not started
+  const page = await open(await signIn('rider'));
+  await expect(status(page, ID.planned)).toHaveText('Ep 0 / 1 · One sitting · about 1h 40m');
+  await expect(card(page, ID.planned).locator('.ride-note')).toHaveText('Length unknown, assumed 100 min');
+  await expect(page.locator('.home-sum')).toHaveText('4 ready to watch (about 6h 4m of episodes, 2 lengths estimated) · 2 waiting for new episodes');
+});
+
+test('Ready to watch with every length known says none of that', async ({ signIn }) => {
+  const page = await open(await signIn('rider'));
+  await expect(status(page, ID.harbor)).toHaveText('Ep 4 / 12 · 8 episodes left · 3h 12m');
+  await expect(page.locator('.ride-note')).toHaveCount(0);
+  await expect(page.locator('.home-sum')).toHaveText('3 ready to watch (4h 24m of episodes) · 2 waiting for new episodes');
 });

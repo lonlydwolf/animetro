@@ -870,6 +870,7 @@ body.night { --platform: #ff5470; background: radial-gradient(ellipse at 70% -10
 .ride-title:hover { color: var(--platform); }
 .ride .bar { margin: 4px 0; --c: var(--c); }
 .ride-status, .ride-next { margin: 0; font-size: .84rem; color: var(--dim); }
+.ride-note { margin: 0; font-size: .76rem; color: var(--dim); font-style: italic; }
 .ride-next b { color: var(--led); font-family: var(--dot); font-weight: 400; }
 .head-pills { display: flex; gap: 6px; flex-wrap: wrap; }
 .ride-recap { font-size: .8rem; font-weight: 700; color: var(--dim); text-decoration: none; justify-self: start; }
