@@ -64,7 +64,7 @@ test('a sequel movie stays on Express and Rapid when a list count is missing, an
 });
 
 test('a station rides the service the line page gives it: a chained summary, a later film version, an extra on 15%', () => {
-  const node = (id, format, popularity, month) => ({ id, type: 'ANIME', format, status: 'FINISHED', duration: 90, popularity, startDate: { year: 2012, month }, title: { romaji: 'S' + id } });
+  const node = (id, format, popularity, month) => ({ id, type: 'ANIME', format, status: 'FINISHED', duration: 90, popularity, startDate: { year: 2012, month }, title: { romaji: 'S' + id }, tags: [] });
   const edges = [['SEQUEL', node(31, 'MOVIE', 15000, 3)], ['SUMMARY', node(31, 'MOVIE', 15000, 3)], ['SEQUEL', node(32, 'MOVIE', 16000, 10)], ['ALTERNATIVE', node(32, 'MOVIE', 16000, 10)],
     ['SEQUEL', node(33, 'SPECIAL', 20000, 11)], ['SEQUEL', node(34, 'MOVIE', 40000, 12)], ['SIDE_STORY', node(35, 'OVA', 20000, 12)]];
   const series = { ...md(30, 2011), popularity: 100000, relations: { edges: edges.map(([relationType, n]) => ({ relationType, node: n })) } };
@@ -73,11 +73,29 @@ test('a station rides the service the line page gives it: a chained summary, a l
     [30, 'main', 'express'],
     [31, 'recap', 'local'], // AniList lists it as a summary, though it chains it as a sequel
     [32, 'main', 'local'], // another version of the series, a year later: a film version of it
-    [33, 'side', 'rapid'], // a TV special on the chain on 20%: the map isn't sent tags, so it can't rule out a chibi short
+    [33, 'main', 'express'], // a TV special on the chain on 20%, no short or chibi one: the story itself
     [34, 'main', 'express'],
     [35, 'side', 'rapid'], // an extra on 20% as many lists rides the Rapid
   ]);
-  assert.deepEqual(ride(l, 'express').stations.map(s => s.id), [30, 34]);
+  assert.deepEqual(ride(l, 'express').stations.map(s => s.id), [30, 33, 34]);
+});
+
+test('tags decide a chibi extra and a finale special as on the line page; without them (AniList left them out) both ride by their count', () => {
+  const node = (id, format, popularity, tags) => ({ id, type: 'ANIME', format, status: 'FINISHED', duration: 24, popularity, startDate: { year: 2012, month: id - 40 }, title: { romaji: 'S' + id }, tags });
+  const grade = tags => {
+    const edges = [['SEQUEL', node(41, 'SPECIAL', 20000, tags([]))], ['SIDE_STORY', node(42, 'OVA', 22000, tags([{ name: 'Chibi' }]))], ['SEQUEL', node(43, 'SPECIAL', 20000, tags([{ name: 'Chibi' }]))]];
+    const series = { ...md(40, 2011), popularity: 100000, tags: tags([]), relations: { edges: edges.map(([relationType, n]) => ({ relationType, node: n })) } };
+    return franchises([{ status: 'COMPLETED', progress: 12, media: series }], new Date(2026, 0, 1))[0].stations.map(s => [s.id, s.role, s.svc]);
+  };
+  assert.deepEqual(grade(t => t), [
+    [40, 'main', 'express'],
+    [41, 'main', 'express'], // a finale special on 20%
+    [42, 'side', 'local'], // a chibi extra, however many lists it is on
+    [43, 'side', 'local'], // a chibi special on the chain stays an extra
+  ]);
+  for (const missing of [undefined, null]) {
+    assert.deepEqual(grade(() => missing), [[40, 'main', 'express'], [41, 'side', 'rapid'], [42, 'side', 'rapid'], [43, 'side', 'rapid']], `tags: ${missing}`);
+  }
 });
 
 test('rewind shows the network as it stood at the end of a year', async () => {

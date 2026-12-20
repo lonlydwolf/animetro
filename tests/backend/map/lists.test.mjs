@@ -3,6 +3,7 @@
 import '../../setup.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { parse } from 'graphql';
 import { mapList, findRider, showCards } from '../../../web/js/backend/map/index.js';
 
 const asked = [];
@@ -24,6 +25,23 @@ test('mapList: every entry across the lists, with the score format; null entries
   assert.match(asked.at(-1).query, /relations\{ edges\{ relationType\(version:2\)/);
   answer = () => ({ User: { mediaListOptions: null }, MediaListCollection: null });
   assert.deepEqual(await mapList(7, { friend: true }), { entries: null, format: undefined });
+});
+
+// The fields a selection asks for, one level down: names of the fields under `path` in the query.
+const under = (query, path) => {
+  let sel = parse(query).definitions[0].selectionSet;
+  for (const name of path) sel = sel.selections.find(f => f.name.value === name).selectionSet;
+  return sel.selections.map(f => f.name.value);
+};
+test('mapList asks for the tags the train services need, on each show and on each neighbour, and nothing else of them', async () => {
+  answer = () => ({ User: null, MediaListCollection: { lists: [] } });
+  await mapList(43);
+  const { query } = asked.at(-1);
+  const media = ['MediaListCollection', 'lists', 'entries', 'media'];
+  assert.ok(under(query, media).includes('tags'), 'on the show');
+  assert.ok(under(query, [...media, 'relations', 'edges', 'node']).includes('tags'), 'on its neighbours');
+  assert.deepEqual(under(query, [...media, 'tags']), ['name']);
+  assert.deepEqual(under(query, [...media, 'relations', 'edges', 'node', 'tags']), ['name']);
 });
 
 test("a friend's list is never cached; yours is", async () => {
