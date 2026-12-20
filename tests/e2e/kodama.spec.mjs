@@ -1,5 +1,5 @@
 // Kodama, where docs/brand.md places her, at the size she was drawn for, beside real text; and never on an error,
-// account or sign-in screen, not even while one is loading.
+// account or sign-in screen, not even while one is loading, nor the cab in its header: there the brand is text only.
 import { test, expect, settled } from './fixtures.mjs';
 import { ID } from '../support/catalog.mjs';
 
@@ -44,12 +44,13 @@ test('nothing on the list yet: Kodama naps on Home, My map and the ticket album'
   }
 });
 
-test('a list with shows on it has no nap', async ({ signIn }) => {
+test('a list with shows on it has no nap, and the header keeps its cab', async ({ signIn }) => {
   const page = await signIn('rider');
   for (const path of ['index.html', 'map.html', 'tickets.html']) {
     await page.goto(`/${path}`);
     await settled(page);
     await expect(art(page)).toHaveCount(0);
+    await expect(page.locator('.brand img.brand-mark')).toHaveAttribute('src', 'img/brand/mark-32.svg');
   }
 });
 
@@ -110,6 +111,9 @@ const NEVER = [
   ['signed out: My map asks you to connect', 'guest', 'map.html', null],
   ['signed out: the album asks you to connect', 'guest', 'tickets.html', null],
   ['signed out: Rapid rating asks you to connect', 'guest', 'rate.html', null],
+  ['signed out: For you asks you to connect', 'guest', 'foryou.html', null],
+  ['signed out: History asks you to connect', 'guest', 'history.html', null],
+  ['signed out: the quiz asks you to connect', 'guest', 'quiz.html', null],
   ['the backup sync account page', 'rider', 'sync.html', null],
   ['a private list on My map', 'private', 'map.html', null],
   ['AniList down: Home', 'rider', 'index.html', 'offline'],
@@ -131,6 +135,8 @@ for (const [what, account, path, trouble] of NEVER) {
     await settled(page);
     await expect(page.locator('main')).not.toBeEmpty();
     await expect(art(page)).toHaveCount(0);
+    await expect(page.locator('.brand img, .brand svg')).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Animetro home' })).toHaveText('Animetro');
     // a line beckons while it loads, and is gone once it turns out to be an error; any other screen never asks for her
     if (!path.startsWith('line.html')) expect(seen).toBe(0);
   });

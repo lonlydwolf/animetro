@@ -9,6 +9,7 @@ import { safeUrl } from './escape.js';
 import { toast } from './messages.js';
 import { searchBox } from './search-box.js';
 import { mode, setMode, tellApp } from './themes.js';
+import { isTextOnly } from './brand.js';
 
 const NAV: readonly (readonly [href: string, label: string])[] = [
   ['search.html', 'Discover'],
@@ -31,7 +32,7 @@ export function header(): void {
   // Ko D. Ama · a lonlydwolf line
   el.innerHTML = `
     <a class="brand" href="index.html" aria-label="Animetro home">
-      <img class="brand-mark" src="img/brand/mark-32.svg" width="32" height="32" alt=""><span class="brand-name">Animetro</span>
+      ${isTextOnly() ? '' : '<img class="brand-mark" src="img/brand/mark-32.svg" width="32" height="32" alt="">'}<span class="brand-name">Animetro</span>
     </a>
     <nav>${NAV.map(([href, label]) => `<a href="${href}"${href === page ? ' aria-current="page"' : ''}>${label}</a>`).join('')}</nav>
     ${page === 'search.html' ? '' : '<div class="top-search"><input type="search" placeholder="Find a series…" aria-label="Find a series"></div>'}

@@ -45,9 +45,10 @@ text that says the same, so her picture has `alt=""`. She never speaks: no speec
 | Journey cards: a shared ticket stub or watch order | point | 540 in the 1200 × 675 card | the card itself |
 
 **Never on an error, account or sign-in screen**, including what those screens show while they load and their empty
-messages: My pass while signed out, the Connect AniList prompts on Home, My map, Ticket stubs and Rapid rating, Backup
-sync, a private list, AniList unreachable or failing, a series that can't be found. There the header's text and cab mark
-are the only brand. A line that is loading shows her, and she is gone the moment it turns out to be an error.
+messages: My pass while signed out, the Connect AniList prompts on Home, My map, Ticket stubs, History, For you, the
+quiz and Rapid rating, Backup sync, a private list, AniList unreachable or failing, a series that can't be found. There
+the brand is the header's text-only home link, without the cab mark (`textOnly()` in `src/frontend/shell/brand.ts`;
+every `fail()` calls it). A line that is loading shows her, and she is gone the moment it turns out to be an error.
 `tests/e2e/kodama.spec.mjs` checks every placement and every one of those screens.
 
 Below the smallest sizes (beckon 112, point 160, nap 192), leave her out. Keep 12 px clear between her and any text or

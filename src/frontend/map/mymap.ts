@@ -12,6 +12,7 @@ import { franchises, districts, ride, rewind, firstYear, clean, overlay, apart, 
 import { lineSvg, marker, riderMarker, STATE, PALETTE, type LineLook } from './draw.js';
 import type { Level } from '../../backend/watch-order/index.js';
 import { emptyState } from '../shell/kodama.js';
+import { textOnly } from '../shell/brand.js';
 
 header();
 const page = $('#page');
@@ -38,6 +39,7 @@ const statusOf = (e: unknown) => (e as { status?: number } | null)?.status;
 async function boot(): Promise<void> {
   const user = await me();
   if (!user) {
+    textOnly(); // asks you to connect
     page.innerHTML = `<section class="fy-hero"><h1>Your metro map</h1>
       <p class="hint" style="font-size:1rem;max-width:56ch">Every franchise you've watched, drawn as a metro line. Connect AniList (a username is enough) to draw yours.</p>
       <a class="btn" href="pass.html">Connect AniList</a></section>`;

@@ -7,6 +7,7 @@ import { STATUS } from '../shell/labels.js';
 import { card } from '../shell/cards.js';
 import { fail } from '../shell/messages.js';
 import { forYou, type Fit } from '../../backend/discovery/index.js';
+import { textOnly } from '../shell/brand.js';
 
 header();
 const page = $('#page');
@@ -14,6 +15,7 @@ const page = $('#page');
 async function boot(): Promise<void> {
   const user = await me();
   if (!user) {
+    textOnly(); // asks you to connect
     page.innerHTML = `<section class="fy-hero"><h1>Picks need a pass</h1>
       <p class="hint" style="font-size:1rem;max-width:56ch">Connect your AniList (a username is enough) and this page reads what you've watched to find what to watch next: sequels you skipped, shows that fit your taste, and hidden gems.</p>
       <a class="btn" href="pass.html">Connect AniList</a></section>`;

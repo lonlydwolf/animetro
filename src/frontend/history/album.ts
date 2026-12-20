@@ -13,6 +13,7 @@ import { fail } from '../shell/messages.js';
 import { ticketStubs, album, serial, type NumberedStub } from '../../backend/history/index.js';
 import { stubCard, showCard } from '../sharing/share.js';
 import { emptyState } from '../shell/kodama.js';
+import { textOnly } from '../shell/brand.js';
 
 header();
 const page = $('#page');
@@ -22,6 +23,7 @@ const byId = new Map<number, NumberedStub>();
 async function boot(): Promise<void> {
   const user = await me();
   if (!user) {
+    textOnly(); // asks you to connect
     page.innerHTML = `<section class="fy-hero"><h1>Ticket stubs</h1>
       <p class="hint" style="font-size:1rem;max-width:56ch">Every show you finish becomes a ticket stub you can keep and share, sorted by the year you arrived. Connect AniList (a username is enough) to punch yours.</p>
       <a class="btn" href="pass.html">Connect AniList</a></section>`;

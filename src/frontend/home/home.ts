@@ -17,6 +17,7 @@ import { refreshes } from './refresh.js';
 import { changes, openChanges, saveChecked, setsEntry, nextEpisode, markCompleted, watchingLists, watchPending, type Fields, type Settled, type Unconfirmed, type WatchEntry, type WatchLists } from '../../backend/library/index.js';
 import { checkEntry, describeEntry, foundOut, mayBe, notSaved, alsoFound, overtaken } from '../library/plan.js';
 import { toldHere } from '../library/notice.js';
+import { textOnly } from '../shell/brand.js';
 
 header();
 const page = $('#page');
@@ -475,6 +476,7 @@ function showFit(): void {
 }
 
 function welcome(): void {
+  textOnly(); // asks you to connect
   page.innerHTML = `
     <section class="home-hero">
       <h1>All aboard</h1>

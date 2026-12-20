@@ -1,3 +1,4 @@
+import { textOnly } from '../shell/brand.js';
 import { me } from '../../backend/account/index.js';
 import { title } from '../../backend/integrations/anilist/media.js';
 import { header } from '../shell/header.js';
@@ -13,6 +14,7 @@ import {
 
 const button = (s: string) => $<HTMLButtonElement>(s);
 
+textOnly(); // an account page
 header();
 const page = $('#page');
 const AL_LABEL: Readonly<Record<SimklStatus, string>> = { watching: 'Watching', plantowatch: 'Planning', completed: 'Completed', hold: 'Paused', dropped: 'Dropped' };

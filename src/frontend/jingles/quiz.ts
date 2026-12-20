@@ -1,6 +1,7 @@
 // Name that opening: a 15-second clip of an opening from a show on your list (started or finished, not Planning),
 // four shows to pick from, then the reveal. Ten stops a round. Openings come from AnimeThemes (backend/jingles), so the
 // quiz needs Opening jingles on, and only the shows the round needs are looked up there; decoys never are.
+import { textOnly } from '../shell/brand.js';
 import type { Rider } from '../../backend/integrations/anilist/types.js';
 import { me } from '../../backend/account/index.js';
 import { prefs } from '../shell/prefs.js';
@@ -45,6 +46,7 @@ const foot = () => `<p class="hint quiz-foot">Openings from <a href="https://ani
 async function boot(): Promise<void> {
   user = await me();
   if (!user) {
+    textOnly(); // asks you to connect
     box.innerHTML = hero(`<div class="quiz-card quiz-gate"><p>The quiz is built from your own AniList list: everything you've started or finished. Connect AniList on My pass first. A username is enough.</p>
       <p class="quiz-actions"><a class="btn" href="pass.html">Connect AniList</a></p></div>`, 'Ten openings from shows you’ve watched. Can you name them?');
     return;

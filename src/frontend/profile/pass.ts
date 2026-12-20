@@ -20,6 +20,7 @@ import { checkEntry, describeEntry, mayBe, notSaved, alsoFound, overtaken } from
 import { holdFocus, refocus } from '../home/focus.js';
 import { pendingSection } from './pending.js';
 import { kodama } from '../shell/kodama.js';
+import { textOnly } from '../shell/brand.js';
 
 header();
 const page = $('#page');
@@ -297,6 +298,7 @@ async function pick(user: Rider, total: number): Promise<void> {
 }
 
 function connect(): void {
+  textOnly(); // sign-in
   // where AniList must send a rider's own client back to: this page (the Mac app and a configured site log in with
   // their own client, so they never show this setup)
   const redirect = location.origin + location.pathname;
@@ -400,6 +402,7 @@ function livery(): void {
 // My pass is where you fix your connection, so an error here never takes away the way out:
 // Try again, or Disconnect and start over.
 function stuck(err: unknown): void {
+  textOnly();
   page.innerHTML = `<section class="fy-hero"><h1>My pass</h1>
     <p class="hint" style="font-size:1rem;max-width:60ch" role="alert">${esc(message(err))}</p>
     <p style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn" id="retry">Try again</button><button class="btn ghost" id="logout">Disconnect</button></p></section>`;

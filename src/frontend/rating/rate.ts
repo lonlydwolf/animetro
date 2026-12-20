@@ -19,6 +19,7 @@ import { reportSavesInFlight } from '../../platform/window.js';
 import { foundOut } from '../library/plan.js';
 import { toldHere } from '../library/notice.js';
 import { changes, unscored, saveScore, checkList, AccountChanged, NotConfirmed, finishedOn, scale, type ScoreButton, type Rechecked, type Settled, type Unconfirmed, type Unscored } from '../../backend/library/index.js';
+import { textOnly } from '../shell/brand.js';
 
 // A show waiting for its score. seq numbers its saves; saved is the score AniList last confirmed (none: it had none);
 // given is the last score from this page that AniList confirmed: saved may be another device's, which Undo leaves alone.
@@ -89,6 +90,7 @@ const busy = (): void => reportSavesInFlight(pending);
 async function boot(): Promise<void> {
   const user = await me();
   if (!user || !user.canWrite) {
+    textOnly(); // asks you to connect or log in
     page.innerHTML = `<section class="fy-hero"><h1>Rapid rating</h1>
       <p class="hint" style="font-size:1rem;max-width:56ch">Score every show you've finished but never rated, one keypress each. ${user
         ? 'Saving scores needs you logged in with AniList; a username alone can only read your list.'

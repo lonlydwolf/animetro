@@ -14,6 +14,7 @@ import {
 } from '../../backend/history/index.js';
 import type { Line, MapEntry } from '../../backend/map/index.js';
 import { PALETTE } from '../map/draw.js';
+import { textOnly } from '../shell/brand.js';
 
 header();
 const page = $('#page');
@@ -39,6 +40,7 @@ async function loadPage(): Promise<void> {
 async function boot(): Promise<void> {
   user = await me();
   if (!user) {
+    textOnly(); // asks you to connect
     page.innerHTML = `<section class="fy-hero"><h1>Watch history</h1>
       <p class="hint" style="font-size:1rem;max-width:56ch">Every episode you log on AniList, by day, with a ride calendar. Connect AniList (a username is enough) to see yours.</p>
       <a class="btn" href="pass.html">Connect AniList</a></section>`;
