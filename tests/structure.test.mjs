@@ -100,6 +100,36 @@ test('the fonts are the app\'s own: every page loads css/fonts.css, and web/font
   assert.deepEqual(checkFonts(), [], 'run `npm run fonts`');
 });
 
+// The brand's icons and link preview (docs/brand.md): two pixel-drawn tab sizes, each declared, never a scalable favicon
+// that would win over them; opaque full-bleed icons for Apple and the manifest (purpose any, not maskable).
+const pngSize = f => { const b = readFileSync(join(web, f)); assert.equal(b.toString('latin1', 1, 4), 'PNG', f); return [b.readUInt32BE(16), b.readUInt32BE(20)]; };
+test('every page has the tab icons, Apple icon, manifest, theme color and link preview', () => {
+  const OG = 'https://raw.githubusercontent.com/lonlydwolf/animetro/main/web/img/brand/og-1200x630.png';
+  for (const page of pages) {
+    const html = read(page);
+    const icons = [...html.matchAll(/<link rel="icon"[^>]*>/g)].map(m => m[0]);
+    assert.deepEqual(icons, ['<link rel="icon" type="image/png" sizes="32x32" href="img/brand/favicon-32.png">', '<link rel="icon" type="image/png" sizes="16x16" href="img/brand/favicon-16.png">'], `${page} tab icons`);
+    assert.match(html, /<link rel="apple-touch-icon" sizes="180x180" href="img\/brand\/apple-touch-icon.png">/, page);
+    assert.match(html, /<link rel="manifest" href="manifest.webmanifest">/, page);
+    assert.match(html, /<meta name="theme-color" content="#131833">/, page);
+    for (const tag of [`<meta property="og:image" content="${OG}">`, '<meta property="og:image:width" content="1200">', '<meta property="og:image:height" content="630">',
+      '<meta property="og:image:alt" content="Animetro. Anime watch orders as train lines. Kodama at sunset beside a pink and cream train.">',
+      '<meta name="twitter:card" content="summary_large_image">', `<meta name="twitter:image" content="${OG}">`]) assert.ok(html.includes(tag), `${page}: ${tag}`);
+  }
+  assert.ok(!existsSync(join(web, 'favicon.svg')), 'no scalable favicon');
+  assert.deepEqual(pngSize('img/brand/favicon-16.png'), [16, 16]);
+  assert.deepEqual(pngSize('img/brand/favicon-32.png'), [32, 32]);
+  assert.deepEqual(pngSize('img/brand/apple-touch-icon.png'), [180, 180]);
+  assert.deepEqual(pngSize(OG.replace(/.*\/web\//, '')), [1200, 630]);
+  const manifest = JSON.parse(read('manifest.webmanifest'));
+  assert.equal(manifest.name, 'Animetro');
+  assert.equal(manifest.icons.length, 2);
+  for (const icon of manifest.icons) {
+    assert.equal(icon.purpose, 'any', 'the art reaches the edges: not maskable');
+    assert.deepEqual(pngSize(icon.src), icon.sizes.split('x').map(Number), icon.src);
+  }
+});
+
 test('pages have no inline scripts or event-handler attributes (the CSP would block them)', () => {
   for (const page of pages) {
     const html = read(page);

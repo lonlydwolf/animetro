@@ -19,7 +19,7 @@ const rateAll = async (page, keys) => { const shows = []; for (const k of keys) 
 // because scores are on their way), and the test stays.
 const signInElsewhere = async (context, world, account) => {
   const tab = await context.newPage();
-  await tab.goto('/favicon.svg');
+  await tab.goto('/img/brand/mark-16.svg');
   await tab.evaluate(token => localStorage.setItem('animetro.token', token), world.accounts[account].token);
 };
 
@@ -477,7 +477,7 @@ for (const word of ['before', 'after', 'never']) test(`Undo, while another tab g
   await own.arrived();
   world.accounts.rider.entries.get(9508).score = 7;
   const tab = await context.newPage();
-  await tab.goto('/favicon.svg');
+  await tab.goto('/img/brand/mark-16.svg');
   await tab.evaluate(now => {
     const old = Object.keys(localStorage).find(k => k.startsWith('animetro.unconfirmed.')), c = JSON.parse(localStorage.getItem(old)), id = 'theirs';
     localStorage.removeItem(old); // replaced by the newer score
@@ -521,7 +521,7 @@ for (const retry of [false, true]) test(`Undo of a 9 another tab settled unheard
   await own.arrived();
   world.accounts.rider.entries.get(9508).score = 7;
   const tab = await context.newPage();
-  await tab.goto('/favicon.svg');
+  await tab.goto('/img/brand/mark-16.svg');
   await tab.evaluate(c => { const at = Date.now(); localStorage.setItem(`animetro.unconfirmed.${c.rider}.theirs`, JSON.stringify({ ...c, id: 'theirs', sent: { score: 7 }, before: {}, at, end: at })); }, change);
   await tab.close();
   await otherTabChecks(context, 'Saved: AniList has a score of 7 out of 10');

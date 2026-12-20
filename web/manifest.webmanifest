@@ -1,0 +1,14 @@
+{
+  "name": "Animetro",
+  "short_name": "Animetro",
+  "description": "Anime watch orders as train lines.",
+  "start_url": "index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#131833",
+  "theme_color": "#131833",
+  "icons": [
+    { "src": "img/brand/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "img/brand/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}

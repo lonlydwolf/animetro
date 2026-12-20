@@ -36,13 +36,15 @@ export function setMode(m: Mode): void {
   changed();
 }
 
-// Tell the page that the colors changed, and the Mac app's window, so its title bar and background match.
+// Tell the page that the colors changed, and the Mac app's window and the browser's theme-color, so the title bar and
+// background match.
 function changed(): void {
   dispatchEvent(new Event('livery'));
   tellApp();
 }
 export function tellApp(): void {
   const bg = getComputedStyle(root()).getPropertyValue('--night').trim();
+  if (bg) document.querySelector('meta[name="theme-color"]')?.setAttribute('content', bg);
   matchWindowLook(mode(), bg);
 }
 

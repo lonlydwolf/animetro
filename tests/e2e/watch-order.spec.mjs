@@ -633,7 +633,7 @@ test('stops added back live in the address: odd values go, and a reload, Copy li
   await settled(page);
   expect(await drawn()).toEqual(want);
   expect(params(page)).toEqual(address);
-  await page.goto('/favicon.svg');
+  await page.goto('/img/brand/mark-16.svg');
   await page.goBack();
   await settled(page);
   expect(await drawn(), 'Back comes to the same route').toEqual(want);

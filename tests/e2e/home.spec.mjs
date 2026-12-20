@@ -107,7 +107,7 @@ test('another account signing in mid-save gets none of it', async ({ signIn, con
   await card(page, ID.harbor).locator('[data-plus]').click(); // on its way: the check before the save
   await lookup.arrived();
   const tab = await context.newPage();
-  await tab.goto('/favicon.svg');
+  await tab.goto('/img/brand/mark-16.svg');
   await tab.evaluate(token => localStorage.setItem('animetro.token', token), world.accounts.other.token);
   lookup.release();
   await expect(page.getByRole('heading', { name: 'other_rider' })).toBeVisible(); // the page starts over as the new account
