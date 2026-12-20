@@ -63,15 +63,33 @@ function cover(g: G, im: HTMLImageElement | null, x: number, y: number, w: numbe
 
 function rrect(g: G, x: number, y: number, w: number, h: number, r: number): void { g.beginPath(); g.roundRect(x, y, w, h, r); }
 
-function lines(g: G, text: string, max: number, n: number): string[] { // word-wrap into at most n lines, with an ellipsis
+// Word-wrap into at most n lines, with an ellipsis. A word wider than a whole line is broken between letters, as the
+// pages do (overflow-wrap: anywhere), so it stays on the card; a line that is one word is cut by letters, not emptied.
+function lines(g: G, text: string, max: number, n: number): string[] {
+  const fits = (t: string) => g.measureText(t).width <= max;
   const out: string[] = [];
   let cur = '';
   for (const word of text.split(' ')) {
     const t = cur ? cur + ' ' + word : word;
-    if (g.measureText(t).width > max && cur) { out.push(cur); cur = word; } else cur = t;
+    if (fits(t)) { cur = t; continue; }
+    if (cur) out.push(cur);
+    let rest = [...word]; // letters, so a character outside the BMP isn't split in half
+    while (rest.length > 1 && !fits(rest.join(''))) {
+      let i = 1;
+      while (i < rest.length - 1 && fits(rest.slice(0, i + 1).join(''))) i++;
+      out.push(rest.slice(0, i).join(''));
+      rest = rest.slice(i);
+    }
+    cur = rest.join('');
   }
   out.push(cur);
-  if (out.length > n) { out.length = n; out[n - 1] = (out[n - 1] ?? '').replace(/\s*\S*$/, '') + '…'; }
+  if (out.length > n) {
+    out.length = n;
+    const last = out[n - 1] ?? '';
+    const cut = [...(last.includes(' ') ? last.replace(/\s*\S*$/, '') : last)];
+    while (cut.length > 1 && !fits(cut.join('') + '…')) cut.pop();
+    out[n - 1] = cut.join('') + '…';
+  }
   return out;
 }
 

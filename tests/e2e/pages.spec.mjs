@@ -79,20 +79,17 @@ const quiz = async page => {
   await page.locator('[data-pick]').first().click();
 };
 const LONG = [
-  // where, page, the element that holds the text, the texts, what to click first, and the widths at which the whole page
-  // is checked too
+  // where, page, the element that holds the text, the texts and what to click first; the whole page must fit too
   ['the show page', `anime.html?id=${ID.lantern}`, '.anime-top h1', [WORD, TITLE]],
-  // only the heading here: with titles like these, the line's transfers and branch lines still widen the page
-  ['a line', `line.html?id=${ID.lantern}`, '.line-hero h1', [WORD], { pageAt: [] }],
+  ['a line', `line.html?id=${ID.lantern}`, '.line-hero h1', [WORD]],
   ['the quiz', 'quiz.html', '.quiz-reveal h3', [WORD, TITLE], { act: quiz, storage: { 'animetro.jingles': '1' } }],
   ["My pass's pick for tonight", 'pass.html', '.tonight b', [WORD], { act: page => page.locator('#pick').click() }],
-  // at 320 px the Rewind slider's "Now" widens My map whatever the names (another matter)
-  ['a studio on My map', 'map.html', '.district-name', [WORD], { pageAt: [390, 360] }],
-  ['a friend on My map', `map.html?with=${FRIEND}`, '.district-name', [FRIEND], { pageAt: [390, 360] }],
+  ['a studio on My map', 'map.html', '.district-name', [WORD]],
+  ['a friend on My map', `map.html?with=${FRIEND}`, '.district-name', [FRIEND]],
   ['History', 'history.html', '.log-row p', [WORD]],
   ['For you', 'foryou.html', '.because', [WORD]],
 ];
-for (const [where, path, selector, texts, { act, storage, pageAt = [390, 360, 320] } = {}] of LONG) {
+for (const [where, path, selector, texts, { act, storage } = {}] of LONG) {
   for (const text of texts) {
     test(`${where} fits a narrow window, with ${text}`, async ({ signIn, world }) => {
       for (const m of world.shows.values()) Object.assign(m, { title: { ...m.title, english: text }, studio: text });
@@ -110,11 +107,53 @@ for (const [where, path, selector, texts, { act, storage, pageAt = [390, 360, 32
           const text = document.createRange(), right = Math.min(el.getBoundingClientRect().right, innerWidth);
           text.selectNodeContents(el);
           return { page: document.documentElement.scrollWidth, inside: text.getBoundingClientRect().right <= right + 1 };
-        }), `at ${width} px`).toEqual({ page: pageAt.includes(width) ? width : expect.any(Number), inside: true });
+        }), `at ${width} px`).toEqual({ page: width, inside: true });
       }
     });
   }
 }
+
+// A line's transfer and branch rows on a phone, with both branches on your list: each name keeps at least half its row,
+// and its status tag sits clear of it
+test('a line\'s transfer and branch rows keep their names readable on a phone', async ({ signIn, world }) => {
+  const list = world.accounts.rider.entries, lantern = list.get(ID.lantern);
+  for (const [i, id, status] of [[1, ID.lanternAlt, 'COMPLETED'], [2, ID.lanternSpin, 'PAUSED']]) list.set(id, { ...lantern, id: 7000 + i, mediaId: id, media: world.shows.get(id), status, progress: 1 });
+  const page = await signIn('rider');
+  await page.goto(`/line.html?id=${ID.lantern}`);
+  await settled(page);
+  await expect(page.locator('.branch .tag')).toHaveCount(2);
+  for (const width of [390, 360, 320]) {
+    await page.setViewportSize({ width, height: 740 });
+    await expect.poll(() => page.evaluate(() => ({
+      page: document.documentElement.scrollWidth,
+      rows: [...document.querySelectorAll('.branch')].map(b => {
+        const row = b.getBoundingClientRect(), name = b.querySelector('.branch-text').getBoundingClientRect(), tag = b.querySelector('.tag').getBoundingClientRect();
+        const apart = tag.left >= name.right || tag.top >= name.bottom; // beside the name or under it, never on it
+        return { name: name.width >= row.width / 2, apart, inside: row.right <= innerWidth };
+      }),
+    })), `at ${width} px`).toEqual({ page: width, rows: [{ name: true, apart: true, inside: true }, { name: true, apart: true, inside: true }] });
+  }
+});
+
+// My map's Rewind on the narrowest phone: the page fits, and the year (Now) stays readable at the end of the slider's row
+test('My map\'s Rewind fits a 320 px window, with Now beside the slider', async ({ signIn }) => {
+  const page = await signIn('rider');
+  await page.setViewportSize({ width: 320, height: 740 });
+  await page.goto('/map.html');
+  await settled(page);
+  await expect(page.locator('#rw-year')).toHaveText('Now');
+  expect(await page.evaluate(() => {
+    const box = el => el.getBoundingClientRect(), year = box(document.querySelector('#rw-year')), slider = box(document.querySelector('#rw'));
+    const text = document.createRange();
+    text.selectNodeContents(document.querySelector('#rw-year'));
+    return {
+      page: document.documentElement.scrollWidth,
+      year: text.getBoundingClientRect().right <= year.right + 1 && year.right <= innerWidth - 16, // all of it, inside the page's margin
+      beside: year.left >= slider.right && Math.abs((year.top + year.bottom) / 2 - (slider.top + slider.bottom) / 2) < 4,
+      slider: slider.width >= 80, // still long enough to drag
+    };
+  })).toEqual({ page: 320, year: true, beside: true, slider: true });
+});
 
 test('the app uses its own fonts', async ({ signIn }) => {
   const page = await signIn('rider');
