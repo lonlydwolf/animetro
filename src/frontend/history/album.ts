@@ -6,11 +6,11 @@ import { title } from '../../backend/integrations/anilist/media.js';
 import { prefs } from '../shell/prefs.js';
 import { header } from '../shell/header.js';
 import { $, closest, qs } from '../shell/dom.js';
-import { esc, safeUrl } from '../shell/escape.js';
+import { esc } from '../shell/escape.js';
 import { minutes, plural, FORMAT } from '../shell/labels.js';
 import { cover, tint, nsfw } from '../shell/cards.js';
 import { fail } from '../shell/messages.js';
-import { ticketStubs, album, serial, ordinal, type NumberedStub } from '../../backend/history/index.js';
+import { ticketStubs, album, serial, type NumberedStub } from '../../backend/history/index.js';
 import { stubCard, showCard } from '../sharing/share.js';
 import { emptyState } from '../shell/kodama.js';
 
@@ -88,7 +88,7 @@ function stub(s: NumberedStub): string {
   return `
     <article class="stub${nsfw(m)}" style="--cover:${tint(m, 'var(--platform)')}" aria-label="${esc(`Stub ${s.no}: ${name}`)}"><div class="stub-paper">
       <div class="stub-main">
-        <p class="stub-top"><span class="stub-brand">Animetro</span><span>${esc(kind)}</span><span class="stub-no">No. ${serial(s.no)}</span></p>
+        <p class="stub-top"><span class="stub-brand">Animetro</span><span>${esc(kind)}</span><span class="stub-no">KDA-${serial(s.no)}</span></p>
         <h3><a href="anime.html?id=${m.id}">${esc(name)}</a></h3>
         <div class="stub-route${s.route.single ? ' single' : ''}">
           <span><small>From</small><b>${esc(s.route.origin)}</b></span>
@@ -112,16 +112,12 @@ function stub(s: NumberedStub): string {
     </div></article>`;
 }
 
-// The stub as a picture. An 18+ cover stays off the picture while 18+ covers are blurred.
+// The stub as a picture: a journey card, its serial printed with the KDA- prefix.
 function shareStub(user: Rider, s: NumberedStub | undefined): void {
   if (!s) return;
-  const m = s.media, name = title(m), hide = m.isAdult && prefs.blur(), large = m.coverImage?.large;
-  void showCard(() => stubCard({
-    no: serial(s.no), nth: ordinal(s.no), name, color: tint(m, '#ffd23f'), cover: hide ? null : large && safeUrl(large) ? large : '', adult: !!m.isAdult,
-    kind: kindOf(s), origin: s.route.origin, terminus: s.route.terminus, single: s.route.single,
-    boarded: s.boarded?.text, arrived: s.arrived?.text, ride: rideOf(s), days: s.days, score: s.score,
-    rewatch: rewatchOf(s)?.[0] ?? null, rider: user.name,
-  }), `${name}-stub-${serial(s.no)}.png`);
+  const name = title(s.media);
+  void showCard(look => stubCard({ no: serial(s.no), name, kind: kindOf(s), single: s.route.single, ride: rideOf(s), score: s.score, rider: user.name }, look),
+    `${name}-stub-KDA-${serial(s.no)}.png`, { looks: true });
 }
 
 boot().catch(e => fail(page, e));

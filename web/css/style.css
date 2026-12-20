@@ -214,6 +214,9 @@ button[data-check].tag:hover:not(:disabled, [aria-disabled=true]) { box-shadow: 
 .tier input:checked + span { background: var(--tier); color: #08102a; }
 .tier input:checked + span::before { content: '✓'; }
 .tier input:focus-visible + span { outline: 3px solid var(--ink); outline-offset: 3px; }
+.card-look { justify-content: center; margin-top: 14px; }
+.card-look .tier { --tier: var(--platform); }
+.card-look .tier input:checked + span { color: var(--night); }
 
 .toast {
   position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 20px); opacity: 0; z-index: 100;

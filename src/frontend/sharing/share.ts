@@ -1,6 +1,7 @@
 // Share cards: a watch-order line, your pass, a ticket stub or your year, drawn on a canvas as a 1200x675 image you can save,
 // copy, or share. No libraries; AniList's image server allows canvas export (it sends CORS headers;
-// the Mac app proxies pictures instead, see img below).
+// the Mac app proxies pictures instead, see img below). The line and the stub are journey cards (docs/brand.md): Kodama
+// pointing down the line, in Animetro's own colors or the rider's livery.
 import { safeFilename } from '../shell/escape.js';
 import { count, plural } from '../shell/labels.js';
 import { toast } from '../shell/messages.js';
@@ -10,16 +11,14 @@ import type { ScoreText } from '../../backend/history/index.js';
 
 // What each card draws. The pages build these from what they show.
 export type CardStopState = 'done' | 'here' | 'todo' | 'soon';
-export interface LineCardData { name: string; color: string; banner: string | null | undefined; stops: { name: string; state: CardStopState }[]; facts: string[]; progress: number | null; approx?: boolean; rider?: string | null }
+export interface LineCardData { name: string; stops: { name: string; state: CardStopState }[]; facts: string[]; progress: number | null; approx?: boolean; rider?: string | null }
 export interface PassCardData {
   name: string; avatar: string | null | undefined; banner: string | null | undefined; color: string; since: string | number;
   tier: { name: string; jp: string; c: string }; points: number; next: { at: number; name: string } | null | undefined; pct: number;
   persona: string; stats: [value: string, label: string][]; stamps: [got: number, total: number]; stampList: { k: string; got: boolean; c: string }[];
 }
 export interface StubCardData {
-  no: string; name: string; color: string | null | undefined; cover: string | null; adult?: boolean; kind: string; origin: string; terminus: string; single: boolean;
-  boarded: string | null | undefined; arrived: string | null | undefined; ride: string | null; days: number | null; score: Pick<ScoreText, 'text' | 'out'> | null;
-  rewatch: string | null; rider: string; nth: string;
+  no: string; name: string; kind: string; single: boolean; ride: string | null; score: Pick<ScoreText, 'text' | 'out'> | null; rider: string;
 }
 export interface YearCardData {
   year: number; rider: string; span: string; eps: number; time: string; days: number; streak: { days: number; text: string | null };
@@ -29,6 +28,20 @@ export interface YearCardData {
 
 const W = 1200, H = 675;
 const C = { night: '#131833', tunnel: '#1c2346', rail: '#2d3768', ink: '#eef1fa', dim: '#9aa3c7', platform: '#ffd23f' };
+export const TAGLINE = 'Anime watch orders as train lines.';
+
+// A journey card's paints: Animetro's own, the same on every page, or the rider's livery as it is when they share.
+export type Look = 'animetro' | 'livery';
+interface Paint { bg: string; ink: string; dim: string; accent: string; perf: string }
+const FIXED: Paint = { bg: '#131833', ink: '#eef1fa', dim: '#9aa3c7', accent: '#ff94b5', perf: '#2d3768' };
+function paint(look: Look): Paint {
+  if (look === 'animetro') return FIXED;
+  const css = getComputedStyle(document.documentElement), hex = (name: string, or: string) => {
+    const v = css.getPropertyValue(name).trim();
+    return /^#[0-9a-f]{6}$/i.test(v) ? v : or; // every livery sets its tokens as hex (style.css)
+  };
+  return { bg: hex('--night', FIXED.bg), ink: hex('--ink', FIXED.ink), dim: hex('--dim', FIXED.dim), accent: hex('--platform', FIXED.accent), perf: hex('--rail', FIXED.perf) };
+}
 const DISPLAY = '"Dela Gothic One", "Zen Kaku Gothic New", system-ui, sans-serif';
 const BODY = '"Zen Kaku Gothic New", system-ui, sans-serif';
 const DOT = '"DotGothic16", ui-monospace, monospace';
@@ -94,67 +107,115 @@ function lines(g: G, text: string, max: number, n: number): string[] {
   return out;
 }
 
-function footer(g: G): void {
-  g.fillStyle = C.night;
-  g.beginPath(); g.arc(68, H - 44, 17, 0, Math.PI * 2); g.fill();
-  g.lineWidth = 6; g.strokeStyle = C.platform; g.stroke();
-  g.fillStyle = C.ink; g.font = `14px ${DISPLAY}`; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillText('A', 68, H - 43);
-  g.textAlign = 'left'; g.font = `20px ${DISPLAY}`; g.fillText('Animetro', 96, H - 43);
-  g.fillStyle = C.dim; g.font = `500 15px ${BODY}`; g.fillText('anime watch orders as train lines', 214, H - 42);
+// The brand's pictures, from the app's own files (so a canvas may export them).
+const cab = () => img('img/brand/mark-32.svg');
+const pointing = () => img('img/brand/kodama-point-540@2x.png'); // the 1080 px drawing, for the 2x canvas
+
+// The pass and the year poster: the cab, the name and the tagline along the bottom.
+function footer(g: G, mark: HTMLImageElement | null): void {
+  if (mark) g.drawImage(mark, 52, H - 60, 32, 32);
+  g.textAlign = 'left'; g.textBaseline = 'middle';
+  g.fillStyle = C.ink; g.font = `20px ${DISPLAY}`; g.fillText('Animetro', 94, H - 43);
+  g.fillStyle = C.dim; g.font = `500 15px ${BODY}`; g.fillText(TAGLINE, 212, H - 42);
 }
 
-async function ready(): Promise<void> { await document.fonts?.ready; }
+// The fonts, with the very characters the card will draw, before anything is measured.
+async function ready(text = ''): Promise<void> {
+  const fonts = document.fonts as FontFaceSet | undefined;
+  if (!fonts) return;
+  const sample = `${text}${TAGLINE}Animetro0123456789`;
+  await Promise.all([`34px ${DISPLAY}`, `500 26px ${BODY}`, `700 26px ${BODY}`, `25px ${DOT}`].map(f => fonts.load(f, sample).catch(() => [])));
+  await fonts.ready;
+}
+// Tracking where the canvas can space letters (it ignores it elsewhere, and the text is only a little wider).
+const track = (g: G, em: number, px: number) => { if ('letterSpacing' in g) g.letterSpacing = `${em * px}px`; };
 
-// ---- watch-order line ----------------------------------------------------
-// line: { name, color, banner, stops: [{ name, state: 'done'|'here'|'todo'|'soon' }], facts: [..], progress: 0-100 | null, rider }
-export async function lineCard(line: LineCardData): Promise<HTMLCanvasElement> {
-  await ready();
+// ---- journey cards: a watch-order line, a ticket stub ------------------------------------
+// The same layout for both (docs/brand.md): the cab and the name, the serial, a status, the title, the facts, the route,
+// Kodama pointing down the line on the right, and the rider and the tagline along the foot.
+interface Journey { serial: string; status: string; done: boolean; title: string; facts: string[]; route: CardStopState[]; rider: string | null }
+const ROUTE_X = 65, ROUTE_END = 488, FACTS = '  ·  ';
+async function journeyCard(j: Journey, look: Look): Promise<HTMLCanvasElement> {
+  await ready(`${j.serial}${j.status}${j.title}${j.facts.join(' · ')}@${j.rider ?? ''}`);
+  const p = paint(look);
   const [c, g] = canvas();
-  const banner = await img(line.banner);
-  g.fillStyle = C.night; g.fillRect(0, 0, W, H);
-  if (banner) { g.globalAlpha = .55; cover(g, banner, 0, 0, W, 330); g.globalAlpha = 1; }
-  const fade = g.createLinearGradient(0, 120, 0, 340);
-  fade.addColorStop(0, 'rgba(19,24,51,0)'); fade.addColorStop(1, C.night);
-  g.fillStyle = fade; g.fillRect(0, 0, W, 340);
+  const [mark, kodama] = await Promise.all([cab(), pointing()]);
+  g.fillStyle = p.bg; g.fillRect(0, 0, W, H);
+  if (kodama) g.drawImage(kodama, 632, 85, 540, 540);
 
-  g.fillStyle = line.color; rrect(g, 60, 54, 150, 34, 17); g.fill();
-  g.fillStyle = C.night; g.font = `600 16px ${BODY}`; g.textBaseline = 'middle'; g.fillText('WATCH ORDER', 78, 72);
-  g.fillStyle = C.ink; g.font = `62px ${DISPLAY}`; g.textBaseline = 'alphabetic';
-  lines(g, line.name, W - 120, 2).forEach((t, i) => g.fillText(t, 60, 168 + i * 72));
-  g.fillStyle = C.dim; g.font = `500 22px ${BODY}`;
-  g.fillText(line.facts.join('  ·  '), 60, 318);
+  // top row: the cab, the name, the serial; the rule under it
+  if (mark) g.drawImage(mark, 48, 36, 54, 54);
+  g.textBaseline = 'middle'; g.textAlign = 'left';
+  g.fillStyle = p.ink; g.font = `34px ${DISPLAY}`; g.fillText('Animetro', 118, 63);
+  g.fillStyle = p.accent; g.font = `25px ${DOT}`; track(g, .09, 25); g.textAlign = 'right';
+  g.fillText(j.serial, 1152, 63);
+  g.textAlign = 'left';
+  g.fillRect(48, 116, 1104, 4);
 
-  // the line itself: stations evenly spread, ridden ones filled
-  const n = line.stops.length, x0 = 90, x1 = W - (n <= 16 ? 210 : 90), y = 420; // room for the last slanted name
-  const step = n > 1 ? (x1 - x0) / (n - 1) : 0;
-  g.lineCap = 'round';
-  g.strokeStyle = '#0d1129'; g.lineWidth = 22; g.beginPath(); g.moveTo(x0, y); g.lineTo(n > 1 ? x1 : x0 + 1, y); g.stroke();
-  g.strokeStyle = line.color; g.lineWidth = 12; g.stroke();
-  const r = Math.max(7, Math.min(15, step / 3.2));
-  line.stops.forEach((s, i) => {
-    const x = n > 1 ? x0 + i * step : (x0 + x1) / 2;
-    g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2);
-    const ridden = s.state === 'done' || s.state === 'here';
-    g.fillStyle = ridden ? '#fff' : C.night; g.fill();
-    g.lineWidth = r * .55; g.strokeStyle = ridden ? line.color : s.state === 'soon' ? C.dim : '#5b6594';
-    g.setLineDash(s.state === 'soon' ? [4, 4] : []); g.stroke(); g.setLineDash([]);
-    if (s.state === 'here') { g.beginPath(); g.arc(x, y, r * .4, 0, Math.PI * 2); g.fillStyle = line.color; g.fill(); }
-    if (n <= 16) { // names only when there's room
-      g.save(); g.translate(x + 4, y - r - 14); g.rotate(-Math.PI / 5.5);
-      g.fillStyle = ridden ? C.ink : C.dim; g.font = `600 14px ${BODY}`;
-      g.fillText(s.name.length > 22 ? s.name.slice(0, 21) + '…' : s.name, 0, 0); g.restore();
-    }
-  });
-
-  if (line.progress != null) {
-    g.fillStyle = C.ink; g.font = `600 20px ${BODY}`;
-    g.fillText(`${line.rider} has ridden ${line.approx ? 'about ' : ''}${line.progress}% of the line`, 60, 512);
-    g.fillStyle = C.rail; rrect(g, 60, 528, W - 120, 14, 7); g.fill();
-    g.fillStyle = line.color; rrect(g, 60, 528, Math.max(14, (W - 120) * line.progress / 100), 14, 7); g.fill();
+  // status, title (two lines at most), facts
+  g.fillText(j.done ? '✓' : '▶', 48, 184); g.fillText(j.status, 113, 184); // a check only for a journey that is over
+  track(g, 0, 0);
+  g.fillStyle = p.ink; g.font = `76px ${DISPLAY}`; track(g, -.025, 76);
+  lines(g, j.title, 560, 2).forEach((t, i) => g.fillText(t, 48, 222 + 43.7 + i * 87.4));
+  track(g, 0, 0);
+  g.fillStyle = p.dim; g.font = `700 26px ${BODY}`;
+  // two lines at most, broken between facts, never inside one; then the route moves down to make room
+  const rows: string[] = [];
+  for (const f of j.facts) {
+    const at = rows.length - 1, joined = at >= 0 ? `${rows[at]}${FACTS}${f}` : f;
+    if (at >= 0 && (g.measureText(joined).width <= 560 || rows.length === 2)) rows[at] = joined; else rows.push(f);
   }
-  footer(g);
+  rows.forEach((t, i) => g.fillText(lines(g, t, 560, 1)[0] ?? '', 48, 427.2 + i * 36.4));
+  const y = rows.length > 1 ? 519 : 495;
+
+  // the route, a ring for each stop: ridden in the accent, to come in the rail, not out yet dashed. Where the rider is
+  // (or, for a journey that is over, its last stop) is the filled stop with a double ring.
+  const n = Math.max(2, j.route.length), step = (ROUTE_END - ROUTE_X) / (n - 1);
+  const end = j.done ? j.route.length - 1 : j.route.indexOf('here');
+  const reached = Math.max(end, j.route.lastIndexOf('done'));
+  g.fillStyle = p.perf; g.fillRect(52, y - 4, 449, 8);
+  if (reached > 0) { g.fillStyle = p.accent; g.fillRect(52, y - 4, ROUTE_X + reached * step - 52, 8); }
+  for (let i = 0; i < n; i++) {
+    const x = ROUTE_X + i * step, state = j.route[i] ?? 'todo';
+    const circle = (r: number, fill: string) => { g.fillStyle = fill; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); };
+    if (i === end) { circle(17, p.accent); circle(13, p.bg); circle(11, p.accent); circle(8, p.bg); circle(6, p.accent); }
+    else if (state === 'soon') {
+      circle(13, p.bg);
+      g.strokeStyle = p.perf; g.lineWidth = 4; g.setLineDash([5, 4]);
+      g.beginPath(); g.arc(x, y, 11, 0, Math.PI * 2); g.stroke(); g.setLineDash([]);
+    } else { circle(13, state === 'todo' ? p.perf : p.accent); circle(7, p.bg); }
+  }
+
+  // foot: a dashed rule, the rider on the left, the tagline on the right
+  g.strokeStyle = p.perf; g.lineWidth = 3; g.setLineDash([6, 6]);
+  g.beginPath(); g.moveTo(48, 577.5); g.lineTo(1152, 577.5); g.stroke(); g.setLineDash([]);
+  g.font = `700 26px ${BODY}`; g.fillStyle = p.ink;
+  g.textAlign = 'right'; g.fillText(TAGLINE, 1152, 619.2);
+  const room = 1104 - g.measureText(TAGLINE).width - 40;
+  g.textAlign = 'left';
+  if (j.rider) g.fillText(lines(g, `@${j.rider}`, room, 1)[0] ?? '', 48, 619.2);
   return c;
+}
+
+// line: { name, stops: [{ name, state: 'done'|'here'|'todo'|'soon' }], facts: [..], progress: 0-100 | null, rider }
+const ROUTE_MAX = 12; // stops a watch-order card draws, each 26 px across, before it draws fewer
+export function lineCard(line: LineCardData, look: Look = 'animetro'): Promise<HTMLCanvasElement> {
+  const done = line.progress === 100, states = line.stops.map(s => s.state);
+  // a long line keeps its count in the facts and draws a shorter route: 12 stops, in proportion, keeping where you are
+  let route = states;
+  if (states.length > ROUTE_MAX) {
+    const pick = Array.from({ length: ROUTE_MAX }, (_, i) => Math.round(i * (states.length - 1) / (ROUTE_MAX - 1)));
+    const here = states.indexOf('here');
+    if (here >= 0 && !pick.includes(here)) {
+      const near = pick.reduce((a, b, i) => (Math.abs(b - here) < Math.abs((pick[a] ?? 0) - here) ? i : a), 0);
+      pick[near] = here;
+    }
+    route = pick.map(i => states[i] ?? 'todo');
+  }
+  return journeyCard({
+    serial: 'WATCH ORDER', title: line.name, facts: line.facts, route, rider: line.rider ?? null, done,
+    status: done ? 'JOURNEY COMPLETE' : line.progress ? `${line.approx ? 'ABOUT ' : ''}${line.progress}% RIDDEN` : 'ALL ABOARD',
+  }, look);
 }
 
 // ---- my pass ---------------------------------------------------------------
@@ -162,7 +223,7 @@ export async function lineCard(line: LineCardData): Promise<HTMLCanvasElement> {
 export async function passCard(p: PassCardData): Promise<HTMLCanvasElement> {
   await ready();
   const [c, g] = canvas();
-  const [avatar, banner] = await Promise.all([img(p.avatar), img(p.banner)]);
+  const [avatar, banner, mark] = await Promise.all([img(p.avatar), img(p.banner), cab()]);
   g.fillStyle = C.night; g.fillRect(0, 0, W, H);
 
   // the IC card on the left
@@ -220,129 +281,25 @@ export async function passCard(p: PassCardData): Promise<HTMLCanvasElement> {
     g.fillStyle = s.got ? s.c : C.rail; g.font = `20px ${DISPLAY}`; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillText(s.k, x, y + 1); g.textAlign = 'left'; g.textBaseline = 'alphabetic';
   });
-  footer(g);
+  footer(g, mark);
   return c;
 }
 
 // ---- ticket stub -------------------------------------------------------------
-// stub: { no, name, color, cover, kind, origin, terminus, single, boarded, arrived, ride, days, score: { text, out } | null,
-//   rewatch: 'Again' | '×2' | 'Now' | null, rider, nth: '455th' }
-// no is the printed serial ('0455').
-// cover is null for an 18+ show while 18+ covers are blurred: the card leaves the picture out rather than show it.
-const PAPER = '#f3eee0', PRINT = '#131833', FAINT = '#5d6283', SERIAL = '#b3101f';
+// stub: { no, name, kind: 'TV · 12 stops', single, ride, score: { text, out } | null, rider }. no is the printed serial ('0455').
+export function stubCard(s: StubCardData, look: Look = 'animetro'): Promise<HTMLCanvasElement> {
+  return journeyCard({
+    serial: `KDA-${s.no}   /   乗車券`, status: 'JOURNEY COMPLETE', done: true, title: s.name, rider: s.rider,
+    facts: [...s.kind.split(' · '), ...(s.ride ? [s.ride] : []), ...(s.score ? [`${s.score.text}${s.score.out}`] : [])],
+    route: s.single ? ['done', 'done'] : ['done', 'done', 'done'],
+  }, look);
+}
+
 // mix a #rrggbb color toward another, like CSS color-mix (canvas can't be trusted to parse color-mix itself)
 function mix(a: string, b: string, t: number): string {
   const n = (h: string): number[] => (h.length === 4 ? [...h.slice(1)].map(c => parseInt(c + c, 16)) : [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)));
   const [x, y] = [n(a), n(b)];
   return `rgb(${x.map((v, i) => Math.round(v + ((y[i] ?? v) - v) * t)).join(',')})`;
-}
-export async function stubCard(s: StubCardData): Promise<HTMLCanvasElement> {
-  await ready();
-  const [c, g] = canvas();
-  const pic = await img(s.cover);
-  const base = s.color && /^#([0-9a-f]{3}){1,2}$/i.test(s.color) ? s.color : C.platform;
-  const line = mix(base, PRINT, .18); // pale covers still show on paper
-  g.fillStyle = C.night; g.fillRect(0, 0, W, H);
-  const glow = g.createRadialGradient(W / 2, 290, 40, W / 2, 290, 620);
-  glow.addColorStop(0, mix(base, C.night, .55)); glow.addColorStop(1, C.night);
-  g.globalAlpha = .55; g.fillStyle = glow; g.fillRect(0, 0, W, H); g.globalAlpha = 1;
-
-  // the paper, tilted a little like a stub dropped on a table
-  const x = 70, y = 56, w = 1060, h = 486, tail = 270, cut = x + w - tail;
-  g.save();
-  g.translate(W / 2, y + h / 2); g.rotate(-.012); g.translate(-W / 2, -(y + h / 2));
-  g.shadowColor = 'rgba(0,0,0,.45)'; g.shadowBlur = 40; g.shadowOffsetY = 16;
-  g.fillStyle = PAPER; rrect(g, x, y, w, h, 22); g.fill();
-  g.shadowColor = 'transparent';
-  g.save(); rrect(g, x, y, w, h, 22); g.clip();
-  g.strokeStyle = line; g.globalAlpha = .07; g.lineWidth = 2; // security print
-  for (let i = -h; i < w; i += 12) { g.beginPath(); g.moveTo(x + i, y + h); g.lineTo(x + i + h, y); g.stroke(); }
-  g.globalAlpha = .09; g.fillStyle = line; g.fillRect(cut, y, tail, h); g.globalAlpha = 1;
-  g.fillStyle = line; g.fillRect(x, y, w, 18); // the line color across the top
-  g.restore();
-  // notches at the tear line, then the perforation
-  g.fillStyle = C.night;
-  for (const ny of [y, y + h]) { g.beginPath(); g.arc(cut, ny, 18, 0, Math.PI * 2); g.fill(); }
-  g.strokeStyle = 'rgba(19,24,51,.3)'; g.lineWidth = 3; g.setLineDash([9, 9]);
-  g.beginPath(); g.moveTo(cut, y + 26); g.lineTo(cut, y + h - 26); g.stroke(); g.setLineDash([]);
-
-  // header row
-  const mx = x + 44, mw = cut - mx - 40;
-  g.textBaseline = 'alphabetic'; g.textAlign = 'left';
-  g.fillStyle = PRINT; g.font = `24px ${DISPLAY}`; g.fillText('Animetro', mx, y + 70);
-  const bw = g.measureText('Animetro').width;
-  g.fillStyle = FAINT; g.font = `700 17px ${BODY}`; g.fillText(s.kind.toUpperCase(), mx + bw + 18, y + 69);
-  g.fillStyle = SERIAL; g.font = `26px ${DOT}`; g.textAlign = 'right'; g.fillText(`No. ${s.no}`, cut - 40, y + 70); g.textAlign = 'left';
-
-  // title
-  // a long name steps down a size before it gets cut short
-  const room = mw - (s.rewatch ? 110 : 0);
-  g.fillStyle = PRINT; g.font = `50px ${DISPLAY}`;
-  if (lines(g, s.name, room, 3).length > 2) g.font = `40px ${DISPLAY}`;
-  const lh = g.font.startsWith('50') ? 58 : 48;
-  const title = lines(g, s.name, room, 2);
-  title.forEach((t, i) => g.fillText(t, mx, y + 140 + i * lh));
-  const ty = y + 140 + (title.length - 1) * lh;
-
-  // origin ── terminus
-  const ry = ty + 92;
-  g.fillStyle = FAINT; g.font = `700 15px ${BODY}`; g.fillText('FROM', mx, ry - 40);
-  g.textAlign = 'right'; g.fillText('TO', cut - 40, ry - 40);
-  g.fillStyle = PRINT; g.font = `30px ${DISPLAY}`; g.fillText(s.terminus, cut - 40, ry); g.textAlign = 'left';
-  g.fillText(s.origin, mx, ry);
-  const a = mx + g.measureText(s.origin).width + 34, b = cut - 40 - g.measureText(s.terminus).width - 34, my = ry - 11;
-  g.lineCap = 'round'; g.strokeStyle = line; g.lineWidth = 12;
-  if (s.single) g.setLineDash([20, 12]);
-  g.beginPath(); g.moveTo(a, my); g.lineTo(b, my); g.stroke(); g.setLineDash([]);
-  for (const [px, fill] of [[a, PAPER], [b, line]] as const) {
-    g.beginPath(); g.arc(px, my, 14, 0, Math.PI * 2); g.fillStyle = fill; g.fill(); g.lineWidth = 7; g.strokeStyle = line; g.stroke();
-  }
-
-  // the facts, printed like a ticket machine would
-  const fy = y + h - 104;
-  g.strokeStyle = 'rgba(19,24,51,.3)'; g.lineWidth = 2; g.setLineDash([5, 6]);
-  g.beginPath(); g.moveTo(mx, fy - 30); g.lineTo(cut - 40, fy - 30); g.stroke(); g.setLineDash([]);
-  const facts: [string, string][] = [['BOARDED', s.boarded || '—'], ['ARRIVED', s.arrived || '—'], ['RIDE TIME', s.ride || '—']];
-  facts.forEach(([k, v], i) => {
-    const fx = mx + i * (mw / 3);
-    g.fillStyle = FAINT; g.font = `700 15px ${BODY}`; g.fillText(k, fx, fy);
-    g.fillStyle = PRINT; g.font = `28px ${DOT}`; g.fillText(v, fx, fy + 40);
-  });
-  if (s.days) { g.fillStyle = FAINT; g.font = `500 17px ${BODY}`; g.fillText(`in ${s.days} ${s.days === 1 ? 'day' : 'days'}`, mx + 2 * (mw / 3), fy + 68); }
-
-  // 再: a round station stamp for a rewatch
-  if (s.rewatch) {
-    g.save(); g.translate(cut - 96, y + 150); g.rotate(-.25); g.globalAlpha = .85;
-    g.strokeStyle = SERIAL; g.fillStyle = SERIAL;
-    g.lineWidth = 4; g.beginPath(); g.arc(0, 0, 50, 0, Math.PI * 2); g.stroke();
-    g.lineWidth = 2; g.beginPath(); g.arc(0, 0, 42, 0, Math.PI * 2); g.stroke();
-    g.textAlign = 'center'; g.font = `40px ${DISPLAY}`; g.fillText('再', 0, 8);
-    g.font = `700 14px ${BODY}`; g.fillText(s.rewatch.toUpperCase(), 0, 30);
-    g.restore();
-  }
-
-  // the tail: cover and score
-  const tx = cut + tail / 2, cw = 160, ch = 228, cy = y + 56;
-  g.fillStyle = line; rrect(g, tx - cw / 2 - 7, cy - 7, cw + 14, ch + 14, 14); g.fill();
-  g.fillStyle = PAPER; rrect(g, tx - cw / 2 - 3, cy - 3, cw + 6, ch + 6, 11); g.fill();
-  g.save(); rrect(g, tx - cw / 2, cy, cw, ch, 9); g.clip();
-  g.fillStyle = mix(PAPER, PRINT, .12); g.fillRect(tx - cw / 2, cy, cw, ch);
-  if (pic) cover(g, pic, tx - cw / 2, cy, cw, ch);
-  else { g.fillStyle = FAINT; g.font = `30px ${DISPLAY}`; g.textAlign = 'center'; g.fillText(s.cover === null && s.adult ? '18+' : '?', tx, cy + ch / 2 + 10); }
-  g.restore();
-  g.textAlign = 'center';
-  g.fillStyle = FAINT; g.font = `700 15px ${BODY}`; g.fillText('YOUR SCORE', tx, cy + ch + 46);
-  g.fillStyle = s.score ? PRINT : FAINT; g.font = `${(s.score?.text.length ?? 0) > 4 ? 40 : 56}px ${DISPLAY}`;
-  g.fillText(s.score ? s.score.text : '—', tx, cy + ch + 106);
-  g.fillStyle = FAINT; g.font = `700 18px ${BODY}`; g.fillText(s.score ? s.score.out : 'not rated', tx, cy + ch + 134);
-  g.textAlign = 'left';
-  g.restore();
-
-  footer(g);
-  g.fillStyle = C.dim; g.font = `500 17px ${BODY}`; g.textAlign = 'right'; g.textBaseline = 'middle';
-  g.fillText(`${s.rider}'s ${s.nth} completed show`, W - 70, H - 42);
-  g.textAlign = 'left';
-  return c;
 }
 
 // ---- year on the rails ---------------------------------------------------------
@@ -352,7 +309,7 @@ export async function stubCard(s: StubCardData): Promise<HTMLCanvasElement> {
 export async function yearCard(y: YearCardData): Promise<HTMLCanvasElement> {
   await ready();
   const [c, g] = canvas();
-  const pics = (await Promise.all(y.covers.slice(0, 5).map(img))).filter((p): p is HTMLImageElement => !!p);
+  const [pics, mark] = await Promise.all([Promise.all(y.covers.slice(0, 5).map(img)).then(l => l.filter((p): p is HTMLImageElement => !!p)), cab()]);
   const b = y.busiest;
   const base = b?.color && /^#([0-9a-f]{3}){1,2}$/i.test(b.color) ? b.color : C.platform;
   g.fillStyle = C.night; g.fillRect(0, 0, W, H);
@@ -474,7 +431,7 @@ export async function yearCard(y: YearCardData): Promise<HTMLCanvasElement> {
     g.textAlign = 'left';
   });
 
-  footer(g);
+  footer(g, mark);
   g.fillStyle = C.dim; g.font = `500 17px ${BODY}`; g.textAlign = 'right'; g.textBaseline = 'middle';
   g.fillText(`${y.days} ${y.days === 1 ? 'day' : 'days'} on the rails`, W - 70, H - 42);
   g.textAlign = 'left';
@@ -482,18 +439,29 @@ export async function yearCard(y: YearCardData): Promise<HTMLCanvasElement> {
 }
 
 // ---- show it ----------------------------------------------------------------
-export async function showCard(make: () => Promise<HTMLCanvasElement>, name: string): Promise<void> {
+// A preview with Copy, Share and Save. A journey card (looks: true) can also be drawn in the rider's livery: the
+// dialog then offers both, Animetro's colors first, and redraws the card when the choice changes.
+export async function showCard(make: (look: Look) => Promise<HTMLCanvasElement>, name: string, { looks = false } = {}): Promise<void> {
   const filename = safeFilename(name);
   toast('Drawing your card…');
-  let c: HTMLCanvasElement;
-  try { c = await make(); } catch (e) { toast(`Couldn't draw the card: ${e instanceof Error ? e.message : String(e)}`); return; }
-  const blob = await new Promise<Blob | null>(r => c.toBlob(r, 'image/png'));
-  if (!blob) { toast("Couldn't save the card in this browser."); return; }
-  const url = URL.createObjectURL(blob), file = new File([blob], filename, { type: 'image/png' });
+  const draw = async (look: Look): Promise<Blob | null> => {
+    let c: HTMLCanvasElement;
+    try { c = await make(look); } catch (e) { toast(`Couldn't draw the card: ${e instanceof Error ? e.message : String(e)}`); return null; }
+    const blob = await new Promise<Blob | null>(r => c.toBlob(r, 'image/png'));
+    if (!blob) toast("Couldn't save the card in this browser.");
+    return blob;
+  };
+  const first = await draw('animetro');
+  if (!first) return;
+  let blob: Blob = first, url = URL.createObjectURL(first), file = new File([first], filename, { type: 'image/png' });
   const d = document.createElement('dialog');
   d.className = 'gate share-dialog';
   d.innerHTML = `<form method="dialog">
     <img src="${url}" alt="Share card preview">
+    ${looks ? `<div class="tiers card-look" role="radiogroup" aria-label="Card colors">
+      <label class="tier"><input type="radio" name="look" value="animetro" checked><span>Animetro colors</span></label>
+      <label class="tier"><input type="radio" name="look" value="livery"><span>My livery</span></label>
+    </div>` : ''}
     <div class="gate-actions">
       <button class="btn ghost" value="close">Close</button>
       ${navigator.clipboard && 'ClipboardItem' in window ? '<button class="btn ghost" type="button" data-copy>Copy image</button>' : ''}
@@ -502,6 +470,15 @@ export async function showCard(make: () => Promise<HTMLCanvasElement>, name: str
     </div></form>`;
   document.body.append(d);
   d.addEventListener('close', () => { URL.revokeObjectURL(url); d.remove(); });
+  d.querySelector('.card-look')?.addEventListener('change', e => void (async () => {
+    const look: Look = (e.target as HTMLInputElement).value === 'livery' ? 'livery' : 'animetro';
+    const next = await draw(look);
+    if (!next || !d.isConnected) return;
+    URL.revokeObjectURL(url);
+    blob = next; url = URL.createObjectURL(next); file = new File([next], filename, { type: 'image/png' });
+    const preview = d.querySelector<HTMLImageElement>('img');
+    if (preview) preview.src = url;
+  })());
   d.querySelector('[data-copy]')?.addEventListener('click', () =>
     void navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]).then(() => toast('Image copied.'), () => toast("Couldn't copy. Save it instead.")));
   d.querySelector('[data-share]')?.addEventListener('click', () => void navigator.share({ files: [file] }).catch(() => {}));

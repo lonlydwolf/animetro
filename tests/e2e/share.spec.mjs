@@ -27,7 +27,7 @@ for (const [what, path, button] of [['my pass', '/pass.html', '#card'], ['a watc
     const png = readFileSync(await download.path());
     expect(size(png)).toEqual([2400, 1350]);
     expect(await colors(page, png)).toBeGreaterThan(40);
-    expect(guard.requests('images', r => r.url.includes('?card')).length).toBeGreaterThan(0);
+    if (what === 'my pass') expect(guard.requests('images', r => r.url.includes('?card')).length).toBeGreaterThan(0); // the avatar and banner
   });
 }
 
@@ -45,14 +45,14 @@ test('copying the picture puts a PNG on the clipboard (a stand-in for it)', asyn
 
 // A title that is one long word, and AniList's longest username in one of the widest letters: on every card each is
 // broken or cut short within the room its card gives it (share.ts: lines()), instead of running off the card or into
-// the next column. Where each one has to end, in the card's own pixels: the line's title at its right margin
-// (60 + 1080), the pass's name at the IC card's edge (210 + 370), the stub's title at the tear line (114 + 706) and the
-// year poster's busiest line before the districts column (120 + 480).
+// the next column. Where each one has to end, in the card's own pixels: a journey card's title (the line's and the
+// stub's) before Kodama (48 + 560), the pass's name at the IC card's edge (210 + 370) and the year poster's busiest line
+// before the districts column (120 + 480).
 const LONG_WORD = 'Hyperlongitudinalexpresswayterminalconnectionrailroadstory', NAME = 'W'.repeat(20);
 const CARDS = [
-  ['a watch order', `/line.html?id=${ID.lantern}`, null, '#card', LONG_WORD, 1140],
+  ['a watch order', `/line.html?id=${ID.lantern}`, null, '#card', LONG_WORD, 608],
   ['my pass', '/pass.html', null, '#card', NAME, 580],
-  ['a ticket stub', '/tickets.html', null, '[data-share]', LONG_WORD, 820],
+  ['a ticket stub', '/tickets.html', null, '[data-share]', LONG_WORD, 608],
   ['the year poster', '/history.html', '#yr-go', '#yr-share', LONG_WORD, 600],
 ];
 for (const [what, path, first, button, text, end] of CARDS) {
@@ -85,3 +85,57 @@ for (const [what, path, first, button, text, end] of CARDS) {
     for (const { t, right } of pieces) expect(right, `"${t}" ends inside its room`).toBeLessThanOrEqual(end + 1);
   });
 }
+
+// A journey card (a stub, a line) in Animetro's own colors, or in the rider's livery: the same layout, Kodama pointing,
+// the KDA- serial on a stub, the rider and the tagline along the foot.
+const corner = (page, png) => page.evaluate(async b64 => {
+  const img = await createImageBitmap(new Blob([Uint8Array.from(atob(b64), c => c.charCodeAt(0))], { type: 'image/png' }));
+  const c = new OffscreenCanvas(img.width, img.height).getContext('2d');
+  c.drawImage(img, 0, 0);
+  return [...c.getImageData(8, 8, 1, 1).data.slice(0, 3)].map(v => v.toString(16).padStart(2, '0')).join('');
+}, png.toString('base64'));
+test('a ticket stub is a journey card, in Animetro colors or in the rider\'s livery', async ({ signIn, guard }) => {
+  const page = await signIn('rider', { 'animetro.theme': 'sakura', 'animetro.mode': 'light' });
+  await page.addInitScript(() => {
+    window.__drawn = [];
+    const fill = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function (t, ...rest) { window.__drawn.push(String(t)); return fill.call(this, t, ...rest); };
+  });
+  await page.goto('/tickets.html');
+  await settled(page);
+  const serial = await page.locator('.stub-no').first().textContent();
+  expect(serial).toMatch(/^KDA-\d{4}$/);
+  await page.locator('[data-share]').first().click();
+  const save = page.locator('.share-dialog [data-save]');
+  await expect(save).toBeVisible();
+  const drawn = await page.evaluate(() => window.__drawn);
+  for (const t of ['Animetro', `${serial}   /   乗車券`, 'JOURNEY COMPLETE', '@test_rider', 'Anime watch orders as train lines.']) expect(drawn).toContain(t);
+  for (const art of ['/img/brand/kodama-point-540@2x.png', '/img/brand/mark-32.svg']) expect(guard.log.some(e => e.kind === 'app' && e.url === art && e.status === 200), art).toBe(true);
+  const saved = async () => {
+    const [download] = await Promise.all([page.waitForEvent('download'), save.click()]);
+    const png = readFileSync(await download.path());
+    expect(size(png)).toEqual([2400, 1350]);
+    expect(download.suggestedFilename()).toContain(`-stub-${serial}.png`);
+    return corner(page, png);
+  };
+  const colors = page.getByRole('radiogroup', { name: 'Card colors' });
+  await expect(colors.getByRole('radio', { name: 'Animetro colors' })).toBeChecked();
+  expect(await saved()).toBe('131833'); // Animetro's night, whatever the page's livery
+  await colors.getByRole('radio', { name: 'My livery' }).click();
+  await expect.poll(saved).toBe('fff6f6'); // Sakura light's night
+});
+
+test('the pass and the year poster carry the tagline at the foot', async ({ signIn }) => {
+  const page = await signIn('rider');
+  await page.addInitScript(() => {
+    window.__drawn = [];
+    const fill = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function (t, ...rest) { window.__drawn.push(String(t)); return fill.call(this, t, ...rest); };
+  });
+  await page.goto('/pass.html');
+  await settled(page);
+  await page.locator('#card').click();
+  await expect(page.locator('.share-dialog [data-save]')).toBeVisible();
+  await expect(page.getByRole('radiogroup', { name: 'Card colors' })).toHaveCount(0); // only journey cards follow a livery
+  expect(await page.evaluate(() => window.__drawn)).toContain('Anime watch orders as train lines.');
+});

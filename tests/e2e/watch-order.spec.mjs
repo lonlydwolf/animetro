@@ -62,9 +62,9 @@ const GUESSES = { express: "2 stops' lengths are estimated", rapid: "2 stops' le
 const facts = (summary, order) => [summary[0].replace(/ \+(\d+) coming$/, ' (+$1 coming)'), ...summary.slice(1), `${order} order`].join('  ·  ');
 const SKIPPED = { express: '8 stops skipped', rapid: '5 stops skipped', local: null }; // the count that opens the list of them
 const RIDDEN = {
-  express: { progress: 'test_rider: about 60% of the line ridden (about 6h 48m).', card: 'test_rider has ridden about 60% of the line', arrive: '8 episodes left. At 3 a day you arrive on May 15, 2026, 3 days from now.' },
-  rapid: { progress: 'test_rider: about 51% of the line ridden (about 6h 48m).', card: 'test_rider has ridden about 51% of the line', arrive: '11 episodes left. At 3 a day you arrive on May 16, 2026, 4 days from now.' },
-  local: { progress: 'test_rider: about 45% of the line ridden (about 7h 36m).', card: 'test_rider has ridden about 45% of the line', arrive: '19 episodes left. At 3 a day you arrive on May 19, 2026, 7 days from now.' },
+  express: { progress: 'test_rider: about 60% of the line ridden (about 6h 48m).', card: 'ABOUT 60% RIDDEN', arrive: '8 episodes left. At 3 a day you arrive on May 15, 2026, 3 days from now.' },
+  rapid: { progress: 'test_rider: about 51% of the line ridden (about 6h 48m).', card: 'ABOUT 51% RIDDEN', arrive: '11 episodes left. At 3 a day you arrive on May 16, 2026, 4 days from now.' },
+  local: { progress: 'test_rider: about 45% of the line ridden (about 7h 36m).', card: 'ABOUT 45% RIDDEN', arrive: '19 episodes left. At 3 a day you arrive on May 19, 2026, 7 days from now.' },
 };
 
 // Each order and service, for the rider with riderHistory(): the rows of the line (stops and junctions, top to bottom),
@@ -101,18 +101,18 @@ const DONE = [T.tower, T.staticSpecial, T.recap]; // ridden in full, where shown
 const TRANSFERS = '1 other version and 1 spin-off branch off this line. Look for the junctions along the track; each branch is its own line.';
 
 // Records what a canvas is asked to draw, so the share card can be read without reading its pixels: its text (with the
-// color it's drawn in), its circles (each stop is one, "You are here" adds a small one inside) and its dashed outlines.
+// color it's drawn in) and its circles (where each is, its fill, and whether it is dashed).
 function spyOnCanvas() {
   const P = CanvasRenderingContext2D.prototype, log = [];
   Object.defineProperty(window, '__canvas', { value: log });
   const spy = (name, read) => { const real = P[name]; P[name] = function (...a) { log.push({ call: name, ...read(this, a) }); return real.apply(this, a); }; };
   spy('fillText', (g, a) => ({ text: String(a[0]), style: String(g.fillStyle) }));
-  spy('arc', (g, a) => ({ r: a[2] }));
-  spy('setLineDash', (g, a) => ({ on: a[0].length > 0 }));
+  spy('arc', (g, a) => ({ x: a[0], fill: String(g.fillStyle), dashed: g.getLineDash().length > 0 }));
 }
-const FOOTER = ['A', 'Animetro', 'anime watch orders as train lines'];
-const INK = '#eef1fa'; // a ridden stop's name; the others are dimmed
-// Opens the share card, reads what it drew, and closes its preview again.
+// The card in Animetro's own colors (share.ts): the facts are dim, a ridden stop's ring is the accent.
+const DIM = '#9aa3c7', ACCENT = '#ff94b5';
+// Opens the share card, reads what it drew, and closes its preview again. Each stop is a few circles at one place along
+// the route: where the rider is has a double ring, one not out yet is dashed.
 async function shareCard(page) {
   await page.evaluate(() => { window.__canvas.length = 0; });
   await page.locator('#card').click();
@@ -120,17 +120,16 @@ async function shareCard(page) {
   const log = await page.evaluate(() => window.__canvas);
   await page.locator('.share-dialog button[value="close"]').click();
   await expect(page.locator('.share-dialog')).toHaveCount(0);
-  const texts = log.filter(e => e.call === 'fillText'), at = texts.findIndex(e => e.text.includes(' ride time'));
-  const after = texts.slice(at + 1).filter(e => !FOOTER.includes(e.text));
-  const names = after.filter(e => !e.text.includes(' has ridden '));
-  const arcs = log.filter(e => e.call === 'arc').slice(0, -1).map(e => e.r); // the last circle is the footer's logo
-  const here = new Set();
-  arcs.forEach((r, i) => { if (r < arcs[0]) here.add(arcs.slice(0, i).filter(x => x === arcs[0]).length - 1); });
-  const dashed = log.filter(e => e.call === 'setLineDash').filter((_, i) => i % 2 === 0).map(e => e.on); // each stop sets, then clears
+  const texts = log.filter(e => e.call === 'fillText');
+  const stops = new Map();
+  for (const e of log.filter(e => e.call === 'arc')) stops.set(e.x, [...(stops.get(e.x) ?? []), e]);
+  const state = arcs => (arcs.length > 2 ? 'here' : arcs.some(e => e.dashed) ? 'dashed' : arcs[0].fill === ACCENT ? 'done' : 'todo');
   return {
-    facts: texts[at]?.text, progress: after.find(e => e.text.includes(' has ridden '))?.text ?? null, names: names.map(e => e.text),
-    states: names.map((e, i) => (here.has(i) ? 'here' : e.style === INK ? 'done' : dashed[i] ? 'dashed' : 'todo')).join(' '),
-    stations: arcs.filter(r => r === arcs[0]).length,
+    facts: texts.filter(e => e.style === DIM).map(e => e.text).join('  ·  ') || undefined,
+    progress: texts.find(e => / RIDDEN$|^JOURNEY COMPLETE$/.test(e.text))?.text ?? null,
+    rider: texts.find(e => e.text.startsWith('@'))?.text ?? null,
+    states: [...stops.values()].map(state).join(' '),
+    stations: stops.size,
   };
 }
 
@@ -214,10 +213,10 @@ for (const [view, line] of Object.entries(LINES)) {
 
     const card = await shareCard(page);
     expect(card.facts).toBe(facts(SUMMARY[service], order));
-    expect(card.names).toEqual(stops);
     expect(card.stations).toBe(stops.length);
     expect(card.states).toBe(line.card);
     expect(card.progress).toBe(RIDDEN[service].card);
+    expect(card.rider).toBe('@test_rider');
     nothingWritten(world, guard);
   });
 }
@@ -257,6 +256,7 @@ test('a guest: the same line and totals, no progress and nothing to add', async 
   const card = await shareCard(page);
   expect(card.states).toBe('todo todo todo dashed');
   expect(card.progress).toBeNull();
+  expect(card.rider, 'a guest has no name to put on it').toBeNull();
   nothingWritten(world, guard);
 });
 
@@ -408,7 +408,7 @@ test('a line of one stop says "1 stop"', async ({ signIn, world, guard }) => {
   expect(got.bar).toBe(true);
   const card = await shareCard(page);
   expect(card.facts).toBe('1 stop  ·  12 episodes  ·  4h 48m ride time  ·  release order');
-  expect(card.progress).toBe('test_rider has ridden 33% of the line');
+  expect(card.progress).toBe('33% RIDDEN');
 
   nothingWritten(world, guard);
 });
@@ -588,10 +588,10 @@ test('stops added back join the route on the same service: totals, arrival, prog
   expect((await skipList(page)).filter(([, , , label]) => label.startsWith('Remove')).map(([name]) => name)).toEqual([T.nightShift, T.recap]);
 
   const card = await shareCard(page);
-  expect(card.names).toEqual(titles(EXPRESS_PLUS.rows));
+  expect(card.stations).toBe(titles(EXPRESS_PLUS.rows).length);
   expect(card.states).toBe('done here done todo todo dashed');
   expect(card.facts).toBe(facts(EXPRESS_PLUS.summary, 'release'));
-  expect(card.progress).toBe('test_rider has ridden about 57% of the line');
+  expect(card.progress).toBe('ABOUT 57% RIDDEN');
 
   // off the line again, from its own row: the keyboard moves to the stop that took its place
   await page.locator('#stops').getByRole('button', { name: `Remove ${T.recap} from this route` }).click();
@@ -667,7 +667,7 @@ test('a search link keeps its stops added back when the address becomes ?id=, an
   expect(got.summary).toEqual(['4 stops +1 coming', '26 episodes', 'about 12h 26m ride time']); // + 1 x 70
   expect(got.plan).toEqual([]);
   const card = await shareCard(page);
-  expect(card.names).toEqual([T.tower, T.tower2, T.zero, T.fresh, T.tower3]);
+  expect(card.stations).toBe(5);
   expect(card.states).toBe('todo todo todo todo dashed');
   expect(card.progress).toBeNull();
   nothingWritten(world, guard);

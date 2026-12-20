@@ -315,14 +315,12 @@ function shareCard(): void {
   if (!data || !shown) return;
   const { anchor, user } = data;
   const it = shown;
-  void showCard(() => lineCard({
+  void showCard(look => lineCard({
     name: title(anchor),
-    color: tint(anchor, '#ffd23f'), // the share card is an image, so it keeps the cover's own color
-    banner: safeUrl(anchor.bannerImage) ? anchor.bannerImage : anchor.coverImage?.large,
     stops: it.stops.map(s => ({ name: title(s.stop), state: s.card })),
     facts: facts(it).map((f, i) => (i === 0 && it.count.coming ? `${f} (+${it.count.coming} coming)` : f)).concat(it.order === 'story' ? 'story order' : 'release order'),
     progress: it.progress, approx: it.estimated > 0, rider: user?.name,
-  }), `${title(anchor).replace(/[^\w]+/g, '-').toLowerCase()}-watch-order.png`);
+  }, look), `${title(anchor).replace(/[^\w]+/g, '-').toLowerCase()}-watch-order.png`, { looks: true });
 }
 
 // ---- boot ----------------------------------------------------------------
