@@ -158,7 +158,8 @@ rider picks **My livery**, in the livery they have on at that moment:
 | Dashed rule, unridden route | `#2d3768` | `--rail` |
 
 Top: the cab (54 px) and **Animetro**, and on the right the serial (`KDA-0012   /   乗車券` on a stub, **WATCH ORDER** on
-a line) under a 4 px rule. Then the status (**✓ JOURNEY COMPLETE**; a line not yet ridden to the end says how much is),
+a line) under a 4 px rule. Then the status (**✓ JOURNEY COMPLETE** only when every stop is ridden; a line with everything out ridden and a stop still to
+air is **CAUGHT UP**; otherwise how much is ridden, never 100% before the end),
 the title in two lines at most, the facts (on a second line when they need one, broken between facts, and then the route
 moves down to make room), and the route: a ring for each stop, ridden in the accent, to come in the rail, not out yet
 dashed, with where the rider is (or the last stop of a finished journey) filled inside a double ring. A line of more than

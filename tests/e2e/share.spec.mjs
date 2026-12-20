@@ -139,3 +139,68 @@ test('the pass and the year poster carry the tagline at the foot', async ({ sign
   await expect(page.getByRole('radiogroup', { name: 'Card colors' })).toHaveCount(0); // only journey cards follow a livery
   expect(await page.evaluate(() => window.__drawn)).toContain('Anime watch orders as train lines.');
 });
+
+// A watch-order card, drawn from what the line page would hand it, read from what the canvas is asked to draw: its text,
+// and each stop as the circles at one place along the route (where the rider is: a double ring; not out yet: dashed).
+const lineCardOf = (page, stops, progress) => page.evaluate(async ({ stops, progress }) => {
+  const { lineCard } = await import('./js/frontend/sharing/share.js');
+  const P = CanvasRenderingContext2D.prototype, real = { fillText: P.fillText, arc: P.arc }, log = [];
+  P.fillText = function (...a) { log.push({ text: String(a[0]) }); return real.fillText.apply(this, a); };
+  P.arc = function (...a) { log.push({ x: a[0], dashed: this.getLineDash().length > 0 }); return real.arc.apply(this, a); };
+  try {
+    await lineCard({ name: 'Copper Orchestra', stops: stops.map((state, i) => ({ name: `Stop ${i + 1}`, state })), facts: [`${stops.length} stops`], progress, rider: 'test_rider' });
+  } finally { Object.assign(P, real); }
+  const at = new Map();
+  for (const e of log.filter(e => 'x' in e)) at.set(e.x, [...(at.get(e.x) ?? []), e]);
+  return { texts: log.filter(e => 'text' in e).map(e => e.text), stops: [...at.values()].map(a => (a.length > 2 ? 'end' : a.some(e => e.dashed) ? 'dashed' : 'ring')) };
+}, { stops, progress });
+
+test('a watch-order card is complete only when every stop is ridden, keeps a stop still to air dashed, and draws one stop once', async ({ signIn }) => {
+  const page = await signIn('guest');
+  await page.goto('/about.html');
+  await settled(page);
+  const caught = (texts, status, check) => { expect(texts).toContain(status); expect(texts.includes('✓'), 'a check only for a journey that is over').toBe(check); };
+
+  const nearly = await lineCardOf(page, ['done', 'done', 'here'], 100); // 999 of 1,000 episodes rounds to 100%
+  caught(nearly.texts, '99% RIDDEN', false);
+  expect(nearly.texts).not.toContain('JOURNEY COMPLETE');
+  expect(nearly.stops).toEqual(['ring', 'ring', 'end']);
+
+  const waiting = await lineCardOf(page, ['done', 'done', 'soon'], 100); // all that is out, with a sequel still to air
+  caught(waiting.texts, 'CAUGHT UP', false);
+  expect(waiting.stops).toEqual(['ring', 'ring', 'dashed']);
+
+  const over = await lineCardOf(page, ['done', 'done', 'done'], 100);
+  caught(over.texts, 'JOURNEY COMPLETE', true);
+  expect(over.stops).toEqual(['ring', 'ring', 'end']);
+
+  const one = await lineCardOf(page, ['done'], 100);
+  caught(one.texts, 'JOURNEY COMPLETE', true);
+  expect(one.stops, 'no station that is not on the line').toEqual(['end']);
+});
+
+test('picking card colors twice quickly: the card shows the last pick, and saving waits for it', async ({ signIn }) => {
+  const page = await signIn('rider', { 'animetro.theme': 'sakura', 'animetro.mode': 'light' });
+  await page.goto('/tickets.html');
+  await settled(page);
+  await page.locator('[data-share]').first().click();
+  const save = page.locator('.share-dialog [data-save]'), colors = page.getByRole('radiogroup', { name: 'Card colors' });
+  await expect(save).toBeEnabled();
+  // from here each drawing waits to be turned into a picture until the test lets it
+  await page.evaluate(() => {
+    window.__held = [];
+    const real = HTMLCanvasElement.prototype.toBlob;
+    HTMLCanvasElement.prototype.toBlob = function (...a) { window.__held.push(() => real.apply(this, a)); };
+  });
+  await colors.getByRole('radio', { name: 'My livery' }).click();
+  await colors.getByRole('radio', { name: 'Animetro colors' }).click();
+  await expect.poll(() => page.evaluate(() => window.__held.length)).toBe(2);
+  await expect(save, 'not while the card is being redrawn').toBeDisabled();
+  await page.evaluate(() => { window.__held[1](); }); // the last pick, Animetro colors, is drawn first
+  await expect(save).toBeEnabled();
+  await page.evaluate(() => { window.__held[0](); }); // then the earlier one, which must not replace it
+  await page.waitForTimeout(300);
+  await expect(colors.getByRole('radio', { name: 'Animetro colors' })).toBeChecked();
+  const [download] = await Promise.all([page.waitForEvent('download'), save.click()]);
+  expect(await corner(page, readFileSync(await download.path()))).toBe('131833');
+});

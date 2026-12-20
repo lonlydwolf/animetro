@@ -170,15 +170,16 @@ async function journeyCard(j: Journey, look: Look): Promise<HTMLCanvasElement> {
 
   // the route, a ring for each stop: ridden in the accent, to come in the rail, not out yet dashed. Where the rider is
   // (or, for a journey that is over, its last stop) is the filled stop with a double ring.
-  const n = Math.max(2, j.route.length), step = (ROUTE_END - ROUTE_X) / (n - 1);
-  const end = j.done ? j.route.length - 1 : j.route.indexOf('here');
+  // A line of one stop has it at the end of the route.
+  const n = j.route.length, at = (i: number) => (n === 1 ? ROUTE_END : ROUTE_X + i * (ROUTE_END - ROUTE_X) / (n - 1));
+  const end = j.done ? n - 1 : j.route.indexOf('here');
   const reached = Math.max(end, j.route.lastIndexOf('done'));
   g.fillStyle = p.perf; g.fillRect(52, y - 4, 449, 8);
-  if (reached > 0) { g.fillStyle = p.accent; g.fillRect(52, y - 4, ROUTE_X + reached * step - 52, 8); }
+  if (reached >= 0) { g.fillStyle = p.accent; g.fillRect(52, y - 4, at(reached) - 52, 8); }
   for (let i = 0; i < n; i++) {
-    const x = ROUTE_X + i * step, state = j.route[i] ?? 'todo';
+    const x = at(i), state = j.route[i] ?? 'todo';
     const circle = (r: number, fill: string) => { g.fillStyle = fill; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); };
-    if (i === end) { circle(17, p.accent); circle(13, p.bg); circle(11, p.accent); circle(8, p.bg); circle(6, p.accent); }
+    if (i === end && state !== 'soon') { circle(17, p.accent); circle(13, p.bg); circle(11, p.accent); circle(8, p.bg); circle(6, p.accent); }
     else if (state === 'soon') {
       circle(13, p.bg);
       g.strokeStyle = p.perf; g.lineWidth = 4; g.setLineDash([5, 4]);
@@ -200,7 +201,10 @@ async function journeyCard(j: Journey, look: Look): Promise<HTMLCanvasElement> {
 // line: { name, stops: [{ name, state: 'done'|'here'|'todo'|'soon' }], facts: [..], progress: 0-100 | null, rider }
 const ROUTE_MAX = 12; // stops a watch-order card draws, each 26 px across, before it draws fewer
 export function lineCard(line: LineCardData, look: Look = 'animetro'): Promise<HTMLCanvasElement> {
-  const done = line.progress === 100, states = line.stops.map(s => s.state);
+  // Complete only when every stop is ridden (the share rounds: 999 of 1,000 episodes is 100%). Everything out ridden,
+  // with a stop still to air, is caught up.
+  const states = line.stops.map(s => s.state), done = states.length > 0 && states.every(s => s === 'done');
+  const caughtUp = !done && states.includes('soon') && states.every(s => s === 'done' || s === 'soon');
   // a long line keeps its count in the facts and draws a shorter route: 12 stops, in proportion, keeping where you are
   let route = states;
   if (states.length > ROUTE_MAX) {
@@ -214,7 +218,7 @@ export function lineCard(line: LineCardData, look: Look = 'animetro'): Promise<H
   }
   return journeyCard({
     serial: 'WATCH ORDER', title: line.name, facts: line.facts, route, rider: line.rider ?? null, done,
-    status: done ? 'JOURNEY COMPLETE' : line.progress ? `${line.approx ? 'ABOUT ' : ''}${line.progress}% RIDDEN` : 'ALL ABOARD',
+    status: done ? 'JOURNEY COMPLETE' : caughtUp ? 'CAUGHT UP' : line.progress ? `${line.approx ? 'ABOUT ' : ''}${Math.min(line.progress, 99)}% RIDDEN` : 'ALL ABOARD',
   }, look);
 }
 
@@ -454,6 +458,7 @@ export async function showCard(make: (look: Look) => Promise<HTMLCanvasElement>,
   const first = await draw('animetro');
   if (!first) return;
   let blob: Blob = first, url = URL.createObjectURL(first), file = new File([first], filename, { type: 'image/png' });
+  let shown: Look = 'animetro', asked = 0; // the colors on the card now, and the latest pick
   const d = document.createElement('dialog');
   d.className = 'gate share-dialog';
   d.innerHTML = `<form method="dialog">
@@ -470,12 +475,22 @@ export async function showCard(make: (look: Look) => Promise<HTMLCanvasElement>,
     </div></form>`;
   document.body.append(d);
   d.addEventListener('close', () => { URL.revokeObjectURL(url); d.remove(); });
+  // A pick redraws the card. Until the latest pick is drawn, copy, share and save wait (they'd send the old colors),
+  // and an earlier pick that finishes later is dropped. If the drawing fails, the pick goes back to what is shown.
+  const actions = () => d.querySelectorAll<HTMLButtonElement>('[data-copy], [data-share], [data-save]');
   d.querySelector('.card-look')?.addEventListener('change', e => void (async () => {
-    const look: Look = (e.target as HTMLInputElement).value === 'livery' ? 'livery' : 'animetro';
+    const look: Look = (e.target as HTMLInputElement).value === 'livery' ? 'livery' : 'animetro', mine = ++asked;
+    actions().forEach(b => (b.disabled = true));
     const next = await draw(look);
-    if (!next || !d.isConnected) return;
+    if (mine !== asked || !d.isConnected) return;
+    actions().forEach(b => (b.disabled = false));
+    if (!next) {
+      const back = d.querySelector<HTMLInputElement>(`.card-look input[value="${shown}"]`);
+      if (back) back.checked = true;
+      return;
+    }
     URL.revokeObjectURL(url);
-    blob = next; url = URL.createObjectURL(next); file = new File([next], filename, { type: 'image/png' });
+    shown = look; blob = next; url = URL.createObjectURL(next); file = new File([next], filename, { type: 'image/png' });
     const preview = d.querySelector<HTMLImageElement>('img');
     if (preview) preview.src = url;
   })());
