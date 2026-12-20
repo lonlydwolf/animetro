@@ -14,8 +14,9 @@
   --ginza: #f39700; --marunouchi: #e60012; --hibiya: #9caeb7; --tozai: #00a7db; --chiyoda: #00a650;
   --yurakucho: #d7c447; --hanzomon: #9b7cb6; --namboku: #00ada9; --fukutoshin: #bb641d;
 
-  --display: 'Dela Gothic One', 'Zen Kaku Gothic New', system-ui, sans-serif;
-  --body: 'Zen Kaku Gothic New', system-ui, sans-serif;
+  /* the fonts are the app's own (css/fonts.css); a Japanese title they don't cover falls back to the system's Japanese font */
+  --display: 'Dela Gothic One', 'Zen Kaku Gothic New', 'Hiragino Sans', 'Yu Gothic', 'Noto Sans JP', system-ui, sans-serif;
+  --body: 'Zen Kaku Gothic New', 'Hiragino Sans', 'Yu Gothic', 'Noto Sans JP', system-ui, sans-serif;
   --dot: 'DotGothic16', ui-monospace, monospace;
   --wrap: 1180px;
   color-scheme: dark;

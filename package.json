@@ -13,6 +13,7 @@
     "build": "node -e \"require('fs').rmSync('web/js', { recursive: true, force: true })\" && tsc -p .",
     "watch": "tsc -p . --watch --preserveWatchOutput",
     "typecheck": "tsc -p . --noEmit",
+    "fonts": "node tools/fonts.mjs",
     "start": "npm run build && python3 -m http.server 5180 --bind 127.0.0.1 --directory web",
     "pretest": "npm run build",
     "test": "node tests/unit.mjs",

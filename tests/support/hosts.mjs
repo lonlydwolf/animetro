@@ -14,8 +14,6 @@ const HOSTS = {
   'graphql.animethemes.moe': 'animethemes',
   'a.animethemes.moe': 'media',
   'v.animethemes.moe': 'media',
-  'fonts.googleapis.com': 'fonts',
-  'fonts.gstatic.com': 'fonts',
   'www.youtube-nocookie.com': 'youtube',
 };
 export const KNOWN_HOSTS = Object.keys(HOSTS);

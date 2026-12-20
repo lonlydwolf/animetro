@@ -6,6 +6,7 @@ import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { jsFiles, brokenImports, importCycles, loadedBy } from './js-files.mjs';
+import { check as checkFonts } from '../tools/fonts.mjs';
 
 const web = resolve(dirname(fileURLToPath(import.meta.url)), '../web');
 const pages = readdirSync(web).filter(f => f.endsWith('.html'));
@@ -51,7 +52,7 @@ test('every link between pages points at a page that exists', () => {
 // page has it in a <meta>). Change it here and in all pages together. Why each source is there:
 //   style-src 'unsafe-inline': pages and scripts set per-item colors and sizes with style="" attributes
 //     (e.g. style="--c:#e4a15d"), which no hash or nonce can cover. Scripts stay strict: no inline, no eval.
-//   fonts.googleapis.com / fonts.gstatic.com: the web fonts' stylesheet and files.
+//   font-src 'self': the fonts are the app's own (web/fonts/, written by `npm run fonts`); no page asks Google Fonts.
 //   img-src: AniList covers, banners, avatars and link icons (s4.anilist.co); Crunchyroll episode stills from
 //     AniList; Kitsu episode stills; the YouTube trailer still in the Mac app; data: for the blank
 //     placeholder; blob: for the share-card preview. The Mac app's __image route is 'self'.
@@ -64,8 +65,8 @@ test('every link between pages points at a page that exists', () => {
 export const CSP = [
   "default-src 'self'",
   "script-src 'self'",
-  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-  'font-src https://fonts.gstatic.com',
+  "style-src 'self' 'unsafe-inline'",
+  "font-src 'self'",
   "img-src 'self' data: blob: https://s4.anilist.co https://img1.ak.crunchyroll.com https://media.kitsu.app https://media.kitsu.io https://i.ytimg.com",
   "connect-src 'self' https://graphql.anilist.co https://kitsu.io https://api.simkl.com https://graphql.animethemes.moe",
   'media-src https://a.animethemes.moe https://v.animethemes.moe',
@@ -88,6 +89,15 @@ test('every page carries the same Content-Security-Policy, ahead of anything it 
       assert.ok(first === -1 || first > at, `${page}: CSP meta comes before the first ${tag}`);
     }
   }
+});
+
+test('the fonts are the app\'s own: every page loads css/fonts.css, and web/fonts/ covers what the pages write', () => {
+  for (const page of pages) {
+    const html = read(page);
+    assert.ok(html.indexOf('href="css/fonts.css"') > 0 && html.indexOf('href="css/fonts.css"') < html.indexOf('href="css/style.css"'), `${page} loads css/fonts.css before style.css`);
+    assert.doesNotMatch(html, /fonts\.(googleapis|gstatic)\.com/, `${page} asks Google Fonts for nothing`);
+  }
+  assert.deepEqual(checkFonts(), [], 'run `npm run fonts`');
 });
 
 test('pages have no inline scripts or event-handler attributes (the CSP would block them)', () => {

@@ -36,17 +36,15 @@ test('a page that never answers is not ready, and the wait ends on time', async 
   await d.wait({ text: 'Log in with AniList' });
 });
 
-test('a page that lacks its data or its fonts, or is still the one before, is not ready', async t => {
+// (Fonts are the app's own files now, served by the app itself, so no test can hold them back here.)
+test('a page that lacks its data, or is still the one before, is not ready', async t => {
   const d = await session(t);
   const data = d.world.hold('anilist');
   await assert.rejects(d.open('index.html', { as: 'rider', timeout: 2_000 }), /not within 2000 ms: it says it is loading, nothing matches html\[data-ready\]/);
   data.release();
   await d.open('index.html');
 
-  const fonts = d.world.hold('fonts', { match: r => r.url.hostname === 'fonts.gstatic.com' });
-  await assert.rejects(d.open('pass.html', { as: 'guest', timeout: 2_000 }), /not within 2000 ms: .*fonts are loading$/);
-  fonts.release();
-  await d.open('pass.html');
+  await d.open('pass.html', { as: 'guest' });
 
   const send = d.send.bind(d);
   d.send = (what, ...rest) => (what === 'load' ? Promise.resolve() : send(what, ...rest)); // the app never goes there

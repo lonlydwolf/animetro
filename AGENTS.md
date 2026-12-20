@@ -59,7 +59,7 @@ First find out whether writes can reach Simkl less than a second apart. The app 
 
 ## No real requests
 
-The tests' browsers, and the Mac driver, have one way out: the *guard* ([tests/support/guard.mjs](tests/support/guard.mjs)), a server on this machine that is their proxy. It answers as AniList, Simkl, Kitsu, AnimeThemes, Google Fonts, the picture and sound servers and YouTube from [tests/support/](tests/support/), and refuses everything else. It contains no code that opens a connection, so a missing fixture can't become a real request. A test whose page was refused anything fails, whatever else it checked, even if the page swallowed the error. The tests' own Node code, Playwright's included, runs with sockets and name lookups closed ([no-network.mjs](tests/support/no-network.mjs)); trying one fails the run too.
+The tests' browsers, and the Mac driver, have one way out: the *guard* ([tests/support/guard.mjs](tests/support/guard.mjs)), a server on this machine that is their proxy. It answers as AniList, Simkl, Kitsu, AnimeThemes, the picture and sound servers and YouTube from [tests/support/](tests/support/), and refuses everything else. It contains no code that opens a connection, so a missing fixture can't become a real request. A test whose page was refused anything fails, whatever else it checked, even if the page swallowed the error. The tests' own Node code, Playwright's included, runs with sockets and name lookups closed ([no-network.mjs](tests/support/no-network.mjs)); trying one fails the run too.
 
 `blocked … missing fixture` means your change asks for something new. Add it to the fixture, not around it:
 
