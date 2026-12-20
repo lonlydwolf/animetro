@@ -11,6 +11,7 @@ import { message, fail } from '../shell/messages.js';
 import { franchises, districts, ride, rewind, firstYear, clean, overlay, apart, compatibility, rideTogether, STEP, MIN_SHARED, MIN_SCORED, type District, type Line, type Station, type Compatibility, type RiderEntry, type SharedLine, mapList, findRider, showCards, type MapList } from '../../backend/map/index.js';
 import { lineSvg, marker, riderMarker, STATE, PALETTE, type LineLook } from './draw.js';
 import type { Level } from '../../backend/watch-order/index.js';
+import { emptyState } from '../shell/kodama.js';
 
 header();
 const page = $('#page');
@@ -322,6 +323,8 @@ function draw(): void {
     el.innerHTML = overlaid(f, multi, single, width) || '<p class="empty">No lines match this filter.</p>';
     return;
   }
+  // AniList answered with an empty list: nothing to draw yet
+  if (!lines.length) { el.innerHTML = emptyState('No journeys yet', 'Pick a series to start your map.'); return; }
   const multi = own.filter(l => l.total > 1 && keep(l)), single = own.filter(l => l.total === 1 && keep(l));
   el.innerHTML = districts(multi).map(dist => district(dist, width)).join('') + locals(single) || '<p class="empty">No lines match this filter.</p>';
 }

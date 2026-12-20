@@ -7,8 +7,10 @@ import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { jsFiles, brokenImports, importCycles, loadedBy } from './js-files.mjs';
 import { check as checkFonts } from '../tools/fonts.mjs';
+import { text as versionText } from '../tools/version.mjs';
 
-const web = resolve(dirname(fileURLToPath(import.meta.url)), '../web');
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const web = join(root, 'web');
 const pages = readdirSync(web).filter(f => f.endsWith('.html'));
 const scripts = jsFiles(join(web, 'js')); // nested too: 'frontend/profile/pass.js'
 const read = f => readFileSync(join(web, f), 'utf8');
@@ -128,6 +130,11 @@ test('every page has the tab icons, Apple icon, manifest, theme color and link p
     assert.equal(icon.purpose, 'any', 'the art reaches the edges: not maskable');
     assert.deepEqual(pngSize(icon.src), icon.sizes.split('x').map(Number), icon.src);
   }
+});
+
+test("the About page's version is package.json's (npm version writes it)", () => {
+  const { version } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+  assert.equal(readFileSync(join(root, 'src/frontend/shell/version.ts'), 'utf8'), versionText(version), 'run `node tools/version.mjs`');
 });
 
 test('pages have no inline scripts or event-handler attributes (the CSP would block them)', () => {

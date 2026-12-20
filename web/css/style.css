@@ -310,6 +310,33 @@ button[data-check].tag:hover:not(:disabled, [aria-disabled=true]) { box-shadow: 
 .train i:nth-child(2) { animation-delay: -.12s; } .train i:nth-child(3) { animation-delay: -.24s; }
 @keyframes ride { from { left: -40px; } to { left: 230px; } }
 
+/* ---------- Kodama (docs/brand.md): as drawn, square, with 12 px clear before any text ---------- */
+.kodama { display: block; flex: none; max-width: none; user-select: none; -webkit-user-drag: none; }
+.loading .kodama { margin: 0 auto; }
+.loading .kodama + p { margin-top: 12px; }
+.kodama-empty { display: grid; justify-items: center; text-align: center; padding: 28px 0 40px; }
+.kodama-empty .kodama { margin-bottom: 12px; }
+.kodama-empty h2 { margin: 0 0 6px; }
+.kodama-empty p { color: var(--dim); margin: 0 0 18px; }
+.journey-done { display: flex; align-items: center; gap: 24px; padding: 20px 28px 20px 16px; margin-top: 18px; border-radius: 20px; background: var(--tunnel); border: 1px solid var(--rail); }
+.journey-done h2 { margin: 0 0 6px; }
+.journey-done .done-name { font: 700 1.1rem var(--body); margin: 0 0 2px; color: var(--ink); overflow-wrap: anywhere; }
+.journey-done .hint { margin: 0 0 14px; }
+.done-actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 0; }
+@media (max-width: 560px) { .journey-done { flex-direction: column; align-items: flex-start; padding: 16px 20px 20px; gap: 12px; } }
+.persona-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.persona-head > div { min-width: 0; }
+@media (max-width: 420px) { .persona-head { flex-direction: column-reverse; } }
+.page-foot { max-width: var(--wrap); margin: -40px auto 0; padding: 0 20px 40px; text-align: center; font-size: .9rem; }
+.page-foot a { color: var(--dim); }
+.page-foot a:hover { color: var(--ink); }
+.about { display: grid; place-items: center; min-height: calc(100vh - 160px); }
+.about-card { display: grid; justify-items: center; text-align: center; padding: 40px 0; }
+.about-card .kodama { margin-bottom: 12px; }
+.about-card h1 { font-size: clamp(2.2rem, 6vw, 3.4rem); }
+.about-tag { font: 700 1.15rem var(--body); margin: 8px 0 20px; }
+.about-version { font: 400 1rem var(--dot); color: var(--led); margin: 0 0 6px; }
+
 .line-hero {
   margin-top: 0; position: relative; padding-top: 90px; padding-bottom: 34px; overflow: hidden;
   background: linear-gradient(180deg, color-mix(in srgb, var(--night) 60%, transparent), var(--night) 92%), var(--banner) center/cover no-repeat;

@@ -19,6 +19,7 @@ import { scoreText } from '../../backend/history/index.js';
 import { checkEntry, describeEntry, mayBe, notSaved, alsoFound, overtaken } from '../library/plan.js';
 import { holdFocus, refocus } from '../home/focus.js';
 import { pendingSection } from './pending.js';
+import { kodama } from '../shell/kodama.js';
 
 header();
 const page = $('#page');
@@ -81,10 +82,13 @@ async function boot(): Promise<void> {
         <div class="ic-stripes">${genres.map(g => `<i style="--w:${g.count};--c:var(--${GENRE_COLOR[g.genre] || 'hibiya'})"></i>`).join('')}</div>
       </div>
       <div class="persona">
-        ${top ? `<p class="hint" style="margin:0">Your anime personality</p><h2>${persona}</h2><p>${blurb}</p>
-        <div class="genre-bars">${genres.map(g => `
-          <div class="vibe"><span>${esc(g.genre)}</span><div class="bar" style="--c:var(--${GENRE_COLOR[g.genre] || 'hibiya'})"><i style="width:${(g.count / (genres[0]?.count ?? g.count)) * 100}%"></i></div><span>${Math.round((g.count / totalG) * 100)}%</span></div>`).join('')}</div>`
-        : `<h2>${persona}</h2><p>${blurb} AniList hasn't calculated stats for this profile yet.</p>`}
+        <div class="persona-head">
+          <div>${top ? `<p class="hint" style="margin:0">Your anime personality</p><h2>${persona}</h2><p>${blurb}</p>`
+            : `<h2>${persona}</h2><p>${blurb} AniList hasn't calculated stats for this profile yet.</p>`}</div>
+          ${kodama('beckon', 144)}
+        </div>
+        ${top ? `<div class="genre-bars">${genres.map(g => `
+          <div class="vibe"><span>${esc(g.genre)}</span><div class="bar" style="--c:var(--${GENRE_COLOR[g.genre] || 'hibiya'})"><i style="width:${(g.count / (genres[0]?.count ?? g.count)) * 100}%"></i></div><span>${Math.round((g.count / totalG) * 100)}%</span></div>`).join('')}</div>` : ''}
         <p style="display:flex;gap:10px;flex-wrap:wrap;margin-top:24px">
           <a class="btn ghost" href="${safeUrl(user.siteUrl) || 'https://anilist.co'}" target="_blank" rel="noopener">Open AniList profile</a>
           <button class="btn ghost" id="card">Share my pass</button>

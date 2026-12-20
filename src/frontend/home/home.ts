@@ -5,7 +5,8 @@ import { prefs } from '../shell/prefs.js';
 import { header } from '../shell/header.js';
 import { $, $maybe, closest } from '../shell/dom.js';
 import { esc } from '../shell/escape.js';
-import { countdown, minutes, plural } from '../shell/labels.js';
+import { count, countdown, minutes, plural } from '../shell/labels.js';
+import { kodama, emptyState } from '../shell/kodama.js';
 import { cover, tint, nsfw } from '../shell/cards.js';
 import { toast, fail } from '../shell/messages.js';
 import { remaining, fit, ago, nextDeparture, type NextDeparture, type Remaining } from '../../backend/episodes/index.js';
@@ -21,6 +22,8 @@ header();
 const page = $('#page');
 let user: Rider | null = null, riding: WatchEntry[] = [], planning: WatchEntry[] = [], paused: WatchEntry[] = [], budget = 0;
 const pending = new Set<number>(); // shows with a save on its way; their buttons stay off across redraws
+// the show just completed here: Journey complete stays at the top until closed or the page is left
+let arrived: { id: number; name: string; eps: number; minutes: number } | null = null;
 let saves = 0; // +1 saves (and checks) started; a refresh that overlaps one is dropped, its data may predate it
 // Changes AniList never confirmed: the shows with one open as the page last drew them, and what was found out about
 // those that weren't saved as you set them (kept on the card until you change the show again).
@@ -178,6 +181,16 @@ function render(): void {
       <p class="home-sum">${riding.length ? `${ready.length} ready to watch${sum} · ${waiting.length} waiting for new episodes${today ? `, ${today} arriving today` : ''}` : 'Nothing on your Watching list yet.'}</p>
     </section>
 
+    ${arrived ? `<section class="journey-done" aria-labelledby="done-h">
+      ${kodama('point', 200)}
+      <div>
+        <h2 id="done-h">Journey complete</h2>
+        <p class="done-name">${esc(arrived.name)}</p>
+        <p class="hint">${count(arrived.eps, 'episode')}${arrived.minutes ? ` · ${minutes(arrived.minutes)} ridden` : ''}</p>
+        <p class="done-actions"><a class="btn" href="tickets.html?share=${arrived.id}">Share ticket</a><button class="btn ghost" type="button" id="done-close">Done</button></p>
+      </div>
+    </section>` : ''}
+
     ${dep ? `<section class="departure" aria-labelledby="dep-h">
       <h2 id="dep-h">Next departure</h2>
       <div id="dep" aria-live="polite" data-key="${depKey(dep.pick)}">${departureCard(dep.pick)}</div>
@@ -204,7 +217,8 @@ function render(): void {
         </a>`).join('')}</div>
       ${paused.length > 8 ? `<p class="hint">${paused.length - 8} more on your Paused list.</p>` : ''}</section>` : ''}
 
-    ${!riding.length ? `<section><p class="empty">Start something from <a href="foryou.html">For you</a> or <a href="search.html">Discover</a>, and it will show up here.</p></section>` : ''}
+    ${!riding.length && !paused.length ? `<section>${emptyState('No journeys yet', 'Pick a series to start your map.')}</section>`
+      : !riding.length ? `<section><p class="empty">Start something from <a href="foryou.html">For you</a> or <a href="search.html">Discover</a>, and it will show up here.</p></section>` : ''}
 
     ${dep ? `<section id="plan"${budget >= 10 ? '' : ' hidden'}>
       <div class="section-head"><h2 id="plan-h" tabindex="-1">Got some time?</h2></div>
@@ -216,6 +230,13 @@ function render(): void {
       <div id="fit"></div>
     </section>`}`;
 
+  $maybe('#done-close')?.addEventListener('click', () => {
+    arrived = null;
+    render();
+    const h = $maybe('.home-hero h1'); // focus was on Done, which is gone
+    h?.setAttribute('tabindex', '-1');
+    h?.focus();
+  });
   $maybe('#recaps')?.addEventListener('click', () => {
     setRecap(!recapOn());
     render();
@@ -370,6 +391,7 @@ async function clicked(ev: Event): Promise<void> {
         const kept = card.matches('.dep'); // the Next departure stays (with the next show), so focus stays in it
         chime('done');
         toast(`End of the line! ${title(m)} completed.`);
+        arrived = { id: m.id, name: title(m), eps: progress, minutes: progress * (m.duration ?? 0) };
         page.querySelector(`.ride[data-id="${m.id}"]`)?.classList.add('arrived');
         // the card stays locked through its exit: a second click here would log past the final episode
         setTimeout(() => {
@@ -378,6 +400,7 @@ async function clicked(ev: Event): Promise<void> {
           pending.delete(m.id);
           render();
           refocus(page, to);
+          page.querySelector('.journey-done')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); // it opens above where you were
         }, 900);
         return;
       }

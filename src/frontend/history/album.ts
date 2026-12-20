@@ -5,13 +5,14 @@ import { me } from '../../backend/account/index.js';
 import { title } from '../../backend/integrations/anilist/media.js';
 import { prefs } from '../shell/prefs.js';
 import { header } from '../shell/header.js';
-import { $, closest } from '../shell/dom.js';
+import { $, closest, qs } from '../shell/dom.js';
 import { esc, safeUrl } from '../shell/escape.js';
 import { minutes, plural, FORMAT } from '../shell/labels.js';
 import { cover, tint, nsfw } from '../shell/cards.js';
 import { fail } from '../shell/messages.js';
 import { ticketStubs, album, serial, ordinal, type NumberedStub } from '../../backend/history/index.js';
 import { stubCard, showCard } from '../sharing/share.js';
+import { emptyState } from '../shell/kodama.js';
 
 header();
 const page = $('#page');
@@ -29,6 +30,12 @@ async function boot(): Promise<void> {
   const list = await ticketStubs(user.id, { adult: prefs.adult });
   list.forEach(s => byId.set(s.id, s));
   render(user, list);
+  // ?share=<id>: from Journey complete on Home, straight to that show's stub, ready to share
+  const want = byId.get(Number(qs().get('share')));
+  if (want) {
+    document.querySelector(`[data-share="${want.id}"]`)?.closest('.stub')?.scrollIntoView({ block: 'center' });
+    shareStub(user, want);
+  }
 }
 
 function render(user: Rider, list: NumberedStub[]): void {
@@ -56,7 +63,7 @@ function render(user: Rider, list: NumberedStub[]): void {
         <span class="hint" style="margin:0">${g.stubs.length} ${g.stubs.length === 1 ? 'stub' : 'stubs'}${g.minutes ? ` · ${minutes(g.minutes)} ridden` : ''}${g.year == null ? ' · AniList has no finish date for these' : ''}</span></div>
       <div class="stubs">${g.stubs.slice(0, FIRST).map(stub).join('')}</div>
       ${g.stubs.length > FIRST ? `<div class="more"><button class="btn ghost" type="button" data-more="${g.year ?? ''}">Show all ${g.stubs.length}</button></div>` : ''}
-    </section>`).join('') || `<section><p class="empty">No completed shows on your list yet. Finish one and its stub turns up here.</p></section>`}`;
+    </section>`).join('') || `<section>${emptyState('No ticket stubs yet', 'Finish a show and its stub turns up here.')}</section>`}`;
 
   page.addEventListener('click', e => {
     const share = closest(e, '[data-share]');
