@@ -147,7 +147,8 @@ function render(): void {
   $('#transfers').hidden = !d.transfers.length;
   $('#transfer-list').innerHTML = `${[alts && `${alts} other version${alts === 1 ? '' : 's'}`, spins && `${spins} spin-off${spins === 1 ? '' : 's'}`].filter(Boolean).join(' and ')} branch off this line. Look for the junctions along the track; each branch is its own line.`;
 
-  document.querySelectorAll<HTMLElement>('[data-view]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset['value'] === (b.dataset['view'] === 'order' ? view.order : view.service))));
+  document.querySelectorAll<HTMLElement>('button[data-view="order"]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset['value'] === view.order)));
+  document.querySelectorAll<HTMLInputElement>('input[data-view="stops"]').forEach(b => { b.checked = b.dataset['value'] === view.service; });
   $('#svc-note').textContent = NOTE[view.service];
   skips(it);
   $('#capped').hidden = !it.capped;
@@ -353,6 +354,7 @@ async function boot(): Promise<void> {
 }
 
 document.addEventListener('click', e => {
+  // order is two buttons; the stops are tier chips, radio buttons, which a click or an arrow key clicks
   const b = closest(e, '[data-view]');
   if (b) {
     const v = b.dataset['value'];

@@ -203,6 +203,17 @@ button[data-check].tag:hover:not(:disabled, [aria-disabled=true]) { box-shadow: 
 .seg { display: flex; padding: 4px; border-radius: 99px; background: var(--tunnel); border: 1px solid var(--rail); }
 .seg button { flex: 1; border: 0; background: none; padding: 7px 10px; border-radius: 99px; cursor: pointer; font-weight: 700; color: var(--dim); }
 .seg button[aria-pressed="true"] { background: var(--platform); color: var(--night); }
+/* Tier chips: the services, each in its line color (docs/brand.md). One at a time, so they are radio buttons. */
+.tiers { display: flex; flex-wrap: wrap; gap: 4px 8px; }
+.tier { --tier: var(--rail); position: relative; display: inline-flex; align-items: center; min-height: 44px; cursor: pointer; }
+.tier-express { --tier: var(--hanzomon); }
+.tier-rapid { --tier: var(--tozai); }
+.tier-local { --tier: var(--chiyoda); }
+.tier input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.tier span { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 2px solid var(--tier); border-radius: 99px; background: var(--tunnel); color: var(--ink); font: 700 14px/1.2 var(--body); }
+.tier input:checked + span { background: var(--tier); color: #08102a; }
+.tier input:checked + span::before { content: '✓'; }
+.tier input:focus-visible + span { outline: 3px solid var(--ink); outline-offset: 3px; }
 
 .toast {
   position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 20px); opacity: 0; z-index: 100;
@@ -966,7 +977,7 @@ body.night { --platform: #ff5470; background: radial-gradient(ellipse at 70% -10
 /* ---------- my metro map ---------- */
 .map-sum { margin-top: 18px; }
 .map-svc { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin-top: 22px; }
-.map-svc .seg { width: min(100%, 330px); }
+.map-svc .tiers { margin-bottom: 6px; }
 .map-svc .hint { margin: 0; }
 .rewind { display: flex; align-items: center; gap: 12px; margin-top: 18px; max-width: 640px; }
 .rewind label { font-weight: 700; }

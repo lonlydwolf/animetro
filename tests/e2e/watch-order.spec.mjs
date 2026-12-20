@@ -165,7 +165,7 @@ const read = page => page.evaluate(() => {
     planAll: text(shown('#plan-all')),
     transfers: shown('#transfers') ? text(document.querySelector('#transfer-list')) : null,
     capped: text(shown('#capped')),
-    pressed: [...document.querySelectorAll('[data-view][aria-pressed="true"]')].map(b => b.dataset.value),
+    pressed: [...document.querySelectorAll('[data-view][aria-pressed="true"], [data-view]:checked')].map(b => b.dataset.value),
   };
 });
 const only = (map, names) => Object.fromEntries(Object.entries(map).filter(([k]) => names.includes(k)));
@@ -282,7 +282,7 @@ test('the line is the same from any stop, and switching order, service and pace 
   await page.getByRole('button', { name: 'Story order' }).click();
   expect(Object.fromEntries(new URL(page.url()).searchParams)).toEqual({ id: String(TOWER.nightShift), order: 'story', stops: 'rapid' });
   expect((await read(page)).rows).toEqual(LINES['story rapid'].rows);
-  await page.getByRole('button', { name: 'Local' }).click();
+  await page.getByRole('radio', { name: 'Local' }).click();
   expect(Object.fromEntries(new URL(page.url()).searchParams)).toEqual({ id: String(TOWER.nightShift), order: 'story', stops: 'local' });
   got = await read(page);
   expect(got.rows).toEqual(LINES['story local'].rows);
@@ -341,7 +341,7 @@ test('a franchise too big to map stops at 120 stops, says so, and never asks for
   expect(got.rows.at(-1)).toBe('Grand Junction Platform 119');
   const late = Array.from({ length: 11 }, (_, i) => HUB_SIDE + 119 + i); // platforms 120 to 130
   expect(guard.requests('anilist', r => r.variables?.ids?.some(id => late.includes(id)))).toEqual([]);
-  await page.getByRole('button', { name: 'Express' }).click();
+  await page.getByRole('radio', { name: 'Express' }).click();
   // one stop shown, on a line that may have more past the first 120
   expect((await read(page)).summary).toEqual(['1+ stops', 'at least 12 episodes', 'at least 4h 48m ride time']);
   expect((await read(page)).note).toBe(NOTE.express);
@@ -479,7 +479,7 @@ for (const [link, view, address] of LINKS) {
     const [order, service] = view.split(' ');
     await keeps(page, { order, service, address: { id: String(TOWER.tower), ...address } });
     // the buttons go on from there, and write both
-    await page.getByRole('button', { name: 'Express' }).click();
+    await page.getByRole('radio', { name: 'Express' }).click();
     expect(params(page)).toEqual({ id: String(TOWER.tower), order, stops: 'express' });
     expect((await read(page)).pressed).toEqual([order, 'express']);
     nothingWritten(world, guard);
@@ -642,13 +642,13 @@ test('stops added back live in the address: odd values go, and a reload, Copy li
   await page.getByRole('button', { name: 'Story order' }).click();
   expect(params(page)).toEqual({ ...address, order: 'story' });
   expect((await read(page)).rows).toEqual([T.zero, T.tower, ALT_LISTED, T.recap, T.tower2, T.nightShift, SPIN, T.tower3]);
-  await page.getByRole('button', { name: 'Rapid' }).click();
+  await page.getByRole('radio', { name: 'Rapid' }).click();
   expect(params(page), 'the Rapid rides Night Shift anyway').toEqual({ id: String(TOWER.tower), stops: 'rapid', order: 'story', add: String(TOWER.recap) });
   expect((await read(page)).skips).toBe('4 stops skipped, 1 added back');
-  await page.getByRole('button', { name: 'Local' }).click();
+  await page.getByRole('radio', { name: 'Local' }).click();
   expect(params(page)).toEqual({ id: String(TOWER.tower), stops: 'local', order: 'story' });
   expect((await read(page)).skips).toBeNull();
-  await page.getByRole('button', { name: 'Express' }).click();
+  await page.getByRole('radio', { name: 'Express' }).click();
   expect((await read(page)).skips).toBe('8 stops skipped');
   expect(params(page)).toEqual({ id: String(TOWER.tower), stops: 'express', order: 'story' });
   expect(await settings(page), 'no default changes, whatever the link said').toBe(stored);
@@ -793,3 +793,26 @@ for (const service of ['rapid', 'local']) {
     expect(overflow).toEqual({ page: 0, out: [] });
   });
 }
+
+test('the stops are tier chips: one radio group, the arrow keys move along it, and the chosen one is checked', async ({ signIn, world }) => {
+  const page = await open(signIn, world, 'guest', `id=${TOWER.tower}&order=release&stops=rapid`);
+  const group = page.getByRole('radiogroup', { name: 'Stops' });
+  await expect(group.getByRole('radio')).toHaveCount(3);
+  await expect(group.getByRole('radio', { name: 'Rapid' })).toBeChecked();
+  await group.getByRole('radio', { name: 'Rapid' }).focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(group.getByRole('radio', { name: 'Local' })).toBeChecked();
+  expect(params(page).stops).toBe('local');
+  await expect(page.locator('#svc-note')).toContainText('Local');
+  const box = await page.locator('.tier-local').boundingBox();
+  expect(box.height).toBeGreaterThanOrEqual(44);
+  const local = page.locator('.tier-local span'), express = page.locator('.tier-express span');
+  await expect(local).toHaveCSS('background-color', 'rgb(0, 166, 80)');
+  await expect(local).toHaveCSS('color', 'rgb(8, 16, 42)');
+  expect(await local.evaluate(s => getComputedStyle(s, '::before').content)).toBe('"✓"');
+  await expect(express).toHaveCSS('border-top-color', 'rgb(155, 124, 182)');
+  await expect(express).toHaveCSS('border-top-width', '2px');
+  await expect(express).toHaveCSS('font-size', '14px');
+  await expect(express).toHaveCSS('font-weight', '700');
+  await expect(express).toHaveCSS('background-color', 'rgb(28, 35, 70)'); // not chosen: the tunnel behind it
+});
