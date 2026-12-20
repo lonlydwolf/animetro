@@ -9,7 +9,7 @@ export type Mode = 'light' | 'dark';
 // [id, name, name of its light mode when it has its own]
 type Livery = readonly [id: string, name: string, light?: string];
 export const LIVERIES: readonly (readonly [group: string, liveries: readonly Livery[]])[] = [
-  ['Animetro', [['last-train', 'Last Train', 'Morning Commute']]],
+  ['Animetro', [['last-train', 'Last Train', 'Morning Commute'], ['sakura', 'Sakura']]],
   ['Anime', [['unit-01', 'Evangelion Unit-01'], ['spirited-away', 'Spirited Away'], ['your-name', 'Your Name'], ['akira', 'Akira'],
     ['cowboy-bebop', 'Cowboy Bebop'], ['demon-slayer', 'Demon Slayer'], ['jujutsu-kaisen', 'Jujutsu Kaisen'], ['one-piece', 'One Piece'],
     ['sailor-moon', 'Sailor Moon'], ['frieren', 'Frieren']]],

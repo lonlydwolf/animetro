@@ -28,6 +28,9 @@
    The same attributes on a swatch preview that livery. Metro line colors stay the same in every livery. */
 [data-theme="last-train"] { --night: #131833; --tunnel: #1c2346; --rail: #2d3768; --ink: #eef1fa; --dim: #9aa3c7; --platform: #ffd23f; --led: #ffa53c; color-scheme: dark; }
 [data-theme="last-train"][data-mode="light"] { --night: #f4f6fb; --tunnel: #e3e8f4; --rail: #c8d0e6; --ink: #131833; --dim: #4b5580; --platform: #9a5700; --led: #c2410c; color-scheme: light; }
+/* Sakura: Kodama's own livery (docs/brand.md) */
+[data-theme="sakura"] { --night: #211628; --tunnel: #342337; --rail: #5d3d59; --ink: #fff4f6; --dim: #d4afc5; --platform: #ff96bb; --led: #ffc578; color-scheme: dark; }
+[data-theme="sakura"][data-mode="light"] { --night: #fff6f6; --tunnel: #f9e6ea; --rail: #dfb9cb; --ink: #301c35; --dim: #78516b; --platform: #ae245c; --led: #954209; color-scheme: light; }
 [data-theme="unit-01"] { --night: #150f22; --tunnel: #231936; --rail: #3a2c57; --ink: #eef7e6; --dim: #a99dc6; --platform: #8be04e; --led: #ff8c1a; color-scheme: dark; }
 [data-theme="unit-01"][data-mode="light"] { --night: #f6f3fb; --tunnel: #e9e2f5; --rail: #d2c6ea; --ink: #22163a; --dim: #5b4d7a; --platform: #5a2ca0; --led: #2f7d14; color-scheme: light; }
 [data-theme="spirited-away"] { --night: #1d0c10; --tunnel: #31161b; --rail: #52252c; --ink: #f7ebdd; --dim: #c9a99c; --platform: #f2b440; --led: #ff6b4a; color-scheme: dark; }

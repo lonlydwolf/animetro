@@ -34,3 +34,10 @@ test('every page applies the saved livery before it paints', () => {
     assert.match(readFileSync(new URL(page, web), 'utf8'), /<head>[\s\S]*<script src="js\/frontend\/shell\/boot.js"><\/script>[\s\S]*<\/head>/, page);
   }
 });
+
+test('Sakura has the brand colors, and Last Train stays the default', () => {
+  assert.deepEqual(palette('[data-theme="sakura"]'), { night: '#211628', tunnel: '#342337', rail: '#5d3d59', ink: '#fff4f6', dim: '#d4afc5', platform: '#ff96bb', led: '#ffc578' });
+  assert.deepEqual(palette('[data-theme="sakura"][data-mode="light"]'), { night: '#fff6f6', tunnel: '#f9e6ea', rail: '#dfb9cb', ink: '#301c35', dim: '#78516b', platform: '#ae245c', led: '#954209' });
+  assert.deepEqual(LIVERIES[0], ['Animetro', [['last-train', 'Last Train', 'Morning Commute'], ['sakura', 'Sakura']]]);
+  assert.match(readFileSync(new URL('../../../src/frontend/shell/boot.ts', import.meta.url), 'utf8'), /get\('animetro\.theme'\) \|\| 'last-train'/);
+});
