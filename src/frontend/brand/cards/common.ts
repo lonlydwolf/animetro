@@ -400,15 +400,6 @@ export const kindOf = (p: CardStop, i: number): string => (p.state === 'soon' ? 
 export const rode = (p: CardStop): boolean => p.state === 'done' || p.state === 'here';
 /** Whether a stop's name is written: a line of more than 8 names its ends and where you are. */
 export const shown = (l: LineCardData, i: number): boolean => l.stops.length <= 8 || i === 0 || i === l.stops.length - 1 || i === hereOf(l);
-/** Widths for labels that share a row: each keeps its own if they all fit in total, else the widest are cut to an equal share. */
-export function shares(widths: readonly number[], total: number): number[] {
-  let left = total, n = widths.length, cap = Infinity;
-  for (const w of [...widths].sort((a, b) => a - b)) {
-    if (w > left / n) { cap = left / n; break; }
-    left -= w; n--;
-  }
-  return widths.map(w => Math.min(w, cap));
-}
 /** Left edges for labels that would like to start at x: in order, at least gap apart, and between x0 and x1 when they fit there. */
 export function apart(labels: readonly { x: number; w: number }[], x0: number, x1: number, gap = 16): number[] {
   const out: number[] = [];

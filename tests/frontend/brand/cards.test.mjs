@@ -30,8 +30,6 @@ test('up to 8 stops are all named; a longer line names its ends and where you ar
 });
 
 test('names that share a row stay in order, apart and inside it, and only move when they touch', () => {
-  assert.deepEqual(c.shares([100, 200, 300], 700), [100, 200, 300]);
-  assert.deepEqual(c.shares([100, 400, 500], 700), [100, 300, 300]);
   const at = (...labels) => c.apart(labels.map(([x, w]) => ({ x, w })), 0, 1000, 20);
   assert.deepEqual(at([0, 300], [400, 200], [700, 300]), [0, 400, 700]);
   assert.deepEqual(at([0, 300], [40, 200], [700, 300]), [0, 320, 700], 'near the first');
