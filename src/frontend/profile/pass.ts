@@ -14,6 +14,7 @@ import { BACKUP_SYNC, syncOn, simklConnected, simklStored } from '../../backend/
 import { chime } from '../shell/chime.js';
 import { passCard, showCard } from '../sharing/share.js';
 import { picker } from '../shell/themes.js';
+import { kodamaPicker } from '../brand/picker.js';
 import { lock } from './lock.js';
 import { saveChecked, nextEpisode, changes, openChanges, setsEntry, watchPending, type Fields, type Settled } from '../../backend/library/index.js';
 import { scoreText } from '../../backend/history/index.js';
@@ -388,6 +389,14 @@ function simklLeftover(): void {
     </a>`;
   page.append(el);
 }
+// Kodama's look, above the livery. Not while this page is a sign-in or error screen: she is never on those (docs/brand.md).
+function kodama(): void {
+  if (document.documentElement.dataset['brand'] === 'text') return;
+  const el = document.createElement('section');
+  el.id = 'kodama';
+  page.append(el);
+  kodamaPicker(el);
+}
 // The livery picker sits at the bottom of My pass, logged in or not.
 function livery(): void {
   const el = document.createElement('section');
@@ -405,4 +414,4 @@ function stuck(err: unknown): void {
   $('#retry').onclick = () => location.reload();
   $('#logout').onclick = disconnect;
 }
-boot().catch(stuck).finally(() => { simklLeftover(); livery(); });
+boot().catch(stuck).finally(() => { simklLeftover(); kodama(); livery(); });

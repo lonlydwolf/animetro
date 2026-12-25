@@ -505,6 +505,33 @@ button[data-check].tag:hover:not(:disabled, [aria-disabled=true]) { box-shadow: 
 .ep-card.next .ep-thumb { box-shadow: 0 0 0 3px var(--line); }
 .tag.next-up { background: var(--line); color: var(--night); font-weight: 700; }
 @media (hover: hover) { .ep:not(:hover, :focus-within, .next) [data-upto], .ep-card:not(:hover, :focus-within, .next) [data-upto] { opacity: 0; } }
+/* choose your Kodama (src/frontend/brand/picker.ts) */
+.k-intro { margin: -6px 0 16px; color: var(--dim); max-width: 62ch; }
+.k-pick { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.k-look { position: relative; display: grid; align-content: start; gap: 2px; text-align: left; padding: 12px 14px 14px; border-radius: 14px; border: 2px solid transparent; background: var(--tunnel); color: var(--ink); cursor: pointer; font: inherit; }
+.k-look:hover { border-color: var(--rail); }
+.k-look[aria-pressed="true"] { border-color: var(--platform); }
+.k-look img { width: 100%; height: auto; max-width: 176px; aspect-ratio: 1; margin: 0 auto; display: block; }
+.k-look b { margin-top: 6px; font-size: 1.02rem; line-height: 1.25; }
+.k-look small { color: var(--dim); font-size: .84rem; line-height: 1.4; }
+.k-look em { position: absolute; right: 14px; bottom: 14px; font: 700 .78rem var(--body); color: var(--dim); }
+.k-show { display: grid; grid-template-columns: 1.15fr 1.15fr 1fr; gap: 18px; align-items: center; margin-top: 14px; padding: 18px; background: var(--tunnel); border-radius: 14px; }
+.k-show figure { margin: 0; }
+.k-show canvas { width: 100%; aspect-ratio: 16/9; display: block; border-radius: 5px; background: var(--night); }
+.k-show figcaption { color: var(--dim); font-size: .8rem; margin-top: 7px; }
+.k-show h3 { font-size: 1.15rem; margin: 0 0 6px; }
+.k-show p { margin: 0 0 14px; color: var(--dim); font-size: .9rem; }
+.k-show [aria-disabled="true"] { opacity: .7; cursor: default; }
+@media (max-width: 1000px) { .k-look em { position: static; } }
+@media (max-width: 700px) {
+  .k-pick { grid-template-columns: 1fr; gap: 8px; }
+  .k-look { grid-template-columns: 74px 1fr; column-gap: 12px; padding: 6px 10px; align-content: center; }
+  .k-look img { grid-row: 1 / 3; }
+  .k-look b { margin: 0; align-self: end; }
+  .k-look small { align-self: start; }
+  .k-look em { position: absolute; bottom: auto; top: 50%; translate: 0 -50%; }
+  .k-show { grid-template-columns: 1fr; }
+}
 .lv-group { margin: 22px 0 10px; font-size: 1rem; color: var(--dim); font-family: var(--body); font-weight: 700; }
 .liveries { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
 .livery { display: grid; gap: 2px; justify-items: start; text-align: left; padding: 8px 8px 10px; border-radius: 14px; border: 2px solid transparent; background: var(--tunnel); cursor: pointer; }
