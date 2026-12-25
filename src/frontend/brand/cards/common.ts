@@ -84,6 +84,15 @@ export function lively(c: string | null | undefined, lo = .09, hi = .55): string
 export type Point = readonly [x: number, y: number];
 export type Fill = string | CanvasGradient | CanvasPattern;
 const TAU = Math.PI * 2;
+/** Where a gradient has which color: [0 to 1, color]. */
+export type Stops = readonly (readonly [at: number, color: string])[];
+function stopped(m: CanvasGradient, stops: Stops): CanvasGradient { for (const [at, c] of stops) m.addColorStop(at, c); return m; }
+export const linear = (g: G, x0: number, y0: number, x1: number, y1: number, stops: Stops): CanvasGradient => stopped(g.createLinearGradient(x0, y0, x1, y1), stops);
+/** From radius r0 to r1 around one point. */
+export const radial = (g: G, x: number, y: number, r0: number, r1: number, stops: Stops): CanvasGradient => stopped(g.createRadialGradient(x, y, r0, x, y, r1), stops);
+export function rect(g: G, x: number, y: number, w: number, h: number, f: Fill): void { g.fillStyle = f; g.fillRect(x, y, w, h); }
+/** Nothing outside this box is drawn until the next restore(). */
+export function clip(g: G, x: number, y: number, w: number, h: number): void { g.beginPath(); g.rect(x, y, w, h); g.clip(); }
 export function poly(g: G, points: readonly Point[]): void {
   g.beginPath();
   points.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));

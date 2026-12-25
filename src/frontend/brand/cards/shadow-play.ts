@@ -2,28 +2,14 @@
 // the way of the light.
 import type { CardStop, G, LineCardData, PassCardData, StampData, StampInk, StubCardData, YearCardData } from './types.js';
 import {
-  W, H, F, YEAR_JP, YEAR_TITLE, again, arcText, art, busiestText, cover, daysNote, disc, districtsText, drop, facts, fill, fonts, foot, glow, hereOf, kda, kindOf,
-  line1, lineNote, lively, mix, nextText, noCover, pic, pointsText, poly, reads, rgba, rng, rode, scoreSize, sheet, shown, soft, stampDate, stampRow, stampTop,
+  W, H, F, YEAR_JP, YEAR_TITLE, again, arcText, art, busiestText, clip, cover, daysNote, disc, districtsText, drop, facts, fill, fonts, foot, glow, hereOf, kda, kindOf,
+  line1, linear, lineNote, lively, mix, nextText, noCover, pic, pointsText, poly, radial, reads, rect, rgba, rng, rode, scoreSize, sheet, shown, soft, stampDate, stampRow, stampTop,
   stampsText, three, ticketNote, tidy, title, txt, wide, yearStats, type Fill, type Point,
 } from './common.js';
 
 const ID = 'shadow-play', FT = F.antique;
 const BLACK = '#0c0716', LIT = '#fff3e2', PINK = '#ff8fc0', GREEN = '#7df3e0', DIM = '#c3b0ea', WALL = '#100722', GLASS = '#3a2a55', NIGHT = '#24123f', FOOT = '#c9b9ec';
 const f9 = (px: number): string => `900 ${px}px ${FT}`, b7 = (px: number): string => `700 ${px}px ${F.body}`, dots = (px: number): string => `${px}px ${F.dot}`;
-
-type Stops = readonly (readonly [at: number, color: string])[];
-const linear = (g: G, x0: number, y0: number, x1: number, y1: number, stops: Stops): CanvasGradient => {
-  const m = g.createLinearGradient(x0, y0, x1, y1);
-  for (const [o, c] of stops) m.addColorStop(o, c);
-  return m;
-};
-const radial = (g: G, x: number, y: number, r0: number, r1: number, stops: Stops): CanvasGradient => {
-  const m = g.createRadialGradient(x, y, r0, x, y, r1);
-  for (const [o, c] of stops) m.addColorStop(o, c);
-  return m;
-};
-const rect = (g: G, x: number, y: number, w: number, h: number, f: Fill): void => { g.fillStyle = f; g.fillRect(x, y, w, h); };
-const clip = (g: G, x: number, y: number, w: number, h: number): void => { g.beginPath(); g.rect(x, y, w, h); g.clip(); };
 
 // ---- the theatre ----
 /** Two lamps behind the box throw their colors on the wall. */
@@ -254,7 +240,7 @@ export async function line(data: LineCardData): Promise<HTMLCanvasElement> {
     g.save(); if (on) { g.shadowColor = '#ff9a6a'; g.shadowBlur = 12; }
     txt(g, label, end ? X + 12 : X - 12, ground + 32, b7(14), you ? '#ff9ccb' : DIM, end ? 'right' : 'left');
     const room = few ? Math.min(420, W - X - 34, (x1 - x0) / Math.max(1, n - 1) - 18) : 330;
-    if (end) title(g, p.name, FT, X + 12, ground + 38, room, 76, 24, 13.5, on ? LIT : '#d8caf5', { weight: 900, lh: 1.14, step: .5, align: 'right' });
+    if (end) title(g, p.name, FT, X + 12, ground + 60 - 22 * .88, room, 74, 22, 13.5, on ? LIT : '#d8caf5', { weight: 900, lh: 1.14, step: .5, align: 'right' });
     else title(g, p.name, FT, X - 12, ground + 38, room, 76, 24, 13.5, on ? LIT : '#cdbdf0', { weight: 900, lh: 1.14, step: .5 });
     g.restore();
   });
