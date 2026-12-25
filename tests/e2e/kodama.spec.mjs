@@ -129,7 +129,7 @@ test('a long album: stubs off screen are skipped, and still nothing jumps, every
   const drawn = page.locator('.stub h3 a');
   const visible = l => l.evaluate(e => e.checkVisibility({ contentVisibilityAuto: true }));
   expect(await visible(drawn.first())).toBe(true);
-  expect(await visible(drawn.last())).toBe(false);
+  await expect.poll(() => visible(drawn.last())).toBe(false); // the browser says a moment later that it's off screen
   // ...but none within a screen of the window, or a quick flick would show gaps
   await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight / 2));
   const gaps = () => page.locator('.stub').evaluateAll(els => els.filter(e => {
