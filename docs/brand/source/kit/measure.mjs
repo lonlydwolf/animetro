@@ -1,0 +1,15 @@
+// Where each card puts its words and pictures, read from the drawing code while it runs.  node kit/measure.mjs → .work/measure.json
+import { createRequire } from 'module'; import { writeFileSync, mkdirSync } from 'fs'; import { createServer } from 'http'; import { readFile } from 'fs/promises'; import { extname } from 'path';
+const repo = new URL('../../../../', import.meta.url).pathname, root = repo + 'build/brand-fresh/', out = root + 'final/'; process.env.PLAYWRIGHT_BROWSERS_PATH = repo + '.playwright';
+const pw = createRequire(repo + 'package.json')('playwright'), T = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.ttf': 'font/ttf', '.woff': 'font/woff' };
+const srv = createServer(async (q, r) => { const p = decodeURIComponent(q.url.split('?')[0]); try { const b = await readFile(root + p.slice(1)); r.setHeader('content-type', T[extname(p)] || 'application/octet-stream'); r.end(b); } catch { r.statusCode = 404; r.end(); } }).listen(0, '127.0.0.1'); await new Promise(r => srv.on('listening', r));
+const b = await pw.chromium.launch(), p = await b.newPage(); await p.goto(`http://127.0.0.1:${srv.address().port}/final/kit/cards.html?p=shadow-play,signal,night-network,paper-lantern`); await p.waitForFunction(() => window.ready, null, { timeout: 10000 });
+const res = {};
+for (const id of ['shadow-play', 'signal', 'night-network', 'paper-lantern']) res[id] = await p.evaluate(async id => {
+  const C = CanvasRenderingContext2D.prototype, ft = C.fillText, di = C.drawImage, ids = new Map(); let log;
+  const cv = c => { if (!ids.has(c)) ids.set(c, ids.size); return ids.get(c); };
+  C.fillText = function (t, x, y, w) { const m = this.getTransform(), k = Math.hypot(m.a, m.b) / 2, f = this.font; log.push(['t', String(t), Math.round((m.a * x + m.c * y + m.e) / 2), Math.round((m.b * x + m.d * y + m.f) / 2), +(parseFloat(f.match(/([\d.]+)px/)[1]) * k).toFixed(1), f.replace(/^.*px\s*/, '').split(',')[0].replace(/"/g, ''), f.split(' ')[0], this.textAlign, Math.round(this.measureText(t).width * k), typeof this.fillStyle === 'string' ? this.fillStyle : 'gradient', cv(this.canvas)]); return ft.apply(this, arguments); };
+  C.drawImage = function (i, ...a) { if (i instanceof HTMLImageElement) { const m = this.getTransform(), r = a.length === 8 ? a.slice(4) : a, k = Math.hypot(m.a, m.b) / 2; log.push(['i', (i.src.split('/').pop() || '').slice(0, 24), Math.round((m.a * r[0] + m.c * r[1] + m.e) / 2), Math.round((m.b * r[0] + m.d * r[1] + m.f) / 2), Math.round((r[2] ?? i.width) * k), Math.round((r[3] ?? i.height) * k), cv(this.canvas)]); } return di.apply(this, [i, ...a]); };
+  const res = {}; for (const k of window.keys) { log = []; ids.clear(); await window.draw(id, k); res[k] = log; } C.fillText = ft; C.drawImage = di; return res;
+}, id);
+(await import('node:fs')).mkdirSync('.work', { recursive: true }); writeFileSync('.work/measure.json', JSON.stringify(res)); await b.close(); srv.close();
