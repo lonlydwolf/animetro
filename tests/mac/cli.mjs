@@ -14,7 +14,7 @@ const HELP = {
   click: 'selector, text?, nth?. Exactly one visible element', type: 'selector, value, nth?, submit?', select: 'selector, value, nth?', press: 'key, meta?, shift?, alt?, ctrl?', scroll: 'selector? or y: number | "end"', resize: 'width, height',
   wait: 'selector? and/or text?, gone?, timeout?', assert: 'selector or text, with text?, count?, gone?: like wait, but now', snapshot: 'name? → a PNG', js: 'code → what it returns, run in the page',
   callback: "as?, state?: \"match\" or any text. AniList's answer to a login, as the app gets it", login: 'approves: account | null. What AniList\'s login page does from now on', leave: 'answer: true|false. How "scores are still saving" is answered',
-  service: 'name: anilist|simkl|kitsu|animethemes|images|fonts, state: ok|offline|busy|error', back: '', forward: '', reload: '',
+  service: 'name: anilist|simkl|kitsu|animethemes|images, state: ok|offline|busy|error', back: '', forward: '', reload: '',
   events: 'kind? → everything so far: navigate, open, save, look, remember, ask, dialog, console, refused, crash', console: 'the page\'s console and errors', network: 'requests by service, and those refused', writes: 'what was saved to AniList and Simkl',
   status: 'address, scores on their way, and proof that no window is open', quit: 'ends with the verdict, as closing stdin does',
 };
@@ -48,7 +48,7 @@ const STEPS = {
   login(c) { if (c.approves !== null && !d.world.accounts[c.approves]?.token) throw new Error(`"${c.approves}" can't log in`); d.world.approves = c.approves; },
   leave: c => d.send('leave', { answer: c.answer === true }),
   service(c) {
-    if (!['anilist', 'simkl', 'kitsu', 'animethemes', 'images', 'fonts'].includes(c.name)) throw new Error(`no service "${c.name}"`);
+    if (!['anilist', 'simkl', 'kitsu', 'animethemes', 'images'].includes(c.name)) throw new Error(`no service "${c.name}"`);
     const make = { ok: () => null, offline: () => d.world.offline(c.name), busy: () => d.world.rateLimit(c.name, { times: Infinity }), error: () => d.world.fail(c.name) }[c.state];
     if (!make) throw new Error('state is ok, offline, busy or error');
     stops.get(c.name)?.();

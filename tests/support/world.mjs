@@ -10,7 +10,7 @@ import * as animethemes from './services/animethemes.mjs';
 import * as assets from './services/assets.mjs';
 
 const READ = { anilist: anilist.read };
-const ANSWER = { anilist: anilist.answer, kitsu: kitsu.answer, simkl: simkl.answer, animethemes: animethemes.answer, images: assets.image, fonts: assets.font, media: assets.media, youtube: assets.youtube, 'anilist-site': assets.anilistSite };
+const ANSWER = { anilist: anilist.answer, kitsu: kitsu.answer, simkl: simkl.answer, animethemes: animethemes.answer, images: assets.image, media: assets.media, youtube: assets.youtube, 'anilist-site': assets.anilistSite };
 // The response headers each service lets a page read: AniList doesn't expose Retry-After (see rate-limit.ts).
 const EXPOSED = { anilist: 'X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Reset', simkl: 'Retry-After', animethemes: 'X-RateLimit-Remaining' };
 

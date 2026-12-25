@@ -39,15 +39,15 @@ test('the services are the ones the pages may contact, and no others', () => {
 test('known services are answered over TLS, anything else is refused', async t => {
   const { guard } = await setup(t);
   assert.equal((await viaProxy(guard, 'https://s4.anilist.co/cover/test.png')).headers['content-type'], 'image/png');
-  for (const url of ['https://not-a-service.example/', 'https://graphql.anilist.co:8443/', 'https://graphql.anilist.co.evil.example/', 'http://graphql.anilist.co/', 'http://not-a-service.example/', 'http://localhost:1/', 'http://169.254.169.254/latest/meta-data/']) {
+  for (const url of ['https://not-a-service.example/', 'https://fonts.googleapis.com/css2?family=Dela+Gothic+One', 'https://graphql.anilist.co:8443/', 'https://graphql.anilist.co.evil.example/', 'http://graphql.anilist.co/', 'http://not-a-service.example/', 'http://localhost:1/', 'http://169.254.169.254/latest/meta-data/']) {
     assert.equal((await viaProxy(guard, url)).status, 403, url);
   }
-  assert.equal(guard.blocked.length, 7);
+  assert.equal(guard.blocked.length, 8);
   assert.deepEqual(guard.requests('images').length, 1);
 });
 test('a missing fixture is refused with what was asked', async t => {
   const { guard } = await setup(t);
-  for (const url of ['https://kitsu.io/api/edge/manga/1', 'https://fonts.googleapis.com/css2?family=Comic+Sans', 'https://v.animethemes.moe/x.webm', 'https://www.youtube-nocookie.com/embed/abc', 'https://s4.anilist.co/real/cover.jpg', 'https://api.simkl.com/users/settings', 'https://anilist.co/user/somebody']) {
+  for (const url of ['https://kitsu.io/api/edge/manga/1', 'https://v.animethemes.moe/x.webm', 'https://www.youtube-nocookie.com/embed/abc', 'https://s4.anilist.co/real/cover.jpg', 'https://api.simkl.com/users/settings', 'https://anilist.co/user/somebody']) {
     assert.equal((await viaProxy(guard, url)).status, 501, url);
   }
   assert.ok(guard.blocked.every(e => /^missing fixture: /.test(e.reason)), JSON.stringify(guard.blocked));

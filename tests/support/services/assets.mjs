@@ -1,10 +1,7 @@
-// Pictures, fonts, sound and embeds. Pictures are drawn and sound is written here in code, so no binary is committed
-// and none of it is anybody's artwork; fonts are the same families Google Fonts serves, from pinned npm packages.
+// Pictures, sound and embeds. Pictures are drawn and sound is written here in code, so no binary is committed and none
+// of it is anybody's artwork. (Fonts are the app's own files in web/fonts/, so no service answers for them.)
 import { deflateSync, crc32 as zlibCrc } from 'node:zlib';
-import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { createRequire } from 'node:module';
-import { dirname, join } from 'node:path';
 import { MissingFixture } from '../guard.mjs';
 
 // ---- pictures ----
@@ -36,26 +33,6 @@ export function image(world, { method, url }) {
   const key = `${w}x${h}${url.pathname}`;
   if (!pictures.has(key)) pictures.set(key, png(w, h, url.pathname));
   return { headers: { 'Content-Type': 'image/png' }, body: pictures.get(key) };
-}
-
-// ---- fonts ----
-const require = createRequire(import.meta.url);
-const FAMILIES = { 'Dela Gothic One': 'dela-gothic-one', DotGothic16: 'dotgothic16', 'Zen Kaku Gothic New': 'zen-kaku-gothic-new' };
-const folder = name => dirname(require.resolve(`@fontsource/${name}/package.json`));
-export function font(world, { url }) {
-  if (url.hostname === 'fonts.googleapis.com' && url.pathname === '/css2') {
-    const css = url.searchParams.getAll('family').map(f => {
-      const [family, axes] = f.split(':'), name = FAMILIES[family], weights = axes ? axes.replace('wght@', '').split(';') : ['400'];
-      if (!name) throw new MissingFixture(`font family ${family}: pin its @fontsource package and add it to FAMILIES`);
-      return weights.map(w => readFileSync(join(folder(name), `${w}.css`), 'utf8')
-        // the woff2 only, from the host Google serves it from
-        .replace(/url\(\.\/files\/([^)]+\.woff2)\) format\('woff2'\), url\([^)]+\) format\('woff'\)/g, `url(https://fonts.gstatic.com/s/${name}/$1) format('woff2')`)).join('\n');
-    }).join('\n');
-    return { headers: { 'Content-Type': 'text/css' }, body: css };
-  }
-  const m = url.hostname === 'fonts.gstatic.com' && url.pathname.match(/^\/s\/([a-z0-9-]+)\/([a-z0-9-]+\.woff2)$/);
-  if (!m || !Object.values(FAMILIES).includes(m[1])) throw new MissingFixture(`font ${url.pathname}`);
-  return { headers: { 'Content-Type': 'font/woff2' }, body: readFileSync(join(folder(m[1]), 'files', m[2])) };
 }
 
 // ---- sound ----
