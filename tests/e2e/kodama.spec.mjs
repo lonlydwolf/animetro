@@ -304,6 +304,35 @@ test('Journey complete: under the last stop of a line ridden to its end, with it
   await expect(page.locator('.share-dialog [data-save]')).toBeVisible();
 });
 
+test('Journey complete at a width that is a fraction of a pixel, as zooming the page makes it', async ({ signIn, world, browserName }) => {
+  const page = await signIn('rider');
+  Object.assign(world.shows.get(ID.lantern3), { status: 'FINISHED', airing: [] });
+  for (const id of LANTERN) world.accounts.rider.entries.set(id, { ...world.accounts.rider.entries.get(ID.lantern), id: 80000 + id, mediaId: id, media: world.shows.get(id), progress: world.shows.get(id).episodes });
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await page.goto('/packs/shadow-play/pack.css'); // a page of the same site that may hold a frame, as the app's own may not
+  // the frame's width in the window's pixels, its zoom, and whether the picture is above the words
+  for (const [px, zoom, stacked] of [[900, 1, false], [901, 1, true], [1351, 1.5, true], [1126, 1.25, true], [991, 1.1, true], [1051, 1.5, false], [1401, 1.25, false]]) {
+    const width = px / zoom, what = width.toFixed(2);
+    await page.evaluate(([src, w, zoom]) => { document.body.innerHTML = `<iframe src="${src}" style="border:0;zoom:${zoom};width:${w}px;height:500px"></iframe>`; }, [`${LINE}&stops=local`, width, zoom]);
+    const done = page.frameLocator('iframe').getByRole('region', { name: 'Journey complete' });
+    await expect(done).toBeVisible();
+    const at = await done.evaluate(async panel => {
+      await document.fonts.ready;
+      for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame);
+      const end = el => { const r = document.createRange(); r.selectNodeContents(el); return r.getBoundingClientRect().right; }, box = panel.getBoundingClientRect();
+      return {
+        between: !matchMedia('(max-width: 900px)').matches && !matchMedia('(min-width: 901px)').matches, columns: getComputedStyle(panel).gridTemplateColumns.split(' ').length,
+        panel: box.right, room: box.right - parseFloat(getComputedStyle(panel).paddingRight), ends: [end(panel.querySelector('h2')), end(panel.querySelector('p')), panel.querySelector('button').getBoundingClientRect().right],
+      };
+    });
+    // WebKit counts a width in between as 901
+    if (browserName === 'chromium') expect(at.between, `${what} is in between`).toBe(width > 900 && width < 901);
+    expect.soft(at.columns, what).toBe(stacked ? 1 : 2);
+    expect.soft(Math.max(...at.ends), what).toBeLessThanOrEqual(at.room + 0.5);
+    expect.soft(at.panel, what).toBeLessThanOrEqual(width);
+  }
+});
+
 test('five stars fit the end of a stub, on a phone too', async ({ signIn, world }) => {
   const { rider } = world.accounts;
   rider.scoreFormat = 'POINT_5';
