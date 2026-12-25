@@ -1,0 +1,28 @@
+name: Development problem
+description: Building, testing or working on the code, not using the app
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens?
+      description: The command you ran, what you expected, and what it did. Paste the part of the output that matters, without tokens or home folder paths.
+    validations:
+      required: true
+  - type: input
+    id: setup
+    attributes:
+      label: Setup
+      description: The commit, your Node version (node --version) and your system.
+      placeholder: e.g. main at 594db50f, Node 24.1, macOS 26
+    validations:
+      required: true
+  - type: textarea
+    id: cause
+    attributes:
+      label: Cause and possible fix, if you know them
+      description: Name the files, and say whether you made it happen or found it by reading.
+  - type: textarea
+    id: pictures
+    attributes:
+      label: Pictures
+      description: Only if one shows something the output doesn't.
