@@ -47,15 +47,17 @@ export function kodamaPicker(el: HTMLElement): void {
   };
 
   // The examples are drawn by the pack itself, once somebody can see them.
-  let near = false, drawn = '';
+  let near = false, drawn = '', drawing = 0; // whose examples are there or on their way, and the number of the latest drawing
   const clear = (): void => examples.forEach(c => { c.width = 1200; c.removeAttribute('aria-label'); }); // setting the width empties it
   const draw = async (): Promise<void> => {
     const { id, name: called } = pack();
-    if (!near || drawn === id) return;
+    if (drawn !== id) { drawn = ''; drawing++; } // another look, even while nobody sees them: the last one's drawing is given up
+    if (!near || drawn) return;
     drawn = id;
+    const mine = drawing;
     try {
       const c = await cards(), made = await Promise.all([c.ticket(TICKET), c.line(LINE)]);
-      if (pack().id !== id) return; // another look was chosen meanwhile, and draws its own
+      if (mine !== drawing) return;
       examples.forEach((canvas, i) => {
         const card = made[i], g = canvas.getContext('2d');
         if (!card || !g) return;
@@ -64,7 +66,7 @@ export function kodamaPicker(el: HTMLElement): void {
         canvas.setAttribute('aria-label', `An example ${i ? 'watch order' : 'ticket'}, drawn in ${called}`);
       });
     } catch { // couldn't be loaded. Empty frames, not the last look's cards under this one's name; choosing it again tries again
-      if (drawn !== id) return;
+      if (mine !== drawing) return;
       drawn = '';
       clear();
       toast(`Couldn't load the examples for ${called}. Choose it again to retry.`);

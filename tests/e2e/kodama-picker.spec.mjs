@@ -112,6 +112,36 @@ test('examples that can\'t be loaded leave no other look\'s cards behind, and ch
   expect(await colors(page, 'ticket')).toBeGreaterThan(40);
 });
 
+for (const ends of ['arrive', 'fail']) {
+  test(`examples of a look given up while nobody sees them ${ends}: nothing is said, and scrolling back shows the look that is on`, async ({ signIn, context }) => {
+    // Signal's cards, finished when the test says so
+    await context.route('**/brand/cards/signal.js', route => route.fulfill({ contentType: 'text/javascript', body: `
+      const card = async () => { if (await window.cardsEnd === 'fail') throw new Error('no cards'); return Object.assign(document.createElement('canvas'), { width: 1200, height: 675 }); };
+      window.cardsAsked = true;
+      export { card as ticket, card as line };` }));
+    const page = await signIn('rider'), example = page.locator('canvas[data-example="ticket"]'), show = page.locator('.k-show');
+    const choose = async id => { await page.evaluate(id => document.querySelector(`[data-look="${id}"]`).click(), id); await expect.poll(async () => (await now(page)).look).toBe(id); }; // without scrolling to it
+    await page.goto('/pass.html');
+    await settled(page);
+    await show.scrollIntoViewIfNeeded();
+    await expect(example).toHaveAttribute('aria-label', /drawn in Shadow Play$/);
+    await page.evaluate(() => { window.cardsEnd = new Promise(r => { window.endCards = r; }); });
+    await choose('signal');
+    await expect.poll(() => page.evaluate(() => window.cardsAsked)).toBe(true);
+    await page.evaluate(() => new Promise(gone => {
+      scrollTo(0, 0);
+      new IntersectionObserver((seen, o) => { if (!seen.at(-1).isIntersecting) { o.disconnect(); gone(); } }, { rootMargin: '200px' }).observe(document.querySelector('.k-show')); // told after the picker's own
+    }));
+    await choose('shadow-play');
+    await page.evaluate(ends => new Promise(done => { window.endCards(ends); setTimeout(done, 50); }), ends);
+    await expect(page.getByRole('status').filter({ hasText: "Couldn't load" })).toHaveCount(0);
+    await page.evaluate(() => { window.cardsEnd = 'arrive'; });
+    await choose('signal');
+    await show.scrollIntoViewIfNeeded();
+    await expect(example).toHaveAttribute('aria-label', /drawn in Signal$/);
+  });
+}
+
 test('a look that can\'t be loaded says so, and everything stays as it was', async ({ signIn, context }) => {
   await context.route('**/packs/night-network/pack.css', route => route.abort());
   const page = await signIn('rider');
