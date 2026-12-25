@@ -83,6 +83,22 @@ test('every stub has its stamp, the first one Kodama, and no finish date leaves 
   await expect.poll(() => files(guard, /\/mark\.svg/)).toEqual([['/packs/shadow-play/mark.svg', 200]]);
 });
 
+test('with no network the fonts and her pictures are there: all of it is the app\'s own', async ({ signIn, world, guard }) => {
+  const page = await signIn('guest');
+  world.offline('anilist');
+  await page.goto('/about.html');
+  await settled(page);
+  await page.evaluate(async () => {
+    const { line } = await import('./js/frontend/brand/cards/shadow-play.js');
+    const card = await line({ name: 'Paper Lantern Express 夜行列車', color: '#4db6ac', banner: null, facts: ['2 stops'], progress: 50, rider: 'test_rider', stops: [{ name: '提灯', state: 'done' }, { name: 'Night Shift', state: 'here' }] });
+    card.toDataURL(); // refused if a picture had come from elsewhere
+  });
+  expect(await page.evaluate(() => [...new Set([...document.fonts].filter(f => f.status === 'loaded').map(f => f.family.replace(/["']/g, '')))].sort()))
+    .toEqual(['Dela Gothic One', 'DotGothic16', 'Zen Antique', 'Zen Kaku Gothic New']);
+  expect(files(guard, /\/(packs|fonts)\//).filter(([, status]) => status !== 200)).toEqual([]);
+  expect(guard.log.filter(e => e.kind !== 'app')).toEqual([]);
+});
+
 // A second pack made of the first one's files, so what a change of pack does can be seen with only one in the app.
 test('another pack on an open page: styles, tab, header and stubs follow, and the next page keeps it', async ({ signIn, context }) => {
   await context.route('**/packs/test-pack/**', route => {
