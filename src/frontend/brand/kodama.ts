@@ -22,11 +22,13 @@ export const art = (pose: 'loading' | 'empty' | 'complete', extra = ''): string 
 
 /**
  * This is an error, account or sign-in screen: she never appears on one (docs/brand.md), so the header keeps only the
- * name. Call it as the page becomes one, before or after the header is drawn. Some unit tests have no document.
+ * name. Call it as the page becomes one, before or after the header is drawn, and with false once a new try worked.
+ * Some unit tests have no document.
  */
-export function textOnly(): void {
+export function textOnly(on = true): void {
   const el = (globalThis as { document?: Partial<Document> }).document?.documentElement;
-  if (el) el.dataset['brand'] = 'text';
+  if (el && on) el.dataset['brand'] = 'text';
+  else if (el) delete el.dataset['brand'];
 }
 
 const sheets = (): HTMLLinkElement[] => [...document.querySelectorAll<HTMLLinkElement>('link[data-pack]')];

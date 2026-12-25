@@ -5,6 +5,7 @@ import { $, qs } from '../shell/dom.js';
 import { esc } from '../shell/escape.js';
 import { cards } from '../shell/card-grid.js';
 import { message, fail, toast } from '../shell/messages.js';
+import { textOnly } from '../brand/kodama.js';
 import { adultGate } from '../shell/adult-gate.js';
 import { isTicket, ticket as ticketClass, tickets, chosenTicket, filterOptions, browse, type BrowseChoice } from '../../backend/discovery/index.js';
 
@@ -82,6 +83,7 @@ async function search(more = false) {
     // cards() guards its own write, but a newer search can start before this line resumes
     if (!await cards(results, media, { append: more, current }) || !current()) return;
     page = next;
+    textOnly(false); // an earlier search may have failed
     if (!more && !media.length) results.innerHTML = '<p class="empty">Nothing matches every filter. Try removing a genre or tag.</p>';
     btn.hidden = !pageInfo.hasNextPage;
   } catch (e) {

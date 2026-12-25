@@ -302,6 +302,8 @@ const NEVER = [
   ['AniList down: the album', 'rider', 'tickets.html', 'offline'],
   ['AniList down: a line', 'guest', `line.html?id=${ID.lantern}`, 'offline'],
   ['AniList failing: a line', 'guest', `line.html?id=${ID.lantern}`, 'fail'],
+  ['AniList down: Departures', 'guest', 'departures.html', 'offline'],
+  ['AniList down: Explore', 'guest', 'explore.html', 'offline'],
   ['no such series', 'guest', 'line.html?q=nothing%20called%20this', null],
 ];
 for (const [what, account, path, trouble] of NEVER) {
@@ -323,3 +325,27 @@ for (const [what, account, path, trouble] of NEVER) {
     if (account === 'guest' && !path.startsWith('line.html') || /pass|sync/.test(path)) expect(files(guard, /pose-/)).toEqual([]);
   });
 }
+
+test('a new try that works brings her back to the header: Departures, Explore and the quiz', async ({ signIn, world }) => {
+  const page = await signIn('rider', { 'animetro.jingles': '1' });
+  const mark = page.locator('.brand .kodama-mark');
+  for (const [path, again] of [['departures.html', () => page.getByRole('button', { name: 'Tomorrow' }).click()], ['explore.html', () => page.getByLabel('Title').fill('lantern')]]) {
+    const back = world.offline('anilist');
+    await page.goto(`/${path}`);
+    await expect(mark, path).toBeHidden();
+    back();
+    await again();
+    await expect(mark, path).toBeVisible();
+  }
+  // the quiz finds out only once it has asked for the clips
+  const back = world.offline('animethemes');
+  await page.goto('/quiz.html');
+  await settled(page);
+  await page.locator('[data-quiz="start"]').click();
+  await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
+  await expect(mark).toBeHidden();
+  back();
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.locator('[data-pick]')).toHaveCount(4);
+  await expect(mark).toBeVisible();
+});

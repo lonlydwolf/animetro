@@ -130,6 +130,7 @@ function newGame(): void {
   game.feed.prime(); // the first clips load while you read the rules, so Depart starts straight away
 }
 function start(): void {
+  textOnly(false); // the last try may have ended in an error
   if (!game || game.over || game.rounds.length) newGame(); // a finished game's feed is spent, even with no rounds
   void next();
 }
@@ -357,6 +358,7 @@ function finish(error?: unknown): void {
   g.over = true;
   const total = g.rounds.length;
   if (!total) {
+    if (error) textOnly();
     box.innerHTML = hero(`<div class="quiz-card quiz-gate"><p>${error ? esc(message(error)) : `AnimeThemes didn't have openings for the shows it was asked about (${g.feed.misses()} tried). Try again for a different set.`}</p>
       <p class="quiz-actions"><button class="btn" data-quiz="start">Try again</button></p></div>${foot()}`);
     return;
