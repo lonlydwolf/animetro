@@ -30,6 +30,12 @@
 /* Kodama's packs: each has a matching livery (docs/brand.md) */
 [data-theme="shadow-play"] { --night: #150a2e; --tunnel: #24124a; --rail: #45287e; --ink: #fff4ea; --dim: #c3b0ea; --platform: #ff7ab6; --led: #35e0d0; color-scheme: dark; }
 [data-theme="shadow-play"][data-mode="light"] { --night: #fdf5fc; --tunnel: #f3e3f7; --rail: #dcbfe6; --ink: #1e0d3f; --dim: #5f477e; --platform: #b01464; --led: #0a6c74; color-scheme: light; }
+[data-theme="signal"] { --night: #0b0b10; --tunnel: #1b1b22; --rail: #36363f; --ink: #ffffff; --dim: #b3b3bd; --platform: #12d98b; --led: #ff5a42; color-scheme: dark; }
+[data-theme="signal"][data-mode="light"] { --night: #ffffff; --tunnel: #efeff1; --rail: #cdcdd4; --ink: #0b0b10; --dim: #56565f; --platform: #08734a; --led: #cf210d; color-scheme: light; }
+[data-theme="night-network"] { --night: #060812; --tunnel: #11162c; --rail: #272f5c; --ink: #f4f1e2; --dim: #a2abd4; --platform: #ffd23f; --led: #35c6ff; color-scheme: dark; }
+[data-theme="night-network"][data-mode="light"] { --night: #eef4f7; --tunnel: #dbe8ee; --rail: #b4ccd8; --ink: #0c1c33; --dim: #44586d; --platform: #0a5698; --led: #a3480a; color-scheme: light; }
+[data-theme="paper-lantern"] { --night: #0e2329; --tunnel: #17363e; --rail: #2d5660; --ink: #fff6e0; --dim: #a9c4c4; --platform: #ffb65c; --led: #ffe08a; color-scheme: dark; }
+[data-theme="paper-lantern"][data-mode="light"] { --night: #eff6f2; --tunnel: #dcebe4; --rail: #b4d0c5; --ink: #12303a; --dim: #435d66; --platform: #9c400d; --led: #745500; color-scheme: light; }
 [data-theme="unit-01"] { --night: #150f22; --tunnel: #231936; --rail: #3a2c57; --ink: #eef7e6; --dim: #a99dc6; --platform: #8be04e; --led: #ff8c1a; color-scheme: dark; }
 [data-theme="unit-01"][data-mode="light"] { --night: #f6f3fb; --tunnel: #e9e2f5; --rail: #d2c6ea; --ink: #22163a; --dim: #5b4d7a; --platform: #5a2ca0; --led: #2f7d14; color-scheme: light; }
 [data-theme="spirited-away"] { --night: #1d0c10; --tunnel: #31161b; --rail: #52252c; --ink: #f7ebdd; --dim: #c9a99c; --platform: #f2b440; --led: #ff6b4a; color-scheme: dark; }
