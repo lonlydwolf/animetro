@@ -70,6 +70,7 @@ function render(user: Rider, list: NumberedStub[]): void {
     if (more && g) {
       more.closest('section')?.querySelector('.stubs')?.insertAdjacentHTML('beforeend', g.stubs.slice(FIRST).map(stub).join(''));
       more.parentElement?.remove();
+      still();
     }
   });
   // Another pack: every stub is drawn again, not only restyled (WebKit keeps some of the old one's text colors otherwise)
@@ -77,6 +78,19 @@ function render(user: Rider, list: NumberedStub[]): void {
     const s = byId.get(Number(el.querySelector<HTMLElement>('[data-share]')?.dataset['share']));
     if (s) el.outerHTML = stub(s);
   }));
+  // Whatever can change a stub's size: its width, a font that arrives, another pack
+  let width = 0;
+  new ResizeObserver(() => requestAnimationFrame(() => { if (page.clientWidth !== width) { width = page.clientWidth; still(); } })).observe(page);
+  document.fonts.addEventListener('loadingdone', still);
+  addEventListener('kodama', still);
+}
+
+let settling = 0;
+/** Lays every stub out, and once that has settled lets the browser skip the ones off screen (packs/shared.css): it keeps the size it saw. */
+function still(): void {
+  page.classList.remove('still');
+  clearTimeout(settling);
+  settling = window.setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(() => page.classList.add('still'))), 200);
 }
 
 const kindOf = (s: NumberedStub): string => [FORMAT[s.media.format ?? ''], s.route.single ? '' : s.route.stops ? `${s.route.stops} stops` : ''].filter(Boolean).join(' · ');

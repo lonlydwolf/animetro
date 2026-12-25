@@ -83,6 +83,64 @@ test('every stub has its stamp, the first one Kodama, and no finish date leaves 
   await expect.poll(() => files(guard, /\/mark\.svg/)).toEqual([['/packs/shadow-play/mark.svg', 200]]);
 });
 
+test('a long album: stubs off screen are skipped, and still nothing jumps, everything is found and nothing is cut off', async ({ signIn, world }) => {
+  const u = world.accounts.rider, all = [...world.shows.values()].filter(m => !m.isAdult && m.status === 'FINISHED');
+  for (let i = 0; i < 90; i++) { // titles of one to three lines, so the stubs differ in height
+    const m = all[i % all.length], id = 200000 + i, name = `${['Tide', 'The Lamplighters of the Seventh Harbor Line', 'The Lamplighters of the Seventh Harbor Line and the Long Way Home Through the Winter Rain'][i % 3]} ${i}`;
+    const media = { ...m, id, title: { romaji: name, english: name, native: null } }, day = { year: 2020 + i % 3, month: 1 + i % 12, day: 1 + i % 28 };
+    world.shows.set(id, media);
+    u.entries.set(id, { id: 300000 + i, mediaId: id, media, status: 'COMPLETED', progress: m.episodes ?? 1, score: 8, repeat: 0, updatedAt: 1600000000 + i, startedAt: day, completedAt: day });
+  }
+  const page = await signIn('rider');
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto('/tickets.html');
+    await settled(page);
+    await expect(page.locator('#page.still')).toBeVisible();
+    const size = () => page.evaluate(() => [document.documentElement.scrollHeight, document.documentElement.scrollWidth]);
+    const before = await size();
+    expect(before[1]).toBe(width);
+    const heights = () => page.locator('.stub-paper').evaluateAll(els => els.map(e => Math.round(e.parentElement.getBoundingClientRect().height)));
+    const each = await heights();
+    expect(new Set(each).size).toBeGreaterThan(1);
+    for (const part of [.3, .6, 1, .5, 0]) {
+      await page.evaluate(p => scrollTo(0, document.documentElement.scrollHeight * p), part);
+      await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+      expect(await size()).toEqual(before);
+    }
+    expect(await heights()).toEqual(each);
+  }
+  // The browser really does skip one, except the newest, which has Kodama on top
+  const drawn = page.locator('.stub h3 a');
+  const visible = l => l.evaluate(e => e.checkVisibility({ contentVisibilityAuto: true }));
+  expect(await visible(drawn.first())).toBe(true);
+  expect(await visible(drawn.last())).toBe(false);
+  // Find in page and the keyboard reach a skipped one
+  const last = await drawn.last().textContent();
+  expect(await page.evaluate(t => window.find(t), last)).toBe(true);
+  await expect(drawn.last()).toBeInViewport();
+  await page.evaluate(() => { getSelection().removeAllRanges(); scrollTo(0, 0); }); // what is selected stays drawn
+  await expect.poll(() => visible(drawn.last())).toBe(false);
+  await page.locator('[data-share]').last().focus();
+  await expect(page.locator('[data-share]').last()).toBeInViewport();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.share-dialog [data-save]')).toBeVisible();
+  await page.locator('.share-dialog button[value="close"]').click();
+  // Another width: measured again, and the page is as long as it would be with every stub drawn
+  await page.setViewportSize({ width: 760, height: 800 });
+  await expect(page.locator('#page:not(.still)')).toBeVisible();
+  await expect(page.locator('#page.still')).toBeVisible();
+  const long = () => page.evaluate(() => document.documentElement.scrollHeight), resized = await long();
+  await page.addStyleTag({ content: '.stub { content-visibility: visible !important; }' });
+  expect(await long()).toBe(resized);
+  // The room around a stub takes no clicks from the stub beside it
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const link = page.locator('.stub').nth(2).locator('h3 a');
+  await link.scrollIntoViewIfNeeded();
+  await link.click();
+  await expect(page).toHaveURL(/anime\.html\?id=/);
+});
+
 test('with no network the fonts and her pictures are there: all of it is the app\'s own', async ({ signIn, world, guard }) => {
   const page = await signIn('guest');
   world.offline('anilist');

@@ -56,11 +56,17 @@ only ever the rider's own choice. **Last Train stays the default**, and no pack 
 Only the pack in use is loaded. `boot.ts` reads the choice (`animetro.kodama`, nothing for the default) and writes
 `<html data-kodama>` and the pack's stylesheet before the page paints. `setPack()` changes it on an open page: styles,
 tab icon, header and pictures follow by themselves, and a page that drew something else for the old pack listens for the
-`kodama` event. Two things to know in `pack.css`:
+`kodama` event. Four things to know in `pack.css`:
 
 - A `url()` in a custom property is looked for beside the stylesheet that *uses* it. So each `pack.css` sets the
   `mask-image` of `.stub-mark::after` itself; in `shared.css` it would ask for `/packs/mark.svg`.
 - Give `.kodama-loading` the picture's `aspect-ratio`, so what is under it doesn't jump when it arrives.
+- An album can hold hundreds of stubs, so those off screen aren't drawn, and what sticks out of a stub is cut off 80 px
+  above and below it and 48 px beside it. That room is part of `.stub`'s own box (not the newest one's), so place a
+  pseudo-element from there.
+- Keep a stub cheap to draw. One or two plain `drop-shadow`s on `.stub` are fine; four made Safari stutter, and so did a
+  `mask` on every stub's paper. Shadow Play draws its shadows as `box-shadow` and a small picture behind the ears
+  (`stub-ears.svg`), and only the newest stub has the filter. Measure a new pack with a long album.
 
 A pack changes how a ticket or a card looks, never what it says: the same words, the same numbers, the same serial.
 
