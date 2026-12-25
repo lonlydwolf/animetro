@@ -240,7 +240,7 @@ function render(user: Rider): void {
       <div class="sync-sum map-sum" id="sum"></div>
       <div class="carriage" id="carriage"></div>
       <div class="map-svc">
-        <div class="seg" role="group" aria-label="Stops">${Object.entries(SERVICES).map(([k, l]) => `<button data-svc="${k}">${l}</button>`).join('')}</div>
+        <div class="tiers" role="radiogroup" aria-label="Stops">${Object.entries(SERVICES).map(([k, l]) => `<label class="tier tier-${k}"><input type="radio" name="stops" data-svc="${k}"><span>${l}</span></label>`).join('')}</div>
         <p class="hint" id="svc-note"></p>
       </div>
       ${first && first < NOW ? `<div class="rewind">
@@ -260,7 +260,7 @@ function render(user: Rider): void {
   $('.map-tools .chips', page).addEventListener('change', e => { filter = (e.target as HTMLInputElement).value; draw(); });
   $maybe('#rw')?.addEventListener('input', e => { stop(); setYear(Number((e.target as HTMLInputElement).value)); });
   $maybe('#rw-play')?.addEventListener('click', () => (playing ? stop() : play()));
-  $('.map-svc .seg', page).addEventListener('click', e => {
+  $('.map-svc .tiers', page).addEventListener('click', e => { // radio buttons: a click or an arrow key clicks
     const b = closest(e, '[data-svc]'), v = b?.dataset['svc'];
     if (!isLevel(v)) return;
     svc = v;
@@ -315,7 +315,7 @@ function draw(): void {
     <div><b>${ridden.toLocaleString()} / ${stations.toLocaleString()}</b><span>${plural(stations, 'station')} ridden</span></div>
     <div><b>${full.filter(l => l.complete).length}</b><span>${plural(full.filter(l => l.complete).length, 'line')} ridden end to end</span></div>
     <div><b>${full.filter(l => l.riding).length}</b><span>${plural(full.filter(l => l.riding).length, 'line')} you're on now</span></div>`;
-  document.querySelectorAll<HTMLElement>('[data-svc]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset['svc'] === svc)));
+  document.querySelectorAll<HTMLInputElement>('input[data-svc]').forEach(b => { b.checked = b.dataset['svc'] === svc; });
   $('#svc-note').textContent = NOTE[svc];
   const width = Math.min(el.clientWidth || 1100, 1140) - 2;
   if (f) {

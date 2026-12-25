@@ -35,10 +35,10 @@
             <button data-view="order" data-value="story">Story order</button>
           </div>
           <p class="hint">Release order is how fans first saw it and is usually best for a first watch. Story order follows the timeline, so prequels come first.</p>
-          <div class="seg" role="group" aria-label="Stops">
-            <button data-view="stops" data-value="express">Express</button>
-            <button data-view="stops" data-value="rapid">Rapid</button>
-            <button data-view="stops" data-value="local">Local</button>
+          <div class="tiers" role="radiogroup" aria-label="Stops">
+            <label class="tier tier-express"><input type="radio" name="stops" data-view="stops" data-value="express"><span>Express</span></label>
+            <label class="tier tier-rapid"><input type="radio" name="stops" data-view="stops" data-value="rapid"><span>Rapid</span></label>
+            <label class="tier tier-local"><input type="radio" name="stops" data-view="stops" data-value="local"><span>Local</span></label>
           </div>
           <p class="hint" id="svc-note">Express: the main story. Rapid: plus the extras most fans watch. Local: every stop.</p>
           <div id="skips" class="skips" hidden>
