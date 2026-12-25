@@ -10,7 +10,8 @@
 .kodama-empty { width: 400px; margin-top: 18px; }
 .kodama-done { display: grid; grid-template-columns: 320px 1fr; gap: 30px; align-items: center; padding: 18px; background: var(--tunnel); border-radius: 14px; }
 .kodama-done h2 { font-size: 1.7rem; margin: 0 0 8px; } .kodama-done p { margin: 0 0 18px; color: var(--dim); }
-@media (max-width: 600px) { .kodama-done { grid-template-columns: 1fr; } }
+/* also beside the planner while the window is narrow: the column is too small for both */
+@media (max-width: 600px), (min-width: 901px) and (max-width: 1120px) { .kodama-done { grid-template-columns: 1fr; } .kodama-done .kodama-art { max-width: min(100%, 420px); margin: 0; } }
 /* album stubs: labels in sentence case, up to three lines of title, and a corner of the facts kept free for the stamp */
 [data-kodama] .stub { --tail: 118px; --mark: 70px; }
 [data-kodama] .stub-paper { overflow: visible; border: 0; mask: none; -webkit-mask: none; }
@@ -18,15 +19,16 @@
 [data-kodama] :is(.stub-route small, .stub-facts dt, .stub-score small) { text-transform: none; letter-spacing: 0; font-size: .7rem; }
 [data-kodama] .stub h3 { -webkit-line-clamp: 3; padding-bottom: .16em; margin-bottom: -.16em; } /* room for a g's tail, which the clamp would cut off */
 [data-kodama] .stub-stamp { top: 32px; }
+[data-kodama] .stub .stub-score b.wide { font-size: calc((var(--tail) - 22px) / 5); line-height: 1.6; } /* five stars, one em each, between the tail's 10px sides */
 [data-kodama] .stub-facts { margin-top: auto; padding-right: calc(var(--mark) + 14px); min-height: calc(var(--mark) + 16px); grid-template-columns: repeat(auto-fit, minmax(98px, 1fr)); align-content: start; }
 /* Said on each element, not inherited: when a pack is applied to a page that is already open, WebKit keeps the old inherited colour */
 [data-kodama] :where(.stub h3, .stub h3 a, .stub-route b, .stub-facts dd, .stub-score b, .stub-share) { color: var(--print); } [data-kodama] :where(.stub-top > span:not([class]), .stub-route small, .stub-facts dt, .stub-facts dd small, .stub-score :is(small, span)) { color: var(--faint); }
-/* A long album stays smooth: a stub that is off screen isn't drawn, once album.ts has seen its real size (.still), so nothing moves. That cuts off
+/* A long album stays smooth: a stub far off screen (not .near) isn't drawn, once album.ts has seen its real size (.still), so nothing moves. That cuts off
    what sticks out of a stub's box, so the box has room around it for ears and glow, which takes no space and lets clicks through. The newest one is
    always drawn. Keep filters light on the others: WebKit works them out again for every piece of the page it draws. One or two plain drop-shadows are
    fine; four stuttered, and so did a mask on every stub's paper. Measure a new pack with a long album. */
 [data-kodama] .stub:not(.newest) { margin: -80px -48px; padding: 80px 48px; contain-intrinsic-size: auto 300px; pointer-events: none; } [data-kodama] .stub-paper { pointer-events: auto; }
-[data-kodama] .still .stub:not(.newest) { content-visibility: auto; }
+[data-kodama] .still .stub:not(.newest, .near) { content-visibility: auto; }
 [data-kodama] .stubs { --edge: clamp(16px, calc(50vw - var(--wrap) / 2 + 8px), 48px); margin-inline: calc(-1 * var(--edge)); padding-inline: var(--edge); overflow-x: clip; } /* that room never widens the page */
 .stub-mark { display: none; }
 [data-kodama] .stub-mark { display: block; box-sizing: border-box; position: absolute; right: 14px; bottom: 12px; width: var(--mark); height: var(--mark); border-radius: 50%; pointer-events: none; }

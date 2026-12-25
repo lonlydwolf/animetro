@@ -86,9 +86,13 @@ function render(user: Rider, list: NumberedStub[]): void {
 }
 
 let settling = 0;
-/** Lays every stub out, and once that has settled lets the browser skip the ones off screen (packs/shared.css): it keeps the size it saw. */
+// WebKit draws a skipped stub only once it's in the window, so a quick flick would show gaps: the ones near it are never skipped
+const near = new IntersectionObserver(seen => { for (const s of seen) s.target.classList.toggle('near', s.isIntersecting); }, { rootMargin: '150% 0px' });
+/** Lays every stub out, and once that has settled lets the browser skip the ones far off screen (packs/shared.css): it keeps the size it saw. */
 function still(): void {
   page.classList.remove('still');
+  near.disconnect();
+  page.querySelectorAll('.stub').forEach(s => near.observe(s));
   clearTimeout(settling);
   settling = window.setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(() => page.classList.add('still'))), 200);
 }
@@ -124,7 +128,7 @@ function stub(s: NumberedStub): string {
       <div class="stub-tail">
         ${first ? '' : picture}
         <p class="stub-score"><small>Your score</small>${s.score
-          ? `<b aria-hidden="true">${esc(s.score.text)}</b>${s.score.out ? `<span aria-hidden="true">${s.score.out}</span>` : ''}<span class="sr-only">${esc(s.score.label)}</span>`
+          ? `<b aria-hidden="true"${s.score.text.length > 4 ? ' class="wide"' : ''}>${esc(s.score.text)}</b>${s.score.out ? `<span aria-hidden="true">${s.score.out}</span>` : ''}<span class="sr-only">${esc(s.score.label)}</span>`
           : '<b class="none" aria-hidden="true">—</b><span>not rated</span>'}</p>
         <button class="stub-share" type="button" data-share="${m.id}" aria-label="${esc(`Share the stub for ${name}`)}">Share</button>
       </div>

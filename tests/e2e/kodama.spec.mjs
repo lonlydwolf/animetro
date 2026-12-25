@@ -115,6 +115,14 @@ test('a long album: stubs off screen are skipped, and still nothing jumps, every
   const visible = l => l.evaluate(e => e.checkVisibility({ contentVisibilityAuto: true }));
   expect(await visible(drawn.first())).toBe(true);
   expect(await visible(drawn.last())).toBe(false);
+  // ...but none within a screen of the window, or a quick flick would show gaps
+  await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight / 2));
+  const gaps = () => page.locator('.stub').evaluateAll(els => els.filter(e => {
+    const { top, bottom } = e.getBoundingClientRect();
+    return bottom > -innerHeight && top < 2 * innerHeight && !e.querySelector('h3').checkVisibility({ contentVisibilityAuto: true });
+  }).length);
+  await expect.poll(gaps).toBe(0);
+  await page.evaluate(() => scrollTo(0, 0));
   // Find in page and the keyboard reach a skipped one
   const last = await drawn.last().textContent();
   expect(await page.evaluate(t => window.find(t), last)).toBe(true);
@@ -127,8 +135,12 @@ test('a long album: stubs off screen are skipped, and still nothing jumps, every
   await expect(page.locator('.share-dialog [data-save]')).toBeVisible();
   await page.locator('.share-dialog button[value="close"]').click();
   // Another width: measured again, and the page is as long as it would be with every stub drawn
+  await page.evaluate(() => {
+    const el = document.querySelector('#page');
+    window.__again = new Promise(done => { new MutationObserver((_, o) => { if (!el.classList.contains('still')) { o.disconnect(); done(); } }).observe(el, { attributeFilter: ['class'] }); });
+  });
   await page.setViewportSize({ width: 760, height: 800 });
-  await expect(page.locator('#page:not(.still)')).toBeVisible();
+  await page.evaluate(() => window.__again);
   await expect(page.locator('#page.still')).toBeVisible();
   const long = () => page.evaluate(() => document.documentElement.scrollHeight), resized = await long();
   await page.addStyleTag({ content: '.stub { content-visibility: visible !important; }' });
@@ -265,8 +277,33 @@ test('Journey complete: under the last stop of a line ridden to its end, with it
   await shows(page, 'complete', 320);
   const last = await page.locator('#stops > li.stop').last().boundingBox();
   expect((await done.boundingBox()).y).toBeGreaterThan(last.y + last.height);
+  // beside the planner too, where the column is narrow, the words and the button have room
+  for (const width of [901, 1000, 1121, 700, 390, 320]) {
+    await page.setViewportSize({ width, height: 800 });
+    const [panel, words, button] = await Promise.all([done, done.locator('p'), done.getByRole('button')].map(l => l.boundingBox()));
+    expect(words.width, `${width}`).toBeGreaterThan(180);
+    for (const b of [words, button]) expect(b.x + b.width, `${width}`).toBeLessThanOrEqual(panel.x + panel.width);
+    expect(panel.x + panel.width, `${width}`).toBeLessThanOrEqual(width);
+  }
   await done.getByRole('button', { name: 'Share card' }).click();
   await expect(page.locator('.share-dialog [data-save]')).toBeVisible();
+});
+
+test('five stars fit the end of a stub, on a phone too', async ({ signIn, world }) => {
+  const { rider } = world.accounts;
+  rider.scoreFormat = 'POINT_5';
+  for (const e of rider.entries.values()) if (e.status === 'COMPLETED') e.score = 5;
+  const page = await signIn('rider');
+  for (const width of [1280, 390, 320]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto('/tickets.html');
+    await settled(page);
+    const score = page.locator('.stub-score b').first();
+    await expect(score).toHaveText('★★★★★');
+    const [text, tail] = await score.evaluate(b => { const r = document.createRange(); r.selectNodeContents(b); return [r, b.closest('.stub-tail')].map(x => { const { left, right } = x.getBoundingClientRect(); return { left, right }; }); });
+    expect(text.left, `${width}`).toBeGreaterThanOrEqual(tail.left + 8);
+    expect(text.right, `${width}`).toBeLessThanOrEqual(tail.right - 8);
+  }
 });
 
 test('About: reached from the foot of My pass, with the icon, the name, the tagline and the version, and no credits', async ({ signIn }) => {
