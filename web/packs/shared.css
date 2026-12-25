@@ -1,0 +1,27 @@
+/* What every pack shares. Load it once, then the stylesheet of the pack in use. html[data-kodama] says which pack that is. */
+[data-kodama] .brand .kodama-mark { width: 36px; height: 36px; display: block; }
+[data-kodama] .brand .kodama-word { height: var(--word, 27px); width: auto; display: block; }
+@media (max-width: 900px) { [data-kodama] .brand .kodama-word { display: none; } }
+/* pictures around the app */
+.kodama-art { display: block; max-width: 100%; height: auto; margin: 0 auto; border-radius: 6px; }
+.kodama-loading { width: 400px; margin-bottom: 20px; }
+.kodama-empty { width: 400px; margin-top: 18px; }
+.kodama-done { display: grid; grid-template-columns: 320px 1fr; gap: 30px; align-items: center; padding: 18px; background: var(--tunnel); border-radius: 14px; }
+.kodama-done h2 { font-size: 1.7rem; margin: 0 0 8px; } .kodama-done p { margin: 0 0 18px; color: var(--dim); }
+@media (max-width: 600px) { .kodama-done { grid-template-columns: 1fr; } }
+/* album stubs: labels in sentence case, up to three lines of title, and a corner of the facts kept free for the stamp */
+[data-kodama] .stub { --tail: 118px; --mark: 70px; }
+[data-kodama] .stub-paper { overflow: visible; border: 0; mask: none; -webkit-mask: none; }
+[data-kodama] .stub-top { text-transform: none; letter-spacing: 0; font-size: .74rem; }
+[data-kodama] :is(.stub-route small, .stub-facts dt, .stub-score small) { text-transform: none; letter-spacing: 0; font-size: .7rem; }
+[data-kodama] .stub h3 { -webkit-line-clamp: 3; padding-bottom: .16em; margin-bottom: -.16em; } /* room for a g's tail, which the clamp would cut off */
+[data-kodama] .stub-stamp { top: 32px; }
+[data-kodama] .stub-facts { margin-top: auto; padding-right: calc(var(--mark) + 14px); min-height: calc(var(--mark) + 16px); grid-template-columns: repeat(auto-fit, minmax(98px, 1fr)); align-content: start; }
+/* Said on each element, not inherited: when a pack is applied to a page that is already open, WebKit keeps the old inherited colour */
+[data-kodama] :where(.stub h3, .stub h3 a, .stub-route b, .stub-facts dd, .stub-score b, .stub-share) { color: var(--print); } [data-kodama] :where(.stub-top > span:not([class]), .stub-route small, .stub-facts dt, .stub-facts dd small, .stub-score :is(small, span)) { color: var(--faint); }
+.stub-mark { display: none; }
+[data-kodama] .stub-mark { display: block; box-sizing: border-box; position: absolute; right: 14px; bottom: 12px; width: var(--mark); height: var(--mark); border-radius: 50%; pointer-events: none; }
+/* her head: each pack.css gives the picture, because var(--kodama-mark) used here would be looked for beside this file */
+[data-kodama] .stub-mark::after { content: ''; position: absolute; inset: 17%; -webkit-mask: center / contain no-repeat; mask: center / contain no-repeat; }
+[data-kodama] .stub.undated .stub-mark { border-style: dashed; } /* no arrival date: the ring stays open */
+@media (max-width: 600px) { [data-kodama] .stub { --tail: 90px; --mark: 58px; } [data-kodama] .stub h3 { font-size: 1.05rem; -webkit-line-clamp: 4; } [data-kodama] .stub-facts { grid-template-columns: 1fr; } }

@@ -1,0 +1,2 @@
+[data-theme="shadow-play"] { --night: #150a2e; --tunnel: #24124a; --rail: #45287e; --ink: #fff4ea; --dim: #c3b0ea; --platform: #ff7ab6; --led: #35e0d0; color-scheme: dark; }
+[data-theme="shadow-play"][data-mode="light"] { --night: #fdf5fc; --tunnel: #f3e3f7; --rail: #dcbfe6; --ink: #1e0d3f; --dim: #5f477e; --platform: #b01464; --led: #0a6c74; color-scheme: light; }
