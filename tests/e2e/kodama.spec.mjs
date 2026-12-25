@@ -195,6 +195,21 @@ test('Journey complete: under the last stop of a line ridden to its end, with it
   await expect(page.locator('.share-dialog [data-save]')).toBeVisible();
 });
 
+test('About: reached from the foot of My pass, with the icon, the name, the tagline and the version, and no credits', async ({ signIn }) => {
+  const page = await signIn('rider');
+  await page.goto('/pass.html');
+  await settled(page);
+  await page.getByRole('link', { name: 'About Animetro' }).click();
+  await expect(page).toHaveURL(/\/about\.html$/);
+  await settled(page);
+  await loaded(page.locator('.about-icon'));
+  await expect(page.locator('.about-icon')).toHaveAttribute('src', 'packs/shadow-play/icon-macos.svg');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Animetro');
+  await expect(page.locator('main')).toContainText('Anime watch orders as train lines.');
+  await expect(page.locator('#version')).toHaveText(/^\d+\.\d+\.\d+$/);
+  await expect(page.locator('body')).not.toContainText(/design|approved|Claude|GPT|lonlydwolf|Ama|Stationmaster/i);
+});
+
 // The screens she never appears on, in every state they can be in: the header there has the name without her.
 const NEVER = [
   ['signed out: My pass is sign-in', 'guest', 'pass.html', null],

@@ -358,6 +358,14 @@ button[data-check].tag:hover:not(:disabled, [aria-disabled=true]) { box-shadow: 
   .branch .tag { grid-column: 2; justify-self: start; }
 }
 
+.page-foot { max-width: var(--wrap); margin: -40px auto 0; padding: 0 20px 40px; text-align: center; font-size: .9rem; }
+.page-foot a { color: var(--dim); }
+.page-foot a:hover { color: var(--ink); }
+.about { display: grid; place-items: center; min-height: calc(100vh - 160px); }
+.about-card { display: grid; justify-items: center; text-align: center; padding: 40px 0; }
+.about-card h1 { margin-top: 8px; font-size: clamp(2.2rem, 6vw, 3.4rem); }
+.about-tag { font: 700 1.15rem var(--body); margin: 8px 0 20px; }
+.about-version { font: 400 1rem var(--dot); color: var(--led); margin: 0 0 6px; }
 .kodama-done { margin: 28px 0 0 118px; } /* under the stop cards */
 .line { --code: 54px; --gap: 14px; --nodecol: 36px; list-style: none; margin: 0; padding: 0; position: relative; }
 .line::before {
