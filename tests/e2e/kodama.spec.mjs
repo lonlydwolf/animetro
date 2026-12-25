@@ -277,14 +277,27 @@ test('Journey complete: under the last stop of a line ridden to its end, with it
   await shows(page, 'complete', 320);
   const last = await page.locator('#stops > li.stop').last().boundingBox();
   expect((await done.boundingBox()).y).toBeGreaterThan(last.y + last.height);
-  // beside the planner too, where the column is narrow, the words and the button have room
-  for (const width of [901, 1000, 1121, 700, 390, 320]) {
+  // the heading, the words (at their longest) and the button have room inside the panel: at every width of a small tablet,
+  // on both sides of each change of layout, beside the planner too, and on a phone
+  await done.locator('p').evaluate(p => { p.innerHTML = 'You have ridden the whole line. All 1,088 stops, <small class="q">about</small> 999d 23h.'; });
+  const small = Array.from({ length: 102 }, (_, i) => 600 + i);
+  for (const width of [...small, 760, 761, 900, 901, 1000, 1120, 1121, 1280, 390, 320]) {
     await page.setViewportSize({ width, height: 800 });
-    await expect(async () => { // Chromium can apply one stylesheet's width rules a frame before the other's
-      const [panel, words, button] = await Promise.all([done, done.locator('p'), done.getByRole('button')].map(l => l.boundingBox()));
-      expect(words.width, `${width}`).toBeGreaterThan(180);
-      for (const b of [words, button]) expect(b.x + b.width, `${width}`).toBeLessThanOrEqual(panel.x + panel.width);
-      expect(panel.x + panel.width, `${width}`).toBeLessThanOrEqual(width);
+    await expect(async () => {
+      const at = await done.evaluate(async panel => {
+        // Chromium can apply the new width, or one stylesheet's rules for it, a frame late: don't measure the old layout
+        for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame);
+        const right = el => { const r = document.createRange(); r.selectNodeContents(el); return r.getBoundingClientRect().right; };
+        const box = panel.getBoundingClientRect();
+        return {
+          window: innerWidth, panel: box.right, room: box.right - parseFloat(getComputedStyle(panel).paddingRight), words: panel.querySelector('p').clientWidth,
+          ends: [right(panel.querySelector('h2')), right(panel.querySelector('p')), panel.querySelector('button').getBoundingClientRect().right],
+        };
+      });
+      expect(at.window).toBe(width);
+      expect(at.words, `${width}`).toBeGreaterThan(180);
+      expect(Math.max(...at.ends), `${width}`).toBeLessThanOrEqual(at.room + 0.5);
+      expect(at.panel, `${width}`).toBeLessThanOrEqual(width);
     }).toPass({ timeout: 3000 });
   }
   await done.getByRole('button', { name: 'Share card' }).click();

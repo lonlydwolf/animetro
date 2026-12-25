@@ -10,8 +10,9 @@
 .kodama-empty { width: 400px; margin-top: 18px; }
 .kodama-done { display: grid; grid-template-columns: 320px 1fr; gap: 30px; align-items: center; padding: 18px; background: var(--tunnel); border-radius: 14px; }
 .kodama-done h2 { font-size: 1.7rem; margin: 0 0 8px; } .kodama-done p { margin: 0 0 18px; color: var(--dim); }
-/* also beside the planner while the window is narrow: the column is too small for both */
-@media (max-width: 600px), (min-width: 901px) and (max-width: 1120px) { .kodama-done { grid-template-columns: 1fr; } .kodama-done .kodama-art { max-width: min(100%, 420px); margin: 0; } }
+/* the picture above the words on a phone and a small tablet, and beside the planner while the window is narrow: the column
+   is too small for both */
+@media (max-width: 700px), (min-width: 901px) and (max-width: 1120px) { .kodama-done { grid-template-columns: 1fr; } .kodama-done .kodama-art { max-width: min(100%, 420px); margin: 0; } }
 /* album stubs: labels in sentence case, up to three lines of title, and a corner of the facts kept free for the stamp */
 [data-kodama] .stub { --tail: 118px; --mark: 70px; }
 [data-kodama] .stub-paper { overflow: visible; border: 0; mask: none; -webkit-mask: none; }
