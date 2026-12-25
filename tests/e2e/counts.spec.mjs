@@ -40,7 +40,7 @@ test('My pass: 1 title, 1 episode, 1 show waiting, 1 ride point, and the share c
   await expect(page.locator('#tonight')).toContainText('You have 1 show waiting.');
   await expect(page.locator('.rider .section-head .hint')).toHaveText('1 ride point');
   const card = await drawn(page, '#card');
-  expect(card).toEqual(expect.arrayContaining(['title', 'episode', '1 ride point, 299 to Local']));
+  expect(card).toEqual(expect.arrayContaining(['title', 'episode', '1 ride point', '299 to Local']));
   expect(card).not.toContain('titles');
   await page.locator('.share-dialog button[value="close"]').click();
   await page.locator('#pick').click(); // the only show on the Planning list: a movie
@@ -66,8 +66,8 @@ test('History: 1 episode this week on 1 active day, and a year of 1 episode, 1 d
   await page.locator('#yr-go').click();
   await expect(page.locator('.yr-sum > div')).toHaveText(['1episode ridden', /^24m/, /^1 day/, '1day you rode', '1show completed', '1new district']);
   const poster = await drawn(page, '#yr-share');
-  expect(poster).toEqual(expect.arrayContaining(['EPISODE', 'SHOW COMPLETED', 'NEW DISTRICT OPENED']));
-  expect(poster).not.toContain('EPISODES');
+  expect(poster).toEqual(expect.arrayContaining(['episode', 'show completed', '1 new district']));
+  expect(poster).not.toContain('episodes');
 });
 
 test('Ticket stubs: 1 stub collected, 1 year on the line, 1 show ridden again', async ({ signIn, world }) => {
