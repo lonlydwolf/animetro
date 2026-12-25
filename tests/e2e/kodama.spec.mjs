@@ -401,3 +401,20 @@ test('a new try that works brings her back to the header: Departures, Explore an
   await expect(page.locator('[data-pick]')).toHaveCount(4);
   await expect(mark).toBeVisible();
 });
+
+test('jingles off and on again after an error in the quiz: neither screen is an error, so the header has her', async ({ signIn, world }) => {
+  const page = await signIn('rider', { 'animetro.jingles': '1' });
+  const mark = page.locator('.brand .kodama-mark');
+  world.offline('animethemes');
+  await page.goto('/quiz.html');
+  await settled(page);
+  await page.locator('[data-quiz="start"]').click();
+  await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
+  await expect(mark).toBeHidden();
+  await page.locator('[data-quiz="off"]').click();
+  await expect(page.getByRole('heading', { name: 'Opening jingles is off' })).toBeVisible();
+  await expect.soft(mark, 'off').toBeVisible();
+  await page.locator('[data-quiz="on"]').click();
+  await expect(page.getByRole('button', { name: 'Depart' })).toBeVisible();
+  await expect.soft(mark, 'on again').toBeVisible();
+});

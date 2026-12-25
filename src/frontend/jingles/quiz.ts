@@ -58,6 +58,7 @@ async function boot(): Promise<void> {
 
 function gateOff(): void {
   stop();
+  textOnly(false); // the screen before may have been an error
   box.innerHTML = hero(`<div class="quiz-card quiz-gate"><h2>Opening jingles is off</h2><p class="hint">${offNote}</p>
     <p class="quiz-actions"><button class="btn" data-quiz="on">Turn on opening jingles</button></p></div>`, 'Ten openings from shows you’ve watched. Can you name them?');
 }
@@ -71,6 +72,7 @@ function ready(): void {
   if (!jinglesOn()) { gateOff(); return; } // switched off in another tab while the list loaded
   const u = user;
   if (!u) return; // only reached once a rider is connected
+  textOnly(false);
   if (pool.length < 4) {
     box.innerHTML = hero(`<div class="quiz-card quiz-gate"><p>The quiz needs at least 4 shows you've started or finished on AniList${prefs.adult() ? '' : ' (not counting 18+ titles)'}, and ${esc(u.name)} has ${pool.length}. Ride a few more lines and come back.</p>
       <p class="quiz-actions"><a class="btn" href="gacha.html">Find something on the Gacha</a></p></div>`);
