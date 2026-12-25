@@ -26,6 +26,7 @@
 import { test, expect, settled } from './fixtures.mjs';
 import { addSignalTower, addHugeFranchise, airSignalTower, riderHistory, putEntries, TOWER, HUB, HUB_SIDE } from '../support/watch-order.mjs';
 import { ID } from '../support/catalog.mjs';
+import { lastCard, watchCards } from './cards.mjs';
 
 const T = {
   tower: 'Signal Tower', tower2: 'Signal Tower II', zero: 'Signal Tower Zero', digest: 'Signal Tower Digest', tower3: 'Signal Tower III',
@@ -68,69 +69,48 @@ const RIDDEN = {
 };
 
 // Each order and service, for the rider with riderHistory(): the rows of the line (stops and junctions, top to bottom),
-// "You are here", what the share card shows for each stop (here, done = ridden, dashed = not out yet, todo), what
+// "You are here", what the share card shows for each stop (here, done = ridden, soon = not out yet, todo), what
 // + Planning is offered on (every unlisted stop), and how many Add all asks about (only those out already).
 const LINES = {
   'release express': {
     rows: [T.tower, ALT_LISTED, T.tower2, SPIN, T.zero, T.tower3],
-    here: T.tower2, card: 'done here todo dashed', plan: [T.zero, T.tower3], all: 1,
+    here: T.tower2, card: 'done here todo soon', plan: [T.zero, T.tower3], all: 1,
   },
   'release rapid': {
     rows: [T.tower, ALT_LISTED, T.nightShift, T.tower2, SPIN, T.zero, T.fresh, T.upcoming, T.tower3],
-    here: T.nightShift, card: 'done here todo todo todo dashed dashed', plan: [T.zero, T.fresh, T.upcoming, T.tower3], all: 2,
+    here: T.nightShift, card: 'done here todo todo todo soon soon', plan: [T.zero, T.fresh, T.upcoming, T.tower3], all: 2,
   },
   'release local': {
     rows: [T.tower, ALT_LISTED, T.staticSpecial, T.nightShift, T.recap, T.tower2, T.digest, T.shorts, SPIN, T.zero, T.archive, T.fresh, T.upcoming, T.tower3],
-    here: T.nightShift, card: 'done done here done todo todo todo todo todo todo dashed dashed', plan: [T.digest, T.shorts, T.zero, T.archive, T.fresh, T.upcoming, T.tower3], all: 5,
+    here: T.nightShift, card: 'done done here done todo todo todo todo todo todo soon soon', plan: [T.digest, T.shorts, T.zero, T.archive, T.fresh, T.upcoming, T.tower3], all: 5,
   },
   // story order: the prequel film first, so it is where the rider is; extras follow the season they belong to
   'story express': {
     rows: [T.zero, T.tower, ALT_LISTED, T.tower2, SPIN, T.tower3],
-    here: T.zero, card: 'here done todo dashed', plan: [T.zero, T.tower3], all: 1,
+    here: T.zero, card: 'here done todo soon', plan: [T.zero, T.tower3], all: 1,
   },
   'story rapid': {
     rows: [T.zero, T.tower, ALT_LISTED, T.tower2, T.nightShift, SPIN, T.fresh, T.upcoming, T.tower3],
-    here: T.zero, card: 'here done todo todo todo dashed dashed', plan: [T.zero, T.fresh, T.upcoming, T.tower3], all: 2,
+    here: T.zero, card: 'here done todo todo todo soon soon', plan: [T.zero, T.fresh, T.upcoming, T.tower3], all: 2,
   },
   'story local': {
     rows: [T.zero, T.tower, ALT_LISTED, T.staticSpecial, T.recap, T.tower2, T.nightShift, T.digest, T.shorts, SPIN, T.archive, T.fresh, T.upcoming, T.tower3],
-    here: T.zero, card: 'here done done done todo todo todo todo todo todo dashed dashed', plan: [T.zero, T.digest, T.shorts, T.archive, T.fresh, T.upcoming, T.tower3], all: 5,
+    here: T.zero, card: 'here done done done todo todo todo todo todo todo soon soon', plan: [T.zero, T.digest, T.shorts, T.archive, T.fresh, T.upcoming, T.tower3], all: 5,
   },
 };
 const DONE = [T.tower, T.staticSpecial, T.recap]; // ridden in full, where shown (Rewatching counts in full)
 const TRANSFERS = '1 other version and 1 spin-off branch off this line. Look for the junctions along the track; each branch is its own line.';
 
-// Records what a canvas is asked to draw, so the share card can be read without reading its pixels: its text (with the
-// color it's drawn in), its circles (each stop is one, "You are here" adds a small one inside) and its dashed outlines.
-function spyOnCanvas() {
-  const P = CanvasRenderingContext2D.prototype, log = [];
-  Object.defineProperty(window, '__canvas', { value: log });
-  const spy = (name, read) => { const real = P[name]; P[name] = function (...a) { log.push({ call: name, ...read(this, a) }); return real.apply(this, a); }; };
-  spy('fillText', (g, a) => ({ text: String(a[0]), style: String(g.fillStyle) }));
-  spy('arc', (g, a) => ({ r: a[2] }));
-  spy('setLineDash', (g, a) => ({ on: a[0].length > 0 }));
-}
-const FOOTER = ['A', 'Animetro', 'anime watch orders as train lines'];
-const INK = '#eef1fa'; // a ridden stop's name; the others are dimmed
-// Opens the share card, reads what it drew, and closes its preview again.
+// Opens the share card, reads what is on it (cards.mjs), and closes its preview again.
 async function shareCard(page) {
-  await page.evaluate(() => { window.__canvas.length = 0; });
   await page.locator('#card').click();
   await expect(page.locator('.share-dialog img[alt="Share card preview"]')).toBeVisible();
-  const log = await page.evaluate(() => window.__canvas);
+  const { data, texts } = await lastCard(page);
   await page.locator('.share-dialog button[value="close"]').click();
   await expect(page.locator('.share-dialog')).toHaveCount(0);
-  const texts = log.filter(e => e.call === 'fillText'), at = texts.findIndex(e => e.text.includes(' ride time'));
-  const after = texts.slice(at + 1).filter(e => !FOOTER.includes(e.text));
-  const names = after.filter(e => !e.text.includes(' has ridden '));
-  const arcs = log.filter(e => e.call === 'arc').slice(0, -1).map(e => e.r); // the last circle is the footer's logo
-  const here = new Set();
-  arcs.forEach((r, i) => { if (r < arcs[0]) here.add(arcs.slice(0, i).filter(x => x === arcs[0]).length - 1); });
-  const dashed = log.filter(e => e.call === 'setLineDash').filter((_, i) => i % 2 === 0).map(e => e.on); // each stop sets, then clears
   return {
-    facts: texts[at]?.text, progress: after.find(e => e.text.includes(' has ridden '))?.text ?? null, names: names.map(e => e.text),
-    states: names.map((e, i) => (here.has(i) ? 'here' : e.style === INK ? 'done' : dashed[i] ? 'dashed' : 'todo')).join(' '),
-    stations: arcs.filter(r => r === arcs[0]).length,
+    facts: data.facts.join('  ·  '), names: data.stops.map(s => s.name), states: data.stops.map(s => s.state).join(' '),
+    progress: texts.find(({ t }) => t.includes(' ridden '))?.t ?? null, // as the card words it
   };
 }
 
@@ -176,7 +156,7 @@ async function open(signIn, world, account, query, { history = false } = {}) {
   const shows = addSignalTower(world.shows);
   if (history) riderHistory(world.accounts.rider, shows);
   const page = await signIn(account);
-  await page.addInitScript(spyOnCanvas);
+  await watchCards(page);
   await page.goto(`/line.html?${query}`);
   await settled(page);
   return page;
@@ -215,7 +195,6 @@ for (const [view, line] of Object.entries(LINES)) {
     const card = await shareCard(page);
     expect(card.facts).toBe(facts(SUMMARY[service], order));
     expect(card.names).toEqual(stops);
-    expect(card.stations).toBe(stops.length);
     expect(card.states).toBe(line.card);
     expect(card.progress).toBe(RIDDEN[service].card);
     nothingWritten(world, guard);
@@ -239,7 +218,7 @@ test('an empty history: no progress or "You are here", every stop offered, Add a
   expect(got.planAll).toBe('Add 10 unwatched to Planning'); // Tower Recap, not Signal Tower III or Relay Point
   const card = await shareCard(page);
   expect(card.facts).toBe(facts(SUMMARY.local, 'release'));
-  expect(card.states).toBe('todo todo todo todo todo todo todo todo todo todo dashed dashed');
+  expect(card.states).toBe('todo todo todo todo todo todo todo todo todo todo soon soon');
   expect(card.progress).toBeNull();
   nothingWritten(world, guard);
 });
@@ -255,7 +234,7 @@ test('a guest: the same line and totals, no progress and nothing to add', async 
   expect(got.plan).toEqual([]);
   expect(got.planAll).toBeNull();
   const card = await shareCard(page);
-  expect(card.states).toBe('todo todo todo dashed');
+  expect(card.states).toBe('todo todo todo soon');
   expect(card.progress).toBeNull();
   nothingWritten(world, guard);
 });
@@ -353,7 +332,7 @@ test('a huge franchise with lengths missing: a floor of 120+ stops, the guesses 
   for (const id of [HUB_SIDE, HUB_SIDE + 1]) world.shows.get(id).duration = null; // two platforms with no length
   putEntries(world.accounts.rider, [[hub, 'COMPLETED', 12]]);
   const page = await signIn('rider');
-  await page.addInitScript(spyOnCanvas);
+  await watchCards(page);
   await page.goto(`/line.html?id=${HUB}&stops=local`);
   await settled(page);
   const got = await read(page);
@@ -376,7 +355,7 @@ test('an episode count AniList doesn\'t have, beside a stop still airing: the st
   Object.assign(shows.archive, { status: 'RELEASING', episodes: null, endDate: { year: null, month: null, day: null } }); // on air, no total, no schedule
   riderHistory(world.accounts.rider, shows);
   const page = await signIn('rider');
-  await page.addInitScript(spyOnCanvas);
+  await watchCards(page);
   await page.goto(`/line.html?id=${TOWER.tower}&stops=local`);
   await settled(page);
   await expect(live(page)).toHaveText('7 of 12 out · Ep 8 in 2d 0h');
@@ -398,7 +377,7 @@ test('an episode count AniList doesn\'t have, beside a stop still airing: the st
 
 test('a line of one stop says "1 stop"', async ({ signIn, world, guard }) => {
   const page = await signIn('rider');
-  await page.addInitScript(spyOnCanvas);
+  await watchCards(page);
   await page.goto(`/line.html?id=${ID.harbor}`);
   await settled(page);
   const got = await read(page);
@@ -589,7 +568,7 @@ test('stops added back join the route on the same service: totals, arrival, prog
 
   const card = await shareCard(page);
   expect(card.names).toEqual(titles(EXPRESS_PLUS.rows));
-  expect(card.states).toBe('done here done todo todo dashed');
+  expect(card.states).toBe('done here done todo todo soon');
   expect(card.facts).toBe(facts(EXPRESS_PLUS.summary, 'release'));
   expect(card.progress).toBe('test_rider has ridden about 57% of the line');
 
@@ -658,7 +637,7 @@ test('stops added back live in the address: odd values go, and a reload, Copy li
 test('a search link keeps its stops added back when the address becomes ?id=, and a guest\'s card shows no progress', async ({ signIn, world, guard }) => {
   addSignalTower(world.shows);
   const page = await signIn('guest');
-  await page.addInitScript(spyOnCanvas);
+  await watchCards(page);
   await page.goto(`/line.html?q=${encodeURIComponent('Signal Tower')}&stops=express&add=${TOWER.fresh}`);
   await settled(page);
   expect(params(page)).toEqual({ id: String(TOWER.tower), stops: 'express', add: String(TOWER.fresh) });
@@ -668,7 +647,7 @@ test('a search link keeps its stops added back when the address becomes ?id=, an
   expect(got.plan).toEqual([]);
   const card = await shareCard(page);
   expect(card.names).toEqual([T.tower, T.tower2, T.zero, T.fresh, T.tower3]);
-  expect(card.states).toBe('todo todo todo todo dashed');
+  expect(card.states).toBe('todo todo todo todo soon');
   expect(card.progress).toBeNull();
   nothingWritten(world, guard);
 });
@@ -694,7 +673,7 @@ const airing = async (signIn, world, account, query, { list } = {}) => {
   riderHistory(world.accounts.rider, shows);
   if (list) putEntries(world.accounts.rider, list(shows));
   const page = await signIn(account);
-  await page.addInitScript(spyOnCanvas);
+  await watchCards(page);
   await page.goto(`/line.html?${query}`);
   await settled(page);
   return page;

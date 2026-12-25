@@ -122,7 +122,7 @@ function shareStub(user: Rider, s: NumberedStub | undefined): void {
   const m = s.media, name = title(m), hide = m.isAdult && prefs.blur(), large = m.coverImage?.large;
   void showCard(() => stubCard({
     no: serial(s.no), nth: ordinal(s.no), name, color: tint(m, '#ffd23f'), cover: hide ? null : large && safeUrl(large) ? large : '', adult: !!m.isAdult,
-    kind: kindOf(s), origin: s.route.origin, terminus: s.route.terminus, single: s.route.single,
+    kind: kindOf(s), origin: s.route.origin, terminus: s.route.terminus, single: s.route.single, stops: s.route.stops ?? undefined,
     boarded: s.boarded?.text, arrived: s.arrived?.text, ride: rideOf(s), days: s.days, score: s.score,
     rewatch: rewatchOf(s)?.[0] ?? null, rider: user.name,
   }), `${name}-stub-${serial(s.no)}.png`);

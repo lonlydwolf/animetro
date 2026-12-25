@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { test, expect, settled } from './fixtures.mjs';
 import { ID } from '../support/catalog.mjs';
+import { lastCard, watchCards } from './cards.mjs';
 
 // The size in a PNG's header, and how many different colors a browser finds in it (a blank card has one or two).
 const size = png => { expect(png.subarray(0, 8).toString('latin1')).toBe('\x89PNG\r\n\x1a\n'); return [png.readUInt32BE(16), png.readUInt32BE(20)]; };
@@ -27,7 +28,7 @@ for (const [what, path, button] of [['my pass', '/pass.html', '#card'], ['a watc
     const png = readFileSync(await download.path());
     expect(size(png)).toEqual([2400, 1350]);
     expect(await colors(page, png)).toBeGreaterThan(40);
-    expect(guard.requests('images', r => r.url.includes('?card')).length).toBeGreaterThan(0);
+    if (what === 'my pass') expect(guard.requests('images', r => r.url.includes('?card')).length).toBeGreaterThan(0); // the portrait and banner
   });
 }
 
@@ -44,39 +45,29 @@ test('copying the picture puts a PNG on the clipboard (a stand-in for it)', asyn
 });
 
 // A title that is one long word, and AniList's longest username in one of the widest letters: on every card each is
-// broken or cut short within the room its card gives it (share.ts: lines()), instead of running off the card or into
-// the next column. Where each one has to end, in the card's own pixels: the line's title at its right margin
-// (60 + 1080), the pass's name at the IC card's edge (210 + 370), the stub's title at the tear line (114 + 706) and the
-// year poster's busiest line before the districts column (120 + 480).
+// broken or cut short within the room its card gives it (brand/cards/common.ts: title(), line1()), instead of running off
+// the card or into the next column. Where each has to end in Shadow Play, counted in the drawing it is part of: a watch
+// order's names 34 before the card's edge, the pass's name and the ticket's title inside the screen (300 + 720, 52 + 708)
+// and the year's busiest line before the districts column (62 + 500).
 const LONG_WORD = 'Hyperlongitudinalexpresswayterminalconnectionrailroadstory', NAME = 'W'.repeat(20);
 const CARDS = [
-  ['a watch order', `/line.html?id=${ID.lantern}`, null, '#card', LONG_WORD, 1140],
-  ['my pass', '/pass.html', null, '#card', NAME, 580],
-  ['a ticket stub', '/tickets.html', null, '[data-share]', LONG_WORD, 820],
-  ['the year poster', '/history.html', '#yr-go', '#yr-share', LONG_WORD, 600],
+  ['a watch order', `/line.html?id=${ID.lantern}`, null, '#card', LONG_WORD, 1166],
+  ['my pass', '/pass.html', null, '#card', NAME, 1020],
+  ['a ticket stub', '/tickets.html', null, '[data-share]', LONG_WORD, 760],
+  ['the year poster', '/history.html', '#yr-go', '#yr-share', LONG_WORD, 562],
 ];
 for (const [what, path, first, button, text, end] of CARDS) {
   test(`${what}'s card keeps a long word on the card`, async ({ signIn, world }) => {
     for (const m of world.shows.values()) Object.assign(m, { title: { ...m.title, english: LONG_WORD, romaji: LONG_WORD } });
     world.accounts.rider.name = NAME;
     const page = await signIn('rider');
-    // every piece of text the card draws level (not the slanted station names), with where it ends on the card
-    await page.addInitScript(() => {
-      window.__drawn = [];
-      const fill = CanvasRenderingContext2D.prototype.fillText;
-      CanvasRenderingContext2D.prototype.fillText = function (t, x, y, ...rest) {
-        const m = this.getTransform(), w = this.measureText(t).width, at = this.textAlign;
-        const left = at === 'right' || at === 'end' ? x - w : at === 'center' ? x - w / 2 : x;
-        if (Math.abs(m.b) < .05 * Math.abs(m.a)) window.__drawn.push({ t: String(t), right: m.transformPoint({ x: left + w, y }).x / 2 });
-        return fill.call(this, t, x, y, ...rest);
-      };
-    });
+    await watchCards(page);
     await page.goto(path);
     await settled(page);
     if (first) await page.locator(first).click();
     await page.locator(button).first().click();
     await expect(page.locator('.share-dialog img[alt="Share card preview"]')).toBeVisible();
-    const pieces = (await page.evaluate(() => window.__drawn)).filter(({ t }) => {
+    const pieces = (await lastCard(page)).texts.filter(({ t }) => {
       const bare = t.replace(/…$/, '');
       return bare.length >= 3 && text.includes(bare);
     });
@@ -85,3 +76,56 @@ for (const [what, path, first, button, text, end] of CARDS) {
     for (const { t, right } of pieces) expect(right, `"${t}" ends inside its room`).toBeLessThanOrEqual(end + 1);
   });
 }
+
+const drawn = async (page, path, button) => {
+  await page.goto(path);
+  await settled(page);
+  await page.locator(button).first().click();
+  await expect(page.locator('.share-dialog [data-save]')).toBeVisible();
+  return (await lastCard(page)).texts.map(({ t }) => t);
+};
+test('a ticket says what its stub says, with the pack\'s own pictures in it', async ({ signIn, guard }) => {
+  const page = await signIn('rider');
+  await watchCards(page);
+  const said = await drawn(page, '/tickets.html', '[data-share]'), stub = page.locator('.stub').first();
+  const serial = await stub.locator('.stub-no').textContent();
+  expect(serial).toMatch(/^KDA-\d{4}$/);
+  expect(said.join('')).toContain(serial); // spaced letters, drawn one by one
+  for (const t of await stub.locator('.stub-route b, .stub-facts dt, .stub-score small').allTextContents()) expect(said).toContain(t);
+  expect(said).toContain((await stub.locator('.stub-facts dd').first().textContent()).trim());
+  expect(said).toContain('Anime watch orders as train lines');
+  expect(said.some(t => /^test_rider's \d+(st|nd|rd|th) completed show$/.test(t))).toBe(true);
+  for (const f of ['mark.svg', 'cat-line.webp']) expect(guard.log.some(e => e.kind === 'app' && e.url === `/packs/shadow-play/${f}` && e.status === 200), f).toBe(true);
+});
+
+test('a card without the pack\'s pictures or any other is still drawn', async ({ signIn, context, world, expected }) => {
+  expected.errors.push(/Failed to load resource|403/);
+  await context.route(/\/packs\/shadow-play\/(mark\.svg|cat-.*)$/, route => route.fulfill({ status: 404, body: '' }));
+  const page = await signIn('rider');
+  await watchCards(page);
+  world.offline('images');
+  for (const [path, button] of [['/tickets.html', '[data-share]'], ['/pass.html', '#card'], [`/line.html?id=${ID.lantern}`, '#card']]) expect(await drawn(page, path, button)).toContain('Animetro' + (path === '/pass.html' ? ' pass' : ''));
+});
+
+// A line's card, from what the page would hand it: which stops have a lamp lit, and what it says of the ride.
+const lineOf = (page, states, progress) => page.evaluate(async ({ states, progress }) => {
+  const { lineCard } = await import('./js/frontend/sharing/share.js');
+  const P = CanvasRenderingContext2D.prototype, real = { arc: P.arc, fill: P.fill, fillText: P.fillText }, lamps = [], texts = [];
+  let at;
+  P.arc = function (...a) { at = { x: a[0], r: a[2] }; return real.arc.apply(this, a); };
+  P.fill = function (...a) { if (at?.r === 13) lamps.push([at.x, this.fillStyle]); return real.fill.apply(this, a); };
+  P.fillText = function (...a) { texts.push(String(a[0])); return real.fillText.apply(this, a); };
+  try { await lineCard({ name: 'Copper Orchestra', color: '#e4572e', banner: null, stops: states.map((state, i) => ({ name: `Part ${i + 1}`, state })), facts: [], progress, rider: 'test_rider' }); } finally { Object.assign(P, real); }
+  const lit = { '#ff5fae': 'here', '#fff6d8': 'ridden', '#4b3a72': 'dark' };
+  return { lamps: lamps.map(([, c]) => lit[c]), places: new Set(lamps.map(([x]) => x)).size, note: texts.find(t => t.includes('of the line')), soon: texts.includes('Coming soon') };
+}, { states, progress });
+test('a watch order\'s card is complete only when every stop is ridden, and draws one stop once', async ({ signIn }) => {
+  const page = await signIn('guest');
+  await page.goto('/index.html');
+  await settled(page);
+  const says = pct => `test_rider has ridden ${pct}% of the line`;
+  expect(await lineOf(page, ['done', 'done', 'here'], 100), '999 of 1,000 episodes').toEqual({ lamps: ['ridden', 'ridden', 'here'], places: 3, note: says(99), soon: false });
+  expect(await lineOf(page, ['done', 'done', 'soon'], 100), 'a sequel still to air').toEqual({ lamps: ['ridden', 'ridden', 'dark'], places: 3, note: says(99), soon: true });
+  expect(await lineOf(page, ['done', 'done', 'done'], 100)).toEqual({ lamps: ['ridden', 'ridden', 'ridden'], places: 3, note: says(100), soon: false });
+  expect(await lineOf(page, ['done'], 100), 'no station that isn\'t on the line').toEqual({ lamps: ['ridden'], places: 1, note: says(100), soon: false });
+});
