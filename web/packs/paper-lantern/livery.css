@@ -1,0 +1,2 @@
+[data-theme="paper-lantern"] { --night: #0e2329; --tunnel: #17363e; --rail: #2d5660; --ink: #fff6e0; --dim: #a9c4c4; --platform: #ffb65c; --led: #ffe08a; color-scheme: dark; }
+[data-theme="paper-lantern"][data-mode="light"] { --night: #eff6f2; --tunnel: #dcebe4; --rail: #b4d0c5; --ink: #12303a; --dim: #435d66; --platform: #9c400d; --led: #745500; color-scheme: light; }

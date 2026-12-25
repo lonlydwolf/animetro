@@ -1,0 +1,2 @@
+[data-theme="signal"] { --night: #0b0b10; --tunnel: #1b1b22; --rail: #36363f; --ink: #ffffff; --dim: #b3b3bd; --platform: #12d98b; --led: #ff5a42; color-scheme: dark; }
+[data-theme="signal"][data-mode="light"] { --night: #ffffff; --tunnel: #efeff1; --rail: #cdcdd4; --ink: #0b0b10; --dim: #56565f; --platform: #08734a; --led: #cf210d; color-scheme: light; }

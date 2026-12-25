@@ -30,6 +30,12 @@
 /* Kodama's packs: each has a matching livery (docs/brand.md) */
 [data-theme="shadow-play"] { --night: #150a2e; --tunnel: #24124a; --rail: #45287e; --ink: #fff4ea; --dim: #c3b0ea; --platform: #ff7ab6; --led: #35e0d0; color-scheme: dark; }
 [data-theme="shadow-play"][data-mode="light"] { --night: #fdf5fc; --tunnel: #f3e3f7; --rail: #dcbfe6; --ink: #1e0d3f; --dim: #5f477e; --platform: #b01464; --led: #0a6c74; color-scheme: light; }
+[data-theme="signal"] { --night: #0b0b10; --tunnel: #1b1b22; --rail: #36363f; --ink: #ffffff; --dim: #b3b3bd; --platform: #12d98b; --led: #ff5a42; color-scheme: dark; }
+[data-theme="signal"][data-mode="light"] { --night: #ffffff; --tunnel: #efeff1; --rail: #cdcdd4; --ink: #0b0b10; --dim: #56565f; --platform: #08734a; --led: #cf210d; color-scheme: light; }
+[data-theme="night-network"] { --night: #060812; --tunnel: #11162c; --rail: #272f5c; --ink: #f4f1e2; --dim: #a2abd4; --platform: #ffd23f; --led: #35c6ff; color-scheme: dark; }
+[data-theme="night-network"][data-mode="light"] { --night: #eef4f7; --tunnel: #dbe8ee; --rail: #b4ccd8; --ink: #0c1c33; --dim: #44586d; --platform: #0a5698; --led: #a3480a; color-scheme: light; }
+[data-theme="paper-lantern"] { --night: #0e2329; --tunnel: #17363e; --rail: #2d5660; --ink: #fff6e0; --dim: #a9c4c4; --platform: #ffb65c; --led: #ffe08a; color-scheme: dark; }
+[data-theme="paper-lantern"][data-mode="light"] { --night: #eff6f2; --tunnel: #dcebe4; --rail: #b4d0c5; --ink: #12303a; --dim: #435d66; --platform: #9c400d; --led: #745500; color-scheme: light; }
 [data-theme="unit-01"] { --night: #150f22; --tunnel: #231936; --rail: #3a2c57; --ink: #eef7e6; --dim: #a99dc6; --platform: #8be04e; --led: #ff8c1a; color-scheme: dark; }
 [data-theme="unit-01"][data-mode="light"] { --night: #f6f3fb; --tunnel: #e9e2f5; --rail: #d2c6ea; --ink: #22163a; --dim: #5b4d7a; --platform: #5a2ca0; --led: #2f7d14; color-scheme: light; }
 [data-theme="spirited-away"] { --night: #1d0c10; --tunnel: #31161b; --rail: #52252c; --ink: #f7ebdd; --dim: #c9a99c; --platform: #f2b440; --led: #ff6b4a; color-scheme: dark; }
@@ -499,6 +505,33 @@ button[data-check].tag:hover:not(:disabled, [aria-disabled=true]) { box-shadow: 
 .ep-card.next .ep-thumb { box-shadow: 0 0 0 3px var(--line); }
 .tag.next-up { background: var(--line); color: var(--night); font-weight: 700; }
 @media (hover: hover) { .ep:not(:hover, :focus-within, .next) [data-upto], .ep-card:not(:hover, :focus-within, .next) [data-upto] { opacity: 0; } }
+/* choose your Kodama (src/frontend/brand/picker.ts) */
+.k-intro { margin: -6px 0 16px; color: var(--dim); max-width: 62ch; }
+.k-pick { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.k-look { position: relative; display: grid; align-content: start; gap: 2px; text-align: left; padding: 12px 14px 14px; border-radius: 14px; border: 2px solid transparent; background: var(--tunnel); color: var(--ink); cursor: pointer; font: inherit; }
+.k-look:hover { border-color: var(--rail); }
+.k-look[aria-pressed="true"] { border-color: var(--platform); }
+.k-look img { width: 100%; height: auto; max-width: 176px; aspect-ratio: 1; margin: 0 auto; display: block; }
+.k-look b { margin-top: 6px; font-size: 1.02rem; line-height: 1.25; }
+.k-look small { color: var(--dim); font-size: .84rem; line-height: 1.4; }
+.k-look em { position: absolute; right: 14px; bottom: 14px; font: 700 .78rem var(--body); color: var(--dim); }
+.k-show { display: grid; grid-template-columns: 1.15fr 1.15fr 1fr; gap: 18px; align-items: center; margin-top: 14px; padding: 18px; background: var(--tunnel); border-radius: 14px; }
+.k-show figure { margin: 0; }
+.k-show canvas { width: 100%; aspect-ratio: 16/9; display: block; border-radius: 5px; background: var(--night); }
+.k-show figcaption { color: var(--dim); font-size: .8rem; margin-top: 7px; }
+.k-show h3 { font-size: 1.15rem; margin: 0 0 6px; }
+.k-show p { margin: 0 0 14px; color: var(--dim); font-size: .9rem; }
+.k-show [aria-disabled="true"] { opacity: .7; cursor: default; }
+@media (max-width: 1000px) { .k-look em { position: static; } }
+@media (max-width: 700px) {
+  .k-pick { grid-template-columns: 1fr; gap: 8px; }
+  .k-look { grid-template-columns: 74px 1fr; column-gap: 12px; padding: 6px 10px; align-content: center; }
+  .k-look img { grid-row: 1 / 3; }
+  .k-look b { margin: 0; align-self: end; }
+  .k-look small { align-self: start; }
+  .k-look em { position: absolute; bottom: auto; top: 50%; translate: 0 -50%; }
+  .k-show { grid-template-columns: 1fr; }
+}
 .lv-group { margin: 22px 0 10px; font-size: 1rem; color: var(--dim); font-family: var(--body); font-weight: 700; }
 .liveries { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
 .livery { display: grid; gap: 2px; justify-items: start; text-align: left; padding: 8px 8px 10px; border-radius: 14px; border: 2px solid transparent; background: var(--tunnel); cursor: pointer; }

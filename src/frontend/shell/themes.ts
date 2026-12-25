@@ -10,7 +10,7 @@ export type Mode = 'light' | 'dark';
 type Livery = readonly [id: string, name: string, light?: string];
 export const LIVERIES: readonly (readonly [group: string, liveries: readonly Livery[]])[] = [
   ['Animetro', [['last-train', 'Last Train', 'Morning Commute']]],
-  ['Kodama', [['shadow-play', 'Shadow Play']]], // one for each of Kodama's packs (docs/brand.md), with the pack's id
+  ['Kodama', [['shadow-play', 'Shadow Play'], ['signal', 'Signal'], ['night-network', 'Night Network'], ['paper-lantern', 'Paper Lantern']]], // one for each of Kodama's packs (docs/brand.md), with the pack's id
   ['Anime', [['unit-01', 'Evangelion Unit-01'], ['spirited-away', 'Spirited Away'], ['your-name', 'Your Name'], ['akira', 'Akira'],
     ['cowboy-bebop', 'Cowboy Bebop'], ['demon-slayer', 'Demon Slayer'], ['jujutsu-kaisen', 'Jujutsu Kaisen'], ['one-piece', 'One Piece'],
     ['sailor-moon', 'Sailor Moon'], ['frieren', 'Frieren']]],

@@ -1,0 +1,10 @@
+<!doctype html><meta charset="utf-8"><base href="/final/"><link rel="stylesheet" href="kit/fonts.css"><style>body{margin:0;background:#666}</style><body><script type="module">
+import * as S from '/final/cards/samples.js'; const P = {}; const ids = new URLSearchParams(location.search).get('p').split(',');
+const load = i => new Promise(r => { const el = new Image(); el.onload = el.onerror = r; el.src = i; }); void load;
+await Promise.all(['24px "Dela Gothic One"', '24px "DotGothic16"', '500 24px "Zen Kaku Gothic New"', '700 24px "Zen Kaku Gothic New"', '900 24px "Zen Kaku Gothic New"', '900 24px "Zen Maru Gothic"', '900 24px "Zen Antique"'].map(f => document.fonts.load(f, 'A再'))); 
+for (const i of ids) P[i] = await import(`/final/cards/${i}.js`);
+const all = { ...Object.fromEntries([...S.RIDES, ...S.JP_RIDES].map(r => [`ticket-${r.k}`, m => m.ticket(r)])), ...Object.fromEntries(Object.entries(S.LINES).map(([k, l]) => [k, m => m.line(l)])), ...Object.fromEntries(Object.entries(S.PASSES).map(([k, l]) => [k, m => m.pass(l)])), ...Object.fromEntries(Object.entries(S.YEARS).map(([k, l]) => [k, m => m.year(l)])) };
+window.keys = Object.keys(all); window.draw = async (i, k) => { const cv = await all[k](P[i]); const m = document.createElement('canvas'); m.width = 1200; m.height = 675; const g = m.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(cv, 0, 0, 1200, 675); return m.toDataURL('image/png'); };
+window.noFilter = () => { const d = Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype, 'filter'); delete CanvasRenderingContext2D.prototype.filter; delete CanvasRenderingContext2D.prototype.letterSpacing; return !!d; };
+noFilter(); window.ready = true;
+</script>

@@ -9,7 +9,18 @@ web app manifest and the README.
 
 Kodama is Animetro's cat: she wears a conductor's cap, a rope and a small bell. She comes in **packs**, each its own look
 for her, the header, the ticket stubs and the share cards. **Shadow Play** is the first pack and the one everybody starts
-with: a shadow puppet cut from black card, with a pink lamp behind her on one side and a green one on the other.
+with. A rider picks another under **Choose your Kodama** on My pass.
+
+| Pack | The idea |
+|---|---|
+| **Shadow Play** | A shadow puppet cut from black card, with a pink lamp behind her on one side and a green one on the other |
+| **Signal** | She is a signal: her black half has a red eye for stop, her white half a green one for go. Manga ink and torn slashes |
+| **Night Network** | Her outline is a lit line at night, and her stops are lamps |
+| **Paper Lantern** | Folded paper with a lamp inside. Her body has one fold for each stop |
+
+Signal's visual style is inspired by Persona 5 (Atlus). Animetro is a fan project and isn't affiliated with or endorsed by
+Atlus or SEGA. This credit stays here: it doesn't go on app screens, tickets or cards. Don't use Persona's logo, lettering,
+screen layouts, artwork or names in the art.
 
 - She is only ever called **Kodama**, and "she".
 - She never speaks: no speech bubbles and no first-person copy.
@@ -33,6 +44,7 @@ with: a shadow puppet cut from black card, with a pink lamp behind her on one si
 | Ticket stubs | the stamp (`mark.svg`), and `cat-line.webp` on the newest one | | `pack.css` |
 | Share cards | `cat-line.webp`, `cat-year.webp`, `mark.svg` | | the pack's card code |
 | About | `icon-macos.svg` | 200 px | |
+| **Choose your Kodama** on My pass, signed in only | every pack's `icon-macos.svg` | 176 px | `brand/picker.ts` |
 
 Small loaders inside a page (an episode list, the next quiz question) keep the train. `tests/e2e/kodama.spec.mjs` checks
 every placement and every screen she must not be on.
@@ -47,7 +59,8 @@ A pack is three things:
 2. **Its share cards, `src/frontend/brand/cards/<id>.ts`.** Five functions, the same in every pack (`PackCards` in
    `cards/types.ts`): `ticket`, `line`, `pass`, `year`, and `stamp`, the mark a finished show gets. Shared drawing code is in
    `cards/common.ts`.
-3. **Its entry in `PACKS`** (`src/frontend/brand/packs.ts`). The first one is the default.
+3. **Its entry in `PACKS`** (`src/frontend/brand/packs.ts`), with the few words it is described with in the picker. The first
+   one is the default.
 
 To add one, add those three, and its matching livery: a `[data-theme="<id>"]` block, dark and light, beside the other
 liveries in `web/css/style.css`, and an entry with the same id in the **Kodama** group in `shell/themes.ts`. A livery is
@@ -70,6 +83,13 @@ tab icon, header and pictures follow by themselves, and a page that drew somethi
 
 A pack changes how a ticket or a card looks, never what it says: the same words, the same numbers, the same serial.
 
+## Choosing one
+
+**Choose your Kodama** (`src/frontend/brand/picker.ts`) is above the liveries on My pass. A choice counts at once and is kept
+in this browser. It never changes the livery: the matching one has a button of its own. The two examples under the choices
+are drawn by the pack in use, from shows that don't exist, once they are about to be seen. Their cover is
+`web/packs/example-cover.svg`.
+
 ## Share cards
 
 1200 × 675, saved at twice that, drawn on a canvas in the pack's look with the show's or the rider's own color. They
@@ -83,7 +103,7 @@ don't follow the livery.
 - Up to 8 stops are all named. A longer line names its first and last stops and yours.
 - **Three long names.** When those three would touch, all of them get the same smaller size and at most three lines, the
   first stays at the left end and the last at the right end, and yours goes as near its stop as it can, 16 px from the
-  others at least. When they fit, nothing changes.
+  others at least. Night Network has yours under the line and the ends above it. When they fit, nothing changes.
 - A stop drops the name of its series, and one that isn't out says **Coming soon**. On a longer line, where most names
   aren't written, its mark is a dashed ring too (`soonRing()`).
 - Stub numbers read `KDA-0214`. The number is the rider's nth completed show and never changes with the pack.
@@ -135,6 +155,12 @@ three are in `web/fonts/`, each with its `OFL.txt`; a pack's is in its folder wi
 Japanese is there at the weights that write titles (Dela Gothic One, and Zen Kaku Gothic New at 900); at the others only
 what Animetro itself writes. A page fetches only the subsets with letters it shows. `tests/structure.test.mjs` fails when
 a new character needs `npm run fonts`.
+
+## The drawings
+
+`docs/brand/source/` has the SVGs of all four packs and the code that draws them, with how to change one.
+`docs/brand/reference/` has three more designs that were made and aren't in the app: **Kami**, **Stamp Rally** and **One
+Stroke**. Their notes say what a finished pack of each would still need.
 
 ## Never, in any pack
 

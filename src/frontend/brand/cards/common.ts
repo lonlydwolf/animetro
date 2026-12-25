@@ -397,6 +397,8 @@ export function hereOf(l: LineCardData): number {
 /** "Series: Second Departure" on the Series line is just "Second Departure". */
 export const tidy = (l: LineCardData): LineCardData => ({ ...l, stops: l.stops.map(p => ({ ...p, name: p.name.startsWith(`${l.name}: `) ? p.name.slice(l.name.length + 2) : p.name })) });
 export const kindOf = (p: CardStop, i: number): string => (p.state === 'soon' ? 'Coming soon' : p.kind || `Stop ${i + 1}`);
+/** The same on a line of more than 8, where a stop goes by its number. */
+export const numberOf = (p: CardStop, i: number, soon = ', coming soon'): string => `Stop ${i + 1}${p.state === 'soon' ? soon : ''}`;
 /** The mark there of a stop that isn't out yet, as few names are written: a ring of six dashes, one at 3 o'clock. Each takes this share of its sixth. */
 export function soonRing(g: G, x: number, y: number, r: number, width: number, color: string, share: number): void {
   const sixth = Math.PI * 2 * r / 6;
@@ -418,6 +420,9 @@ export function apart(labels: readonly { x: number; w: number }[], x0: number, x
     return X;
   }).reverse();
 }
+/** Whether labels like those would touch, or leave the row, where they'd like to be. */
+export const crowded = (labels: readonly { x: number; w: number }[], x0: number, x1: number, gap = 16): boolean =>
+  labels.some(({ x, w }, i) => { const last = labels[i - 1]; return x < x0 - .5 || x + w > x1 + .5 || (last != null && x < last.x + last.w + gap); });
 export const facts = (l: LineCardData): string => l.facts.join('   ');
 
 // ---- pass ----

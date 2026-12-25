@@ -1,0 +1,2 @@
+[data-theme="kami"] { --night: #17131a; --tunnel: #272029; --rail: #46394a; --ink: #fdf6f8; --dim: #bcaec0; --platform: #ff8fb0; --led: #ffc46b; color-scheme: dark; }
+[data-theme="kami"][data-mode="light"] { --night: #ffffff; --tunnel: #fdeaf0; --rail: #f4c3d2; --ink: #2a2148; --dim: #665a80; --platform: #bf2c63; --led: #8a5a00; color-scheme: light; }

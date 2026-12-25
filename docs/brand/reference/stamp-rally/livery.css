@@ -1,0 +1,2 @@
+[data-theme="stamp-rally"] { --night: #111a4d; --tunnel: #1c2869; --rail: #3545a0; --ink: #ffffff; --dim: #bcc7f4; --platform: #ff8a9c; --led: #8fd4ff; color-scheme: dark; }
+[data-theme="stamp-rally"][data-mode="light"] { --night: #ffffff; --tunnel: #e9efff; --rail: #bfcdf7; --ink: #1a1157; --dim: #4b5187; --platform: #c4244a; --led: #1b45c9; color-scheme: light; }
