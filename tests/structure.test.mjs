@@ -15,9 +15,16 @@ const read = f => readFileSync(join(web, f), 'utf8');
 test('every page loads styles and scripts that exist', () => {
   for (const page of pages) {
     const html = read(page);
-    const refs = [...html.matchAll(/(?:src|href)="([^"#?:]+\.(?:js|css|svg))"/g)].map(m => m[1]);
+    const refs = [...html.matchAll(/(?:src|href)="([^"#?:]+\.(?:js|css|svg|png))"/g)].map(m => m[1]);
     assert.ok(refs.some(r => r.endsWith('.js')), `${page} loads a script`);
     for (const ref of refs) assert.ok(existsSync(join(web, ref)), `${page} -> ${ref}`);
+  }
+});
+
+test('every page has the packs\' shared styles after its own, before the script that adds the pack in use', () => {
+  for (const page of pages) {
+    const html = read(page), at = ['css/style.css', 'packs/shared.css', 'js/frontend/shell/boot.js'].map(f => html.indexOf(`"${f}"`));
+    assert.ok(at[0] > 0 && at[0] < at[1] && at[1] < at[2], page);
   }
 });
 
@@ -51,7 +58,7 @@ test('every link between pages points at a page that exists', () => {
 // page has it in a <meta>). Change it here and in all pages together. Why each source is there:
 //   style-src 'unsafe-inline': pages and scripts set per-item colors and sizes with style="" attributes
 //     (e.g. style="--c:#e4a15d"), which no hash or nonce can cover. Scripts stay strict: no inline, no eval.
-//   fonts.googleapis.com / fonts.gstatic.com: the web fonts' stylesheet and files.
+//   fonts.googleapis.com / fonts.gstatic.com: the web fonts' stylesheet and files. font-src 'self': the packs' title fonts.
 //   img-src: AniList covers, banners, avatars and link icons (s4.anilist.co); Crunchyroll episode stills from
 //     AniList; Kitsu episode stills; the YouTube trailer still in the Mac app; data: for the blank
 //     placeholder; blob: for the share-card preview. The Mac app's __image route is 'self'.
@@ -65,7 +72,7 @@ export const CSP = [
   "default-src 'self'",
   "script-src 'self'",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-  'font-src https://fonts.gstatic.com',
+  "font-src 'self' https://fonts.gstatic.com",
   "img-src 'self' data: blob: https://s4.anilist.co https://img1.ak.crunchyroll.com https://media.kitsu.app https://media.kitsu.io https://i.ytimg.com",
   "connect-src 'self' https://graphql.anilist.co https://kitsu.io https://api.simkl.com https://graphql.animethemes.moe",
   'media-src https://a.animethemes.moe https://v.animethemes.moe',

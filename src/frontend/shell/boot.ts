@@ -1,4 +1,4 @@
-// Runs in <head> before the page paints, so the saved livery and light/dark mode show from the first frame.
+// Runs in <head> before the page paints, so the saved livery, light/dark mode and Kodama pack show from the first frame.
 // Not a module on purpose: modules wait for the page to load. Mode follows the system until you pick one.
 // (TypeScript compiles it as a script, not a module: it has no imports or exports, and tsconfig's moduleDetection
 // is "legacy", so it stays loadable from a plain <script src>.)
@@ -6,5 +6,11 @@
   const get = function (k: string): string | null { try { return localStorage.getItem(k); } catch { return null; } };
   d.dataset['theme'] = get('animetro.theme') || 'last-train';
   d.dataset['mode'] = get('animetro.mode') || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+  // The pack's styles are written, not appended: the page then waits for them before it paints, as for its own. Any name a
+  // folder could have is taken as it is; the header checks that this version has that pack (brand/kodama.ts).
+  const saved = get('animetro.kodama') || '', pack = /^[a-z]+(-[a-z]+)*$/.test(saved) ? saved : 'shadow-play';
+  d.dataset['kodama'] = pack;
+  document.write(`<link rel="stylesheet" href="packs/${pack}/pack.css" data-pack="${pack}">`);
+  document.querySelectorAll('link[rel="icon"]').forEach(function (l) { l.setAttribute('href', (l.getAttribute('href') || '').replace('shadow-play', pack)); });
   if (location.protocol === 'animetro:') d.dataset['app'] = ''; // the Mac app: its window buttons sit over the header
 })(document.documentElement);

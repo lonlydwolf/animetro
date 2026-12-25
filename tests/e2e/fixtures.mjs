@@ -96,7 +96,7 @@ export const test = base.extend({
     await use(async (account, settings = {}) => {
       const u = world.accounts[account], items = { 'animetro.sound': '0', ...(u?.token ? { 'animetro.token': u.token } : u ? { 'animetro.user': u.name } : {}), ...settings };
       const page = await context.newPage();
-      await page.goto(`${guard.origin}/favicon.svg`);
+      await page.goto(`${guard.origin}/packs/shadow-play/favicon.svg`);
       await page.evaluate(x => { for (const [k, v] of Object.entries(x)) localStorage.setItem(k, v); }, items);
       return page;
     });

@@ -168,7 +168,7 @@ const total = guard => guard.requests('anilist').length;
 async function reopened({ signIn, guard }, path, changes) {
   const page = await open(await signIn('rider'), path), plain = total(guard);
   // another page first, so the changes are there before `path` loads
-  await page.goto('/favicon.svg');
+  await page.goto('/packs/shadow-play/favicon.svg');
   await page.evaluate(x => { sessionStorage.clear(); for (const [k, v] of Object.entries(x)) localStorage.setItem(k, v); }, changes);
   const before = total(guard);
   await open(page, path);
@@ -283,7 +283,7 @@ test('the account changing while Rapid rating\'s list is on its way: neither acc
   await page.evaluate(() => addEventListener('beforeunload', e => e.preventDefault()));
   page.on('dialog', d => void d.dismiss());
   const tab = await context.newPage();
-  await tab.goto('/favicon.svg');
+  await tab.goto('/packs/shadow-play/favicon.svg');
   await tab.evaluate(t => localStorage.setItem('animetro.token', t), world.accounts.other.token);
   // and only once it knows (WebKit can take a while to show one page what another stored)
   await expect.poll(() => page.evaluate(() => localStorage.getItem('animetro.token'))).toBe(world.accounts.other.token);
@@ -406,7 +406,7 @@ test('18+ switched off in another tab: a title already showing goes, and focus s
   await expect(notice(page)).toContainText('Midnight Coach Not saved');
   await page.getByRole('button', { name: 'Dismiss' }).focus();
   const tab = await context.newPage();
-  await tab.goto('/favicon.svg');
+  await tab.goto('/packs/shadow-play/favicon.svg');
   await tab.evaluate(() => localStorage.removeItem('animetro.adult'));
   await expect(notice(page)).toContainText('A change to one of your shows Not saved');
   await expect(page.locator('.notice')).not.toContainText('Midnight Coach');
@@ -421,7 +421,7 @@ test('the account changing takes it away, even on a page kept open; another acco
   await page.keyboard.press('9');
   await held.arrived();
   const tab = await context.newPage();
-  await tab.goto('/favicon.svg');
+  await tab.goto('/packs/shadow-play/favicon.svg');
   await tab.evaluate(t => localStorage.setItem('animetro.token', t), world.accounts.other.token);
   await expect(page.locator('.rate-stopped')).toBeVisible();
   await expect(notice(page)).toHaveCount(0);
@@ -433,7 +433,7 @@ test('another account signed in when the answer comes is not told', async ({ sig
   const page = await open(await signIn('rider', left(PLUS)));
   await held.arrived();
   const tab = await context.newPage();
-  await tab.goto('/favicon.svg');
+  await tab.goto('/packs/shadow-play/favicon.svg');
   await tab.evaluate(t => localStorage.setItem('animetro.token', t), world.accounts.other.token);
   await expect(page.getByRole('banner').getByRole('link', { name: 'other_rider' })).toBeVisible();
   held.release();

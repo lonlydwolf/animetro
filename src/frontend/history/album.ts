@@ -12,11 +12,13 @@ import { cover, tint, nsfw } from '../shell/cards.js';
 import { fail } from '../shell/messages.js';
 import { ticketStubs, album, serial, ordinal, type NumberedStub } from '../../backend/history/index.js';
 import { stubCard, showCard } from '../sharing/share.js';
+import { pack } from '../brand/kodama.js';
 
 header();
 const page = $('#page');
 const FIRST = 24; // stubs shown per group before "Show more"
 const byId = new Map<number, NumberedStub>();
+let newest: NumberedStub | undefined; // the first stub on the page: Kodama is on that one
 
 async function boot(): Promise<void> {
   const user = await me();
@@ -33,6 +35,7 @@ async function boot(): Promise<void> {
 
 function render(user: Rider, list: NumberedStub[]): void {
   const groups = album(list);
+  newest = groups[0]?.stubs[0];
   const total = list.reduce((t, s) => t + (s.ride.minutes || 0), 0);
   const rewatched = list.filter(s => s.rewatch.count || s.rewatch.now).length;
   const dated = groups.filter(g => g.year != null);
@@ -68,6 +71,11 @@ function render(user: Rider, list: NumberedStub[]): void {
       more.parentElement?.remove();
     }
   });
+  // Another pack: every stub is drawn again, not only restyled (WebKit keeps some of the old one's text colors otherwise)
+  addEventListener('kodama', () => page.querySelectorAll('.stub').forEach(el => {
+    const s = byId.get(Number(el.querySelector<HTMLElement>('[data-share]')?.dataset['share']));
+    if (s) el.outerHTML = stub(s);
+  }));
 }
 
 const kindOf = (s: NumberedStub): string => [FORMAT[s.media.format ?? ''], s.route.single ? '' : s.route.stops ? `${s.route.stops} stops` : ''].filter(Boolean).join(' · ');
@@ -77,11 +85,13 @@ const rewatchOf = (s: NumberedStub): [stamp: string, words: string] | null => (s
 const rideOf = (s: NumberedStub): string => (s.ride.minutes ? `${s.ride.estimated ? '~' : ''}${minutes(s.ride.minutes)}` : '');
 
 function stub(s: NumberedStub): string {
-  const m = s.media, name = title(m), kind = kindOf(s), rewatch = rewatchOf(s);
+  const m = s.media, name = title(m), kind = kindOf(s), rewatch = rewatchOf(s), first = pack().coverFirst;
+  const picture = `<a class="stub-cover" href="anime.html?id=${m.id}" tabindex="-1"><img src="${cover(m)}" alt="" loading="lazy"></a>`;
   return `
-    <article class="stub${nsfw(m)}" style="--cover:${tint(m, 'var(--platform)')}" aria-label="${esc(`Stub ${s.no}: ${name}`)}"><div class="stub-paper">
+    <article class="stub${s === newest ? ' newest' : ''}${s.arrived ? '' : ' undated'}${nsfw(m)}" style="--cover:${tint(m, 'var(--platform)')}" aria-label="${esc(`Stub ${s.no}: ${name}`)}"><div class="stub-paper">
+      ${first ? picture : ''}
       <div class="stub-main">
-        <p class="stub-top"><span class="stub-brand">Animetro</span><span>${esc(kind)}</span><span class="stub-no">No. ${serial(s.no)}</span></p>
+        <p class="stub-top"><span class="stub-brand">Animetro</span><span>${esc(kind)}</span><span class="stub-no">KDA-${serial(s.no)}</span></p>
         <h3><a href="anime.html?id=${m.id}">${esc(name)}</a></h3>
         <div class="stub-route${s.route.single ? ' single' : ''}">
           <span><small>From</small><b>${esc(s.route.origin)}</b></span>
@@ -94,9 +104,10 @@ function stub(s: NumberedStub): string {
           <div><dt>Ride time</dt><dd>${rideOf(s) || '—'}${s.days ? `<small> in ${s.days} ${s.days === 1 ? 'day' : 'days'}</small>` : ''}</dd></div>
         </dl>
         ${rewatch ? `<span class="stub-stamp" title="${rewatch[1]}"><b lang="ja" aria-hidden="true">再</b><span aria-hidden="true">${rewatch[0]}</span><span class="sr-only">${rewatch[1]}</span></span>` : ''}
+        <span class="stub-mark" aria-hidden="true"></span>
       </div>
       <div class="stub-tail">
-        <a class="stub-cover" href="anime.html?id=${m.id}" tabindex="-1"><img src="${cover(m)}" alt="" loading="lazy"></a>
+        ${first ? '' : picture}
         <p class="stub-score"><small>Your score</small>${s.score
           ? `<b aria-hidden="true">${esc(s.score.text)}</b>${s.score.out ? `<span aria-hidden="true">${s.score.out}</span>` : ''}<span class="sr-only">${esc(s.score.label)}</span>`
           : '<b class="none" aria-hidden="true">—</b><span>not rated</span>'}</p>

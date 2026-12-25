@@ -31,7 +31,7 @@ const row = (page, id) => section(page).locator('li').filter({ has: page.locator
 const said = page => section(page).getByRole('status');
 const signInElsewhere = async (context, token) => {
   const tab = await context.newPage();
-  await tab.goto('/favicon.svg');
+  await tab.goto('/packs/shadow-play/favicon.svg');
   await tab.evaluate(t => localStorage.setItem('animetro.token', t), token);
   return tab;
 };
@@ -461,7 +461,7 @@ test.describe('two reads of the list that disagree', () => {
   // the change to harbor, kept as an earlier page left it, checked by another tab
   const otherTab = async (context, seed) => {
     const tab = await context.newPage();
-    await tab.goto('/favicon.svg');
+    await tab.goto('/packs/shadow-play/favicon.svg');
     if (seed) await tab.evaluate(x => { for (const [k, v] of Object.entries(x)) localStorage.setItem(k, v); }, left([PLUS]));
     await pass(tab);
     await row(tab, ID.harbor).getByRole('button', { name: /^Check list/ }).click();
@@ -670,7 +670,7 @@ test.describe('two reads of the list that disagree', () => {
     const other = world.accounts.rider.entries.get(ID.harbor);
     world.accounts.rider.entries.set(ID.lantern2, { ...other, mediaId: ID.lantern2, status: 'COMPLETED', progress: 12 });
     const tab = await context.newPage();
-    await tab.goto('/favicon.svg');
+    await tab.goto('/packs/shadow-play/favicon.svg');
     await tab.evaluate(x => { for (const [k, v] of Object.entries(x)) localStorage.setItem(k, v); }, left([{ ...ADD, sent: { status: 'COMPLETED' } }]));
     await pass(tab);
     await row(tab, ID.lantern2).getByRole('button', { name: /^Check list/ }).click();
