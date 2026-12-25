@@ -63,7 +63,7 @@ test('another account never sees or checks the change; back as the same account,
   const page = await line(await signIn('rider'));
   await lostPlanning(page, world);
   const tab = await context.newPage();
-  await tab.goto('/favicon.svg');
+  await tab.goto('/packs/shadow-play/favicon.svg');
   await tab.evaluate(t => localStorage.setItem('animetro.token', t), world.accounts.other.token); // the line page starts over as other
   await expect(page.getByRole('banner').getByRole('link', { name: 'other_rider' })).toBeVisible();
   await settled(page);
@@ -271,7 +271,7 @@ test('Rapid rating stopped by another account: a score sent before is listed as 
   const second = await page.locator('.rate-card h2').innerText();
   await page.keyboard.press('8');
   const tab = await context.newPage();
-  await tab.goto('/favicon.svg');
+  await tab.goto('/packs/shadow-play/favicon.svg');
   await tab.evaluate(t => localStorage.setItem('animetro.token', t), world.accounts.other.token);
   await expect(page.locator('.rate-unsaved li')).toHaveText([`${second} · your 8`]);
   held.release();

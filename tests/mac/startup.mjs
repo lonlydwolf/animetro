@@ -21,10 +21,9 @@ export function whyNotHere(env = process.env, platform = process.platform) {
   return "test:startup opens Animetro's window, so it only runs on GitHub's own Macs, in CI. Here, npm run test:mac checks the same code and files without one.";
 }
 
-// What home asks for when nobody is logged in, and the one picture the self-test asks for through the app's own route.
+// What the self-test asks for, with home open and nobody logged in: a picture from the page, and one through the app's own route.
 const ASKED = {
-  'fonts.googleapis.com:443': 'the page',
-  'fonts.gstatic.com:443': null, // a preconnect, which WebKit may skip
+  's4.anilist.co:443': 'the page', // the self-test's own picture: home's fonts and files are the app's, so it asks nobody else
   'offline-check.anilist.co:443': "the app's picture route",
 };
 const YES = ['header', 'stored', 'secure', 'clipboard', 'native', 'window', 'refused'];

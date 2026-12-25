@@ -2,6 +2,7 @@
 import { UnknownUser } from '../../backend/account/index.js';
 import { $maybe } from './dom.js';
 import { esc } from './escape.js';
+import { textOnly } from '../brand/kodama.js';
 
 const toastTimers = new WeakMap<Element, ReturnType<typeof setTimeout>>();
 export function toast(msg: string): void {
@@ -23,5 +24,6 @@ export const listNote = (err: unknown): string => `<span class="hint list-note" 
 
 // An unknown saved username can't be fixed by trying again, so that error points to where it can be.
 export const fail = (el: Element, err: unknown): void => {
+  textOnly();
   el.innerHTML = `<p class="empty">${esc(message(err))}${err instanceof UnknownUser ? ' <a href="pass.html">Change it on My pass</a>' : ''}</p>`;
 };

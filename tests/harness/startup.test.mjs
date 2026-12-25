@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { checkStartup, judge, whyNotHere } from '../mac/startup.mjs';
 
 const GOOD = { ready: 'ok', header: true, stored: true, secure: true, clipboard: true, native: true, window: true, refused: true, crashes: 0, escapes: [] };
-const HOME = ['fonts.googleapis.com:443', 'fonts.gstatic.com:443', 'offline-check.anilist.co:443'];
+const HOME = ['s4.anilist.co:443', 'offline-check.anilist.co:443'];
 
 // An Animetro.app whose program asks the proxy it was given for `asks`, prints a good report and does `then`.
 function app(t, { asks = HOME, then = '' } = {}) {
@@ -55,8 +55,7 @@ test('a report that is missing, broken, doubled or says no fails', () => {
   for (const other of [here, undefined]) assert.match(problems({ report: { web: other } }).join(), /not from the app's own/);
 });
 test('asking for anything else fails, and so does asking nobody', () => {
-  assert.deepEqual(problems({ asked: HOME.filter(a => !a.includes('gstatic')) }), [], 'WebKit may skip a preconnect');
-  for (const other of ['graphql.anilist.co:443', 's4.anilist.co:443', 'a.animethemes.moe:443', 'example.com:443', 'fonts.googleapis.com:80']) assert.deepEqual(problems({ asked: [...HOME, other] }), [`it asked for ${other}, which starting up doesn't need`]);
+  for (const other of ['graphql.anilist.co:443', 'fonts.googleapis.com:443', 'fonts.gstatic.com:443', 'a.animethemes.moe:443', 'example.com:443', 's4.anilist.co:80']) assert.deepEqual(problems({ asked: [...HOME, other] }), [`it asked for ${other}, which starting up doesn't need`]);
   const silent = problems({ asked: [] });
   assert.equal(silent.length, 2);
   for (const p of silent) assert.match(p, /may not have been closed/);

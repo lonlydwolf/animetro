@@ -36,7 +36,7 @@ test('turned off while AnimeThemes is still answering: the answer is dropped', a
   await page.goto(show);
   await held.arrived();
   const tab = await context.newPage();
-  await tab.goto('/favicon.svg');
+  await tab.goto('/packs/shadow-play/favicon.svg');
   await tab.evaluate(() => localStorage.removeItem('animetro.jingles'));
   await expect(page.locator('[data-jingles="on"]')).toBeVisible();
   held.release();

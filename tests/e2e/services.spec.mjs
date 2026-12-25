@@ -33,8 +33,8 @@ test('a busy AniList is waited for, not hammered', async ({ signIn, world, guard
   expect(Date.now() - at).toBeLessThan(10_000);
 });
 
-test('pages work without Kitsu, pictures and fonts', async ({ signIn, world }) => {
-  for (const s of ['kitsu', 'images', 'fonts', 'youtube']) world.offline(s);
+test('pages work without Kitsu and pictures', async ({ signIn, world }) => {
+  for (const s of ['kitsu', 'images', 'youtube']) world.offline(s);
   const page = await signIn('rider');
   await page.goto('/anime.html?id=9101&tab=episodes');
   await expect(page.locator('main')).toContainText('Paper Lantern Express');

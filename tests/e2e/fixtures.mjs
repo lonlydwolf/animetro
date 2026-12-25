@@ -96,7 +96,7 @@ export const test = base.extend({
     await use(async (account, settings = {}) => {
       const u = world.accounts[account], items = { 'animetro.sound': '0', ...(u?.token ? { 'animetro.token': u.token } : u ? { 'animetro.user': u.name } : {}), ...settings };
       const page = await context.newPage();
-      await page.goto(`${guard.origin}/favicon.svg`);
+      await page.goto(`${guard.origin}/packs/shadow-play/favicon.svg`);
       await page.evaluate(x => { for (const [k, v] of Object.entries(x)) localStorage.setItem(k, v); }, items);
       return page;
     });
@@ -120,6 +120,14 @@ export async function settled(page) {
   await expect(page.locator('.loading:visible, .skeleton:visible')).toHaveCount(0);
   await page.evaluate(() => document.fonts.ready.then(() => null));
 }
+
+// The clock of the tests stands in for the browser's timers and frames too: a frame of its own is a short wait, whether or
+// not anything was drawn. A test about what is drawn needs the browser's, and keeps the tests' date.
+export const ownFrames = page => page.addInitScript(() => {
+  const own = globalThis.__pwClock?.builtins;
+  if (!own) throw new Error('Playwright no longer keeps the timers its clock replaced in __pwClock.builtins');
+  for (const name of ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame']) globalThis[name] = own[name].bind(globalThis);
+});
 
 // What other tabs tell this one waits until deliver(), as if this tab were slow to hear it.
 export const deaf = page => page.addInitScript(() => {

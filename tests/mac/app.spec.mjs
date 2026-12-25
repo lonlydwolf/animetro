@@ -89,6 +89,21 @@ test('a share card is handed over as a whole PNG, with pictures the app fetched'
   assert.deepEqual(avatar, [200, 'image/png', true]);
 });
 
+test('with no network the fonts, her pictures and a share card still come from the app itself', async t => {
+  const d = await session(t);
+  d.world.offline('anilist');
+  await d.open('about.html', { as: 'guest' });
+  const got = await d.js(`
+    const size = name => new Promise(r => { const i = new Image(); i.onload = () => r(i.naturalWidth); i.onerror = () => r(0); i.src = 'packs/shadow-play/' + name; });
+    const pictures = await Promise.all(['icon-macos.svg', 'header-dark.svg', 'pose-loading.webp', 'pose-empty.webp', 'pose-complete.webp', 'cat-line.webp', 'cat-year.webp'].map(size));
+    const { line } = await import('./js/frontend/brand/cards/shadow-play.js');
+    const card = await line({ name: 'Paper Lantern Express 夜行列車', color: '#4db6ac', banner: null, facts: ['2 stops'], progress: 50, rider: 'test_rider', stops: [{ name: '提灯', state: 'done' }, { name: 'Night Shift', state: 'here' }] });
+    const png = card.toDataURL('image/png').length; // refused if a picture had come from elsewhere
+    const fonts = [...new Set([...document.fonts].filter(f => f.status === 'loaded').map(f => f.family.replace(/["']/g, '')))].sort();
+    return { pictures: pictures.every(w => w > 0), png: png > 50000, size: [card.width, card.height], fonts };`);
+  assert.deepEqual(got, { pictures: true, png: true, size: [2400, 1350], fonts: ['Dela Gothic One', 'DotGothic16', 'Zen Antique', 'Zen Kaku Gothic New'] });
+});
+
 test('copying a card uses the clipboard stand-in, never the real one', async t => {
   const d = await session(t);
   await d.open('pass.html', { as: 'rider' });
@@ -149,7 +164,7 @@ test('links elsewhere go to the browser, which here only means they are written 
 test('every page opens in the app', async t => {
   const d = await session(t);
   let as = 'rider';
-  for (const page of ['index.html', 'search.html?q=lantern', 'explore.html', 'foryou.html', 'map.html', 'history.html', 'rate.html', 'departures.html', 'gacha.html', 'quiz.html', 'tickets.html', 'pass.html', 'sync.html', `line.html?id=${ID.lantern}`, `anime.html?id=${ID.lantern}`]) {
+  for (const page of ['index.html', 'search.html?q=lantern', 'explore.html', 'foryou.html', 'map.html', 'history.html', 'rate.html', 'departures.html', 'gacha.html', 'quiz.html', 'tickets.html', 'pass.html', 'sync.html', 'about.html', `line.html?id=${ID.lantern}`, `anime.html?id=${ID.lantern}`]) {
     const { text } = await d.open(page, as ? { as } : {});
     as = undefined; // stays logged in from page to page
     assert.ok(text.length > 40, `${page}: ${text}`);

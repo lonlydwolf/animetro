@@ -1,4 +1,4 @@
-// The header on every page: logo roundel, nav, quick search, the light/dark and 18+ switches, and your pass.
+// The header on every page: Kodama's mark and the name, nav, quick search, the light/dark and 18+ switches, and your pass.
 import { me } from '../../backend/account/index.js';
 import { watchUnconfirmed } from '../../backend/library/index.js';
 import { watchOutcomes } from '../library/notice.js';
@@ -9,6 +9,7 @@ import { safeUrl } from './escape.js';
 import { toast } from './messages.js';
 import { searchBox } from './search-box.js';
 import { mode, setMode, tellApp } from './themes.js';
+import { knownPack, packFile } from '../brand/kodama.js';
 
 const NAV: readonly (readonly [href: string, label: string])[] = [
   ['search.html', 'Discover'],
@@ -25,12 +26,14 @@ const SUN = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
 const MOON = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M20.5 14.6A8.5 8.5 0 0 1 9.4 3.5a8.5 8.5 0 1 0 11.1 11.1z" fill="currentColor"/></svg>';
 
 export function header(): void {
+  knownPack();
   const page = location.pathname.split('/').pop() || 'index.html';
   const el = document.createElement('header');
   el.className = 'top';
+  // Ko D. Ama · a lonlydwolf line
   el.innerHTML = `
     <a class="brand" href="index.html" aria-label="Animetro home">
-      <span class="roundel" aria-hidden="true">A</span><span class="brand-name">Animetro</span>
+      <img class="kodama-mark" alt=""><img class="kodama-word" alt="Animetro">
     </a>
     <nav>${NAV.map(([href, label]) => `<a href="${href}"${href === page ? ' aria-current="page"' : ''}>${label}</a>`).join('')}</nav>
     ${page === 'search.html' ? '' : '<div class="top-search"><input type="search" placeholder="Find a series…" aria-label="Find a series"></div>'}
@@ -47,6 +50,10 @@ export function header(): void {
   const modeBtn = $('.mode-btn', el);
   const showMode = () => {
     const lit = mode() === 'light';
+    for (const [img, file] of [['.kodama-mark', 'header'], ['.kodama-word', 'wordmark']] as const) {
+      const i = $<HTMLImageElement>(img, el), name = `${file}-${lit ? 'light' : 'dark'}.svg`;
+      if (i.dataset['packFile'] !== name) { i.dataset['packFile'] = name; i.src = packFile(name); }
+    }
     modeBtn.innerHTML = lit ? MOON : SUN;
     modeBtn.setAttribute('aria-label', `Switch to ${lit ? 'dark' : 'light'} mode`);
     modeBtn.title = modeBtn.getAttribute('aria-label') ?? '';

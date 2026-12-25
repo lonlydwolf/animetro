@@ -5,6 +5,7 @@ import type { Rider } from '../../backend/integrations/anilist/types.js';
 import { me } from '../../backend/account/index.js';
 import { prefs } from '../shell/prefs.js';
 import { header } from '../shell/header.js';
+import { art, textOnly } from '../brand/kodama.js';
 import { $, $maybe, closest } from '../shell/dom.js';
 import { esc, safeUrl, safeColor } from '../shell/escape.js';
 import { nsfw } from '../shell/cards.js';
@@ -45,6 +46,7 @@ const foot = () => `<p class="hint quiz-foot">Openings from <a href="https://ani
 async function boot(): Promise<void> {
   user = await me();
   if (!user) {
+    textOnly();
     box.innerHTML = hero(`<div class="quiz-card quiz-gate"><p>The quiz is built from your own AniList list: everything you've started or finished. Connect AniList on My pass first. A username is enough.</p>
       <p class="quiz-actions"><a class="btn" href="pass.html">Connect AniList</a></p></div>`, 'Ten openings from shows you’ve watched. Can you name them?');
     return;
@@ -56,6 +58,7 @@ async function boot(): Promise<void> {
 
 function gateOff(): void {
   stop();
+  textOnly(false); // the screen before may have been an error
   box.innerHTML = hero(`<div class="quiz-card quiz-gate"><h2>Opening jingles is off</h2><p class="hint">${offNote}</p>
     <p class="quiz-actions"><button class="btn" data-quiz="on">Turn on opening jingles</button></p></div>`, 'Ten openings from shows you’ve watched. Can you name them?');
 }
@@ -69,6 +72,7 @@ function ready(): void {
   if (!jinglesOn()) { gateOff(); return; } // switched off in another tab while the list loaded
   const u = user;
   if (!u) return; // only reached once a rider is connected
+  textOnly(false);
   if (pool.length < 4) {
     box.innerHTML = hero(`<div class="quiz-card quiz-gate"><p>The quiz needs at least 4 shows you've started or finished on AniList${prefs.adult() ? '' : ' (not counting 18+ titles)'}, and ${esc(u.name)} has ${pool.length}. Ride a few more lines and come back.</p>
       <p class="quiz-actions"><a class="btn" href="gacha.html">Find something on the Gacha</a></p></div>`);
@@ -128,6 +132,7 @@ function newGame(): void {
   game.feed.prime(); // the first clips load while you read the rules, so Depart starts straight away
 }
 function start(): void {
+  textOnly(false); // the last try may have ended in an error
   if (!game || game.over || game.rounds.length) newGame(); // a finished game's feed is spent, even with no rounds
   void next();
 }
@@ -355,6 +360,7 @@ function finish(error?: unknown): void {
   g.over = true;
   const total = g.rounds.length;
   if (!total) {
+    if (error) textOnly();
     box.innerHTML = hero(`<div class="quiz-card quiz-gate"><p>${error ? esc(message(error)) : `AnimeThemes didn't have openings for the shows it was asked about (${g.feed.misses()} tried). Try again for a different set.`}</p>
       <p class="quiz-actions"><button class="btn" data-quiz="start">Try again</button></p></div>${foot()}`);
     return;
@@ -409,7 +415,7 @@ document.addEventListener('keydown', e => {
 });
 
 function switchedOn(): void {
-  box.innerHTML = '<div class="loading"><div class="train" aria-hidden="true"><i></i><i></i><i></i></div><p>Loading your list…</p></div>';
+  box.innerHTML = `<div class="loading">${art('loading', 'kodama-loading')}<p>Loading your list…</p></div>`;
   loadPool().then(ready, (err: unknown) => fail(box, err));
 }
 // Switched in another tab: off stops the clip and drops every queued one; on picks up from the "it's off" screen.

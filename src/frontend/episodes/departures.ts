@@ -5,6 +5,7 @@ import { prefs } from '../shell/prefs.js';
 import { header } from '../shell/header.js';
 import { $, closest } from '../shell/dom.js';
 import { esc } from '../shell/escape.js';
+import { textOnly } from '../brand/kodama.js';
 import { count, countdown } from '../shell/labels.js';
 import { cover } from '../shell/cards.js';
 import { departures, type Departure } from '../../backend/episodes/index.js';
@@ -31,9 +32,12 @@ async function load() {
     // a slower answer for a day the rider has since left must not land under the new day
     if (my !== seq) return;
     rows = found; list = status;
+    textOnly(false);
     render();
   } catch (err) {
-    if (my === seq) $('#rows').innerHTML = `<tr><td colspan="5">${esc((err as Error).message)}</td></tr>`;
+    if (my !== seq) return;
+    textOnly();
+    $('#rows').innerHTML = `<tr><td colspan="5">${esc((err as Error).message)}</td></tr>`;
   }
 }
 

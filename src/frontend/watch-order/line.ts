@@ -3,6 +3,7 @@ import { title } from '../../backend/integrations/anilist/media.js';
 import { prefs } from '../shell/prefs.js';
 import { inApp } from '../../platform/host.js';
 import { header } from '../shell/header.js';
+import { art } from '../brand/kodama.js';
 import { $, $maybe, qs, closest } from '../shell/dom.js';
 import { esc, safeUrl } from '../shell/escape.js';
 import { FORMAT, statusLabel, minutes, countdown } from '../shell/labels.js';
@@ -125,6 +126,13 @@ function render(): void {
   const { first, last } = it.years ?? {};
   $('#years').textContent = `Watch order${it.years ? `, ${first}${last && last !== first ? ` to ${last}` : ''}` : ''}`;
 
+  // the whole line, ridden to its end
+  $('#done').hidden = !it.complete;
+  if (!$('#done').hidden) $('#done').innerHTML = `${art('complete')}
+    <div><h2 id="done-h">Journey complete</h2>
+      <p>You have ridden the whole line. ${it.count.stops === 1 ? '1 stop' : `All ${total.stops.n} stops`}, ${q(total.ride.q)}${total.ride.n}.</p>
+      <button class="btn" type="button" data-card>Share card</button></div>`;
+
   $('#arrive').innerHTML = arrival(it);
   $('#perday-val').textContent = String(view.perDay);
 
@@ -147,7 +155,8 @@ function render(): void {
   $('#transfers').hidden = !d.transfers.length;
   $('#transfer-list').innerHTML = `${[alts && `${alts} other version${alts === 1 ? '' : 's'}`, spins && `${spins} spin-off${spins === 1 ? '' : 's'}`].filter(Boolean).join(' and ')} branch off this line. Look for the junctions along the track; each branch is its own line.`;
 
-  document.querySelectorAll<HTMLElement>('[data-view]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset['value'] === (b.dataset['view'] === 'order' ? view.order : view.service))));
+  document.querySelectorAll<HTMLElement>('button[data-view="order"]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset['value'] === view.order)));
+  document.querySelectorAll<HTMLInputElement>('input[data-view="stops"]').forEach(b => { b.checked = b.dataset['value'] === view.service; });
   $('#svc-note').textContent = NOTE[view.service];
   skips(it);
   $('#capped').hidden = !it.capped;
@@ -320,7 +329,8 @@ function shareCard(): void {
     banner: safeUrl(anchor.bannerImage) ? anchor.bannerImage : anchor.coverImage?.large,
     stops: it.stops.map(s => ({ name: title(s.stop), state: s.card })),
     facts: facts(it).map((f, i) => (i === 0 && it.count.coming ? `${f} (+${it.count.coming} coming)` : f)).concat(it.order === 'story' ? 'story order' : 'release order'),
-    progress: it.progress, approx: it.estimated > 0, rider: user?.name,
+    progress: it.progress === 100 && !it.complete ? 99 : it.progress, // caught up isn't the end of the line
+    approx: it.estimated > 0, rider: user?.name,
   }), `${title(anchor).replace(/[^\w]+/g, '-').toLowerCase()}-watch-order.png`);
 }
 
@@ -353,6 +363,7 @@ async function boot(): Promise<void> {
 }
 
 document.addEventListener('click', e => {
+  // order is two buttons; the stops are tier chips, radio buttons, which a click or an arrow key clicks
   const b = closest(e, '[data-view]');
   if (b) {
     const v = b.dataset['value'];
@@ -375,7 +386,7 @@ document.addEventListener('click', e => {
   const add = closest(e, '[data-plan]');
   if (add) void plan([Number(add.dataset['plan'])]);
   if (closest(e, '[data-recheck]')) void check();
-  if (closest(e, '#card')) shareCard();
+  if (closest(e, '#card, [data-card]')) shareCard();
   if (closest(e, '#share') && data) {
     // an animetro:// link only opens in the app, so the app shares the AniList page instead
     const link = inApp ? `https://anilist.co/anime/${data.anchor.id}` : location.href;

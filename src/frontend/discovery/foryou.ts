@@ -1,6 +1,7 @@
 import { me } from '../../backend/account/index.js';
 import { prefs } from '../shell/prefs.js';
 import { header } from '../shell/header.js';
+import { art, textOnly } from '../brand/kodama.js';
 import { $ } from '../shell/dom.js';
 import { esc } from '../shell/escape.js';
 import { STATUS } from '../shell/labels.js';
@@ -14,6 +15,7 @@ const page = $('#page');
 async function boot(): Promise<void> {
   const user = await me();
   if (!user) {
+    textOnly();
     page.innerHTML = `<section class="fy-hero"><h1>Picks need a pass</h1>
       <p class="hint" style="font-size:1rem;max-width:56ch">Connect your AniList (a username is enough) and this page reads what you've watched to find what to watch next: sequels you skipped, shows that fit your taste, and hidden gems.</p>
       <a class="btn" href="pass.html">Connect AniList</a></section>`;
@@ -49,7 +51,7 @@ async function boot(): Promise<void> {
     ${section('Hidden gems for you', 'Under 15,000 viewers, scored 70%+, and on your wavelength.', gems)}
     ${section('Fans of your favourites also loved', `Recommended by people who loved the shows you ${scored ? 'scored highest' : 'finished most recently'}.`, fans)}
     ${section('Your Planning list, best first', `Your ${STATUS.PLANNING} list, sorted by how well each show fits your taste.`, plan)}
-    ${[nextStops, line, gems, fans, plan].every(a => !a.length) ? '<p class="empty">Nothing to suggest yet. Complete and score a few shows on AniList first.</p>' : ''}`;
+    ${[nextStops, line, gems, fans, plan].every(a => !a.length) ? `<p class="empty">Nothing to suggest yet. Complete and score a few shows on AniList first.${art('empty', 'kodama-empty')}</p>` : ''}`;
 }
 
 boot().catch(err => fail(page, err));

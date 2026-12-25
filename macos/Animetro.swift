@@ -313,7 +313,7 @@ class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelega
     // Save-image bridge is there). The rest (page, title, web) is there to read when it fails.
     // api and card need the network, so each gets a second try before it counts as failed.
     // ANIMETRO_SELFTEST=offline:<port> asks AniList nothing. In place of api, card and login it checks refused (the image
-    // route gets no picture; whoever listens at the port sees it ask), window (a real window, on screen, with the page in
+    // route gets no picture; whoever listens at the port sees it ask, and sees the page ask for one too), window (a real window, on screen, with the page in
     // it), crashes (how often the page's process died) and escapes (what tried to get around the port). tests/mac/startup.mjs judges that one.
     let js = """
       // wait for the page to say it loaded (or failed), up to 15 seconds
@@ -333,8 +333,10 @@ class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelega
         i.onerror = () => r(false);
         i.src = '__image?u=' + encodeURIComponent('https://s4.anilist.co/file/anilistcdn/media/anime/cover/small/bx1-GCsPm7waJ4kS.png'); }));
       const refused = () => fetch('__image?u=' + encodeURIComponent('https://offline-check.anilist.co/probe.png')).then(r => r.status === 404, () => false);
+      // and one picture the page asks for itself (its fonts and files are the app's own, so home asks nobody else)
+      const asks = () => new Promise(r => { const i = new Image(); i.onload = i.onerror = () => r(); setTimeout(r, 3000); i.src = 'https://s4.anilist.co/offline-check/page.png'; });
       const network = async () => { const a = api(), c = card(); return { api: await a, card: await c }; };
-      const closed = async () => { const r = await refused(); await new Promise(r => setTimeout(r, 1000)); return { refused: r }; }; // a moment for a late request to show
+      const closed = async () => { const [r] = await Promise.all([refused(), asks()]); await new Promise(r => setTimeout(r, 1000)); return { refused: r }; }; // a moment for a late request to show
       return JSON.stringify({ ready: document.documentElement.dataset.ready || 'timeout', header: !!document.querySelector('header.top'),
         stored, ...await (offline ? closed() : network()), secure: isSecureContext, clipboard: !!navigator.clipboard,
         native: !!window.webkit?.messageHandlers?.animetro, page: document.querySelector('main')?.innerText.slice(0, 60) ?? null,

@@ -158,6 +158,8 @@ export interface Itinerary {
   /** Other versions and spin-offs that branch off the whole line. */
   transfers: { alternate: number; spinOff: number };
   capped: boolean;
+  /** The whole line ridden to its end: every stop out and ridden, and none with more episodes coming than it counts. */
+  complete: boolean;
 }
 
 const DAY = 864e5;
@@ -260,6 +262,10 @@ export function buildItinerary(input: ItineraryInput): Itinerary {
   // of a stop's episodes left, the ones out now and the ones still to air: an episode seen is out, whatever the schedule says
   const outLeft = (r: Row) => Math.max(0, (r.aired ?? r.episodes) - r.seen);
   const toAirLeft = (r: Row) => r.episodes - Math.max(r.aired ?? r.episodes, r.seen);
+  // more episodes are coming than the stop counts: AniList has no total, or one that is out of date (its next episode is
+  // past it). Not once the show is over, or the rider's own list says they finished it
+  const airsOn = ({ m, entry, episodes, episodesFrom }: Row) => entry?.status !== 'COMPLETED' && entry?.status !== 'REPEATING'
+    && (episodesFrom === 'aired' || (m.status !== 'FINISHED' && m.status !== 'CANCELLED' && (m.nextAiringEpisode?.episode ?? 0) > episodes));
   const counted = rows.filter(r => r.counted);
   const sum = (f: (r: Row) => number) => counted.reduce((s, r) => s + f(r), 0);
   const episodes = sum(r => r.episodes), minutes = sum(r => r.episodes * r.length);
@@ -296,5 +302,6 @@ export function buildItinerary(input: ItineraryInput): Itinerary {
     planning: stops.filter(s => s.counted && s.slot === 'absent').map(s => s.stop.id),
     transfers: { alternate, spinOff: input.transfers.length - alternate },
     capped: !!input.capped,
+    complete: !input.capped && rows.length > 0 && rows.every(r => r.counted && r.ridden && !airsOn(r)),
   };
 }

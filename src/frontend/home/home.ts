@@ -3,6 +3,7 @@ import { me } from '../../backend/account/index.js';
 import { title } from '../../backend/integrations/anilist/media.js';
 import { prefs } from '../shell/prefs.js';
 import { header } from '../shell/header.js';
+import { art, textOnly } from '../brand/kodama.js';
 import { $, $maybe, closest } from '../shell/dom.js';
 import { esc } from '../shell/escape.js';
 import { countdown, minutes, plural } from '../shell/labels.js';
@@ -204,7 +205,7 @@ function render(): void {
         </a>`).join('')}</div>
       ${paused.length > 8 ? `<p class="hint">${paused.length - 8} more on your Paused list.</p>` : ''}</section>` : ''}
 
-    ${!riding.length ? `<section><p class="empty">Start something from <a href="foryou.html">For you</a> or <a href="search.html">Discover</a>, and it will show up here.</p></section>` : ''}
+    ${!riding.length ? `<section><p class="empty">Start something from <a href="foryou.html">For you</a> or <a href="search.html">Discover</a>, and it will show up here.${planning.length || paused.length ? '' : art('empty', 'kodama-empty')}</p></section>` : ''}
 
     ${dep ? `<section id="plan"${budget >= 10 ? '' : ' hidden'}>
       <div class="section-head"><h2 id="plan-h" tabindex="-1">Got some time?</h2></div>
@@ -452,6 +453,7 @@ function showFit(): void {
 }
 
 function welcome(): void {
+  textOnly();
   page.innerHTML = `
     <section class="home-hero">
       <h1>All aboard</h1>

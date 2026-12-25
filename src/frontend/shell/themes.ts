@@ -10,6 +10,7 @@ export type Mode = 'light' | 'dark';
 type Livery = readonly [id: string, name: string, light?: string];
 export const LIVERIES: readonly (readonly [group: string, liveries: readonly Livery[]])[] = [
   ['Animetro', [['last-train', 'Last Train', 'Morning Commute']]],
+  ['Kodama', [['shadow-play', 'Shadow Play']]], // one for each of Kodama's packs (docs/brand.md), with the pack's id
   ['Anime', [['unit-01', 'Evangelion Unit-01'], ['spirited-away', 'Spirited Away'], ['your-name', 'Your Name'], ['akira', 'Akira'],
     ['cowboy-bebop', 'Cowboy Bebop'], ['demon-slayer', 'Demon Slayer'], ['jujutsu-kaisen', 'Jujutsu Kaisen'], ['one-piece', 'One Piece'],
     ['sailor-moon', 'Sailor Moon'], ['frieren', 'Frieren']]],
@@ -36,13 +37,15 @@ export function setMode(m: Mode): void {
   changed();
 }
 
-// Tell the page that the colors changed, and the Mac app's window, so its title bar and background match.
+// Tell the page that the colors changed, and the Mac app's window and the browser's theme-color, so the title bar and
+// background match.
 function changed(): void {
   dispatchEvent(new Event('livery'));
   tellApp();
 }
 export function tellApp(): void {
   const bg = getComputedStyle(root()).getPropertyValue('--night').trim();
+  if (bg) document.querySelector('meta[name="theme-color"]')?.setAttribute('content', bg);
   matchWindowLook(mode(), bg);
 }
 

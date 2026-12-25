@@ -129,7 +129,7 @@ export class Driver {
     if (as !== undefined) {
       const u = this.world.accounts[as];
       if (!u && as !== 'guest') throw new Error(`no account "${as}": guest, ${Object.keys(this.world.accounts).join(', ')}`);
-      await this.#load('favicon.svg', null, timeout);
+      await this.#load('packs/shadow-play/favicon.svg', null, timeout);
       await this.js('localStorage.clear(); sessionStorage.clear(); for (const [k, v] of Object.entries(items)) localStorage.setItem(k, v);', { items: { 'animetro.sound': '0', ...(u?.token ? { 'animetro.token': u.token } : u ? { 'animetro.user': u.name } : {}), ...settings } });
     }
     await this.#load(page, READY[page.match(/^([\w-]+)\.html/)[1]] ?? null, timeout);

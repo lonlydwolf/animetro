@@ -3,6 +3,7 @@ import { me } from '../../backend/account/index.js';
 import { title } from '../../backend/integrations/anilist/media.js';
 import { prefs } from '../shell/prefs.js';
 import { header } from '../shell/header.js';
+import { art, textOnly } from '../brand/kodama.js';
 import { $, $maybe } from '../shell/dom.js';
 import { esc, safeColor, safeUrl } from '../shell/escape.js';
 import { count, minutes, plural } from '../shell/labels.js';
@@ -39,6 +40,7 @@ async function loadPage(): Promise<void> {
 async function boot(): Promise<void> {
   user = await me();
   if (!user) {
+    textOnly();
     page.innerHTML = `<section class="fy-hero"><h1>Watch history</h1>
       <p class="hint" style="font-size:1rem;max-width:56ch">Every episode you log on AniList, by day, with a ride calendar. Connect AniList (a username is enough) to see yours.</p>
       <a class="btn" href="pass.html">Connect AniList</a></section>`;
@@ -140,7 +142,7 @@ function timeline(): void {
           <a href="anime.html?id=${a.media.id}" class="log-cover"><img src="${cover(a.media, 'medium')}" alt="" loading="lazy"></a>
           <p>${d.verb} <a href="anime.html?id=${a.media.id}"><b>${esc(title(a.media))}</b></a>${d.minutes ? `<small>${minutes(d.minutes)}</small>` : ''}</p>
         </li>`).join('')}</ol></div>`;
-  }).join('') || `<p class="empty">${acts.length ? 'Nothing of this kind in what has loaded so far.' : 'No activity on AniList yet. Log an episode and it shows up here.'}</p>`;
+  }).join('') || `<p class="empty">${acts.length ? 'Nothing of this kind in what has loaded so far.' : `No activity on AniList yet. Log an episode and it shows up here.${art('empty', 'kodama-empty')}`}</p>`;
 }
 
 // ---- Year on the rails ----------------------------------------------------------
