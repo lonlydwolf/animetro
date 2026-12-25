@@ -389,6 +389,30 @@ test('airing: the episodes out so far without a total, the total when AniList ha
   assert.equal(plain([], new Map()).complete, false);
 });
 
+test('ridden to its end: not while an episode past the total is scheduled, and nobody who got there loses it', () => {
+  const at = (over, entry) => {
+    const first = stop(), m = stop({ status: 'RELEASING', episodes: 12, nextAiringEpisode: { episode: 13, timeUntilAiring: 3600 }, ...over });
+    const it = plain([first, m], new Map([[first.id, { status: 'COMPLETED', progress: 12 }], [m.id, entry]]));
+    return [it.complete, it.progress, it.stops[1].card];
+  };
+  const next = episode => ({ nextAiringEpisode: { episode, timeUntilAiring: 3600 } }), seen = progress => ({ status: 'CURRENT', progress });
+  // the total is out of date: every episode it knows is seen, as without a total, but the line goes on
+  assert.deepEqual(at({}, seen(12)), [false, 100, 'done']);
+  assert.deepEqual(at(next(15), seen(14)), [false, 100, 'done']);
+  assert.deepEqual(at({ status: 'HIATUS' }, seen(12)), [false, 100, 'done'], 'on a break, with its next episode announced');
+  assert.deepEqual(at({ episodes: null }, seen(12)), [false, 100, 'done'], 'no total at all');
+  // over: a scheduled episode left behind says nothing
+  for (const status of ['FINISHED', 'CANCELLED']) assert.deepEqual(at({ status }, seen(12)), [true, 100, 'done'], status);
+  // the rider's own list says they finished it
+  for (const status of ['COMPLETED', 'REPEATING']) for (const over of [{}, next(6), { episodes: null }]) {
+    assert.deepEqual(at(over, { status, progress: 0 }), [true, 100, 'done'], `${status} ${JSON.stringify(over)}`);
+  }
+  // the next episode is within the total: seen to the end (ahead of the schedule) is the end, and up to date isn't
+  assert.deepEqual(at(next(12), seen(12)), [true, 100, 'done']);
+  assert.deepEqual(at(next(12), seen(11)), [false, 96, 'here']);
+  assert.deepEqual(at({ nextAiringEpisode: null }, seen(12)), [true, 100, 'done'], 'nothing more is scheduled');
+});
+
 test('nothing to go on: an episode count of 0 or none at all, and an episode length of 0, are unknown', () => {
   assert.deepEqual(episodeCount({ status: 'FINISHED', episodes: 0, format: 'OVA' }), { count: 0, from: 'unknown' });
   assert.deepEqual(episodeCount({ status: 'FINISHED', episodes: null, format: 'MOVIE' }), { count: 1, from: 'movie' });
