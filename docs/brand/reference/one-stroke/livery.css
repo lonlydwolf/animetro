@@ -1,0 +1,2 @@
+[data-theme="one-stroke"] { --night: #170c33; --tunnel: #251550; --rail: #43308a; --ink: #ffffff; --dim: #c4b6f0; --platform: #c4ff36; --led: #ab92ff; color-scheme: dark; }
+[data-theme="one-stroke"][data-mode="light"] { --night: #f7f4ff; --tunnel: #e9e2ff; --rail: #c9bbf7; --ink: #150b2e; --dim: #54477c; --platform: #5a25e0; --led: #466300; color-scheme: light; }
