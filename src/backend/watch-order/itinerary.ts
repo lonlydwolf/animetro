@@ -158,6 +158,8 @@ export interface Itinerary {
   /** Other versions and spin-offs that branch off the whole line. */
   transfers: { alternate: number; spinOff: number };
   capped: boolean;
+  /** The whole line ridden to its end: every stop out and ridden, and none that airs on with no known last episode. */
+  complete: boolean;
 }
 
 const DAY = 864e5;
@@ -296,5 +298,6 @@ export function buildItinerary(input: ItineraryInput): Itinerary {
     planning: stops.filter(s => s.counted && s.slot === 'absent').map(s => s.stop.id),
     transfers: { alternate, spinOff: input.transfers.length - alternate },
     capped: !!input.capped,
+    complete: !input.capped && rows.length > 0 && rows.every(r => r.counted && r.ridden && r.episodesFrom !== 'aired'),
   };
 }

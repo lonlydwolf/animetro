@@ -127,7 +127,7 @@ function render(): void {
   $('#years').textContent = `Watch order${it.years ? `, ${first}${last && last !== first ? ` to ${last}` : ''}` : ''}`;
 
   // the whole line, ridden to its end
-  $('#done').hidden = it.capped || !it.stops.length || !it.stops.every(x => x.card === 'done');
+  $('#done').hidden = !it.complete;
   if (!$('#done').hidden) $('#done').innerHTML = `${art('complete')}
     <div><h2 id="done-h">Journey complete</h2>
       <p>You have ridden the whole line. ${it.count.stops === 1 ? '1 stop' : `All ${total.stops.n} stops`}, ${q(total.ride.q)}${total.ride.n}.</p>
@@ -329,7 +329,8 @@ function shareCard(): void {
     banner: safeUrl(anchor.bannerImage) ? anchor.bannerImage : anchor.coverImage?.large,
     stops: it.stops.map(s => ({ name: title(s.stop), state: s.card })),
     facts: facts(it).map((f, i) => (i === 0 && it.count.coming ? `${f} (+${it.count.coming} coming)` : f)).concat(it.order === 'story' ? 'story order' : 'release order'),
-    progress: it.progress, approx: it.estimated > 0, rider: user?.name,
+    progress: it.progress === 100 && !it.complete ? 99 : it.progress, // caught up isn't the end of the line
+    approx: it.estimated > 0, rider: user?.name,
   }), `${title(anchor).replace(/[^\w]+/g, '-').toLowerCase()}-watch-order.png`);
 }
 

@@ -381,6 +381,12 @@ test('airing: the episodes out so far without a total, the total when AniList ha
   const all = plain([noTotal, premiere], new Map([[noTotal.id, { status: 'CURRENT', progress: 5 }]]));
   assert.equal(all.here, -1);
   assert.equal(all.left.episodes, 0);
+  // so the line isn't ridden to its end, though the share of what is out is all of it
+  const alone = m => plain([m], new Map([[m.id, { status: 'CURRENT', progress: 5 }]]));
+  assert.deepEqual([alone(noTotal).progress, alone(noTotal).complete], [100, false]);
+  assert.equal(alone({ ...noTotal, status: 'FINISHED', episodes: 5, nextAiringEpisode: null }).complete, true);
+  assert.equal(alone(withTotal).complete, false);
+  assert.equal(plain([], new Map()).complete, false);
 });
 
 test('nothing to go on: an episode count of 0 or none at all, and an episode length of 0, are unknown', () => {
