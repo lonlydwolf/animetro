@@ -8,7 +8,8 @@ import { fileURLToPath } from 'node:url';
 import { jsFiles, brokenImports, importCycles, loadedBy } from './js-files.mjs';
 import { check as checkFonts } from '../tools/fonts.mjs';
 
-const web = resolve(dirname(fileURLToPath(import.meta.url)), '../web');
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const web = join(root, 'web');
 const pages = readdirSync(web).filter(f => f.endsWith('.html'));
 const scripts = jsFiles(join(web, 'js')); // nested too: 'frontend/profile/pass.js'
 const read = f => readFileSync(join(web, f), 'utf8');
@@ -106,6 +107,31 @@ test('the fonts are the app\'s own: every page loads css/fonts.css, and web/font
     assert.doesNotMatch(html, /fonts\.(googleapis|gstatic)\.com/, `${page} asks Google Fonts for nothing`);
   }
   assert.deepEqual(checkFonts(), [], 'run `npm run fonts`');
+});
+
+// Icons and link preview (docs/brand.md). The tab's three are the pack's (boot.ts changes them); the rest are always the
+// first pack's: a home screen keeps what it was given, and a chat app doesn't know who sent a link.
+const pngSize = f => { const b = readFileSync(join(web, f)); assert.equal(b.toString('latin1', 1, 4), 'PNG', f); return [b.readUInt32BE(16), b.readUInt32BE(20)]; };
+test('every page has the tab icons, Apple icon, manifest, theme color and link preview', () => {
+  const pack = 'packs/shadow-play', image = `https://raw.githubusercontent.com/lonlydwolf/animetro/main/web/${pack}/link-preview.png`;
+  for (const page of pages) {
+    const html = read(page);
+    assert.deepEqual([...html.matchAll(/<link rel="icon" href="([^"]+)"/g)].map(m => m[1]), [`${pack}/favicon-16.png`, `${pack}/favicon-32.png`, `${pack}/favicon.svg`], `${page} tab icons`);
+    for (const tag of [`<link rel="apple-touch-icon" sizes="180x180" href="${pack}/apple-touch-icon.png">`, '<link rel="manifest" href="manifest.webmanifest">', '<meta name="theme-color" content="#131833">',
+      '<meta name="description" content="Anime watch orders as train lines.">', `<meta property="og:image" content="${image}">`, '<meta property="og:image:width" content="1200">', '<meta property="og:image:height" content="630">',
+      '<meta name="twitter:card" content="summary_large_image">', `<meta name="twitter:image" content="${image}">`]) assert.ok(html.includes(tag), `${page}: ${tag}`);
+    assert.match(html, /<meta property="og:image:alt" content="Animetro\. [^"]+">/, page);
+  }
+  for (const n of [16, 32]) assert.deepEqual(pngSize(`${pack}/favicon-${n}.png`), [n, n]);
+  assert.deepEqual(pngSize(`${pack}/apple-touch-icon.png`), [180, 180]);
+  assert.deepEqual(pngSize(`${pack}/link-preview.png`), [1200, 630]);
+  const manifest = JSON.parse(read('manifest.webmanifest'));
+  assert.equal(manifest.name, 'Animetro');
+  assert.deepEqual(manifest.icons.map(i => i.sizes), ['192x192', '512x512']);
+  for (const icon of manifest.icons) {
+    assert.equal(icon.purpose, 'any', 'her ears reach the edges: not maskable');
+    assert.deepEqual(pngSize(icon.src), icon.sizes.split('x').map(Number), icon.src);
+  }
 });
 
 test('pages have no inline scripts or event-handler attributes (the CSP would block them)', () => {
