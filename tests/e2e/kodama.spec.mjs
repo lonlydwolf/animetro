@@ -220,6 +220,28 @@ test('a long album is measured again after a resize or Show all, however slow th
   }
 });
 
+test('a long album is measured right with the pointer on a stub, which tilts it', async ({ signIn, world }) => {
+  longAlbum(world);
+  const page = await signIn('rider');
+  await ownFrames(page);
+  await page.goto('/tickets.html');
+  await expect(page.locator('#page.still')).toBeVisible();
+  const stub = page.locator('.stub').nth(3);
+  await stub.scrollIntoViewIfNeeded();
+  await stub.locator('.stub-top').hover();
+  await expect.poll(() => stub.evaluate(e => getComputedStyle(e).transform)).not.toBe('none');
+  await page.evaluate(() => { // measured again, as after a resize
+    const el = document.querySelector('#page');
+    dispatchEvent(new Event('kodama'));
+    return new Promise(done => { new MutationObserver((_, o) => { if (el.classList.contains('still')) { o.disconnect(); done(); } }).observe(el, { attributeFilter: ['class'] }); });
+  });
+  expect(await stub.evaluate(e => e.matches(':hover'))).toBe(true);
+  await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight)); // skipped once it's far away
+  await expect.poll(() => stub.locator('h3').evaluate(e => e.checkVisibility({ contentVisibilityAuto: true }))).toBe(false);
+  const [now, drawn] = await lengths(page);
+  expect(now).toBe(drawn);
+});
+
 test('a long album waits for a title font that is late', async ({ signIn, world }) => {
   longAlbum(world);
   const page = await signIn('rider');

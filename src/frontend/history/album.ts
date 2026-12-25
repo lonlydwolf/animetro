@@ -99,7 +99,8 @@ function still(): void {
 function skip(): void {
   const stubs = [...page.querySelectorAll<HTMLElement>('.stub:not(.newest)')], box = stubs[0] && getComputedStyle(stubs[0]);
   const room = box ? parseFloat(box.paddingTop) + parseFloat(box.paddingBottom) : 0;
-  const heights = stubs.map(s => s.getBoundingClientRect().height - room);
+  // Not its box on the screen, which is taller while the pointer tilts it. In 64ths of a pixel, as browsers lay out: Chromium writes only three decimals
+  const heights = stubs.map(s => Math.round(parseFloat(getComputedStyle(s).height) * 64) / 64 - room);
   // A font still on its way changes them again. Asked after they're laid out, which is what sends for one; WebKit has no event for its arrival
   if (document.fonts.status === 'loading') { settling = window.setTimeout(skip, 200); return; }
   stubs.forEach((s, i) => { s.style.containIntrinsicHeight = `${heights[i]}px`; });
