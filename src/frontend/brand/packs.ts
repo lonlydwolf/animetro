@@ -12,6 +12,9 @@ export interface Pack {
 
 export const PACKS: readonly [Pack, ...Pack[]] = [
   { id: 'shadow-play', name: 'Shadow Play', cards: () => import('./cards/shadow-play.js') },
+  { id: 'signal', name: 'Signal', cards: () => import('./cards/signal.js') },
+  { id: 'night-network', name: 'Night Network', cards: () => import('./cards/night-network.js') },
+  { id: 'paper-lantern', name: 'Paper Lantern', cards: () => import('./cards/paper-lantern.js'), coverFirst: true },
 ];
 
 /** The pack with this id; the first one for an id the app doesn't know, or none. */
