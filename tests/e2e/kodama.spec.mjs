@@ -2,7 +2,7 @@
 // page. Only the pack in use is asked for. (Which pack has which files: tests/frontend/brand/packs.test.mjs.)
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { test, expect, settled } from './fixtures.mjs';
+import { test, expect, settled, ownFrames } from './fixtures.mjs';
 import { ID } from '../support/catalog.mjs';
 
 // the app's own files a page asked for, with what they were answered
@@ -83,7 +83,8 @@ test('every stub has its stamp, the first one Kodama, and no finish date leaves 
   await expect.poll(() => files(guard, /\/mark\.svg/)).toEqual([['/packs/shadow-play/mark.svg', 200]]);
 });
 
-test('a long album: stubs off screen are skipped, and still nothing jumps, everything is found and nothing is cut off', async ({ signIn, world }) => {
+// ninety more completed shows
+const longAlbum = world => {
   const u = world.accounts.rider, all = [...world.shows.values()].filter(m => !m.isAdult && m.status === 'FINISHED');
   for (let i = 0; i < 90; i++) { // titles of one to three lines, so the stubs differ in height
     const m = all[i % all.length], id = 200000 + i, name = `${['Tide', 'The Lamplighters of the Seventh Harbor Line', 'The Lamplighters of the Seventh Harbor Line and the Long Way Home Through the Winter Rain'][i % 3]} ${i}`;
@@ -91,6 +92,20 @@ test('a long album: stubs off screen are skipped, and still nothing jumps, every
     world.shows.set(id, media);
     u.entries.set(id, { id: 300000 + i, mediaId: id, media, status: 'COMPLETED', progress: m.episodes ?? 1, score: 8, repeat: 0, updatedAt: 1600000000 + i, startedAt: day, completedAt: day });
   }
+};
+// a page's length, and what it is with every stub drawn
+const lengths = page => page.evaluate(async () => {
+  const long = () => document.documentElement.scrollHeight, now = long(), all = document.createElement('style');
+  all.textContent = '.stub { content-visibility: visible !important; }';
+  document.head.append(all);
+  await new Promise(r => { requestAnimationFrame(() => requestAnimationFrame(r)); });
+  const drawn = long();
+  all.remove();
+  return [now, drawn];
+});
+
+test('a long album: stubs off screen are skipped, and still nothing jumps, everything is found and nothing is cut off', async ({ signIn, world }) => {
+  longAlbum(world);
   const page = await signIn('rider');
   for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: 800 });
@@ -143,14 +158,85 @@ test('a long album: stubs off screen are skipped, and still nothing jumps, every
   await page.evaluate(() => window.__again);
   await expect(page.locator('#page.still')).toBeVisible();
   const long = () => page.evaluate(() => document.documentElement.scrollHeight), resized = await long();
-  await page.addStyleTag({ content: '.stub { content-visibility: visible !important; }' });
+  const every = await page.addStyleTag({ content: '.stub { content-visibility: visible !important; }' });
   expect(await long()).toBe(resized);
+  await every.evaluate(style => style.remove());
   // The room around a stub takes no clicks from the stub beside it
   await page.setViewportSize({ width: 1280, height: 800 });
   const link = page.locator('.stub').nth(2).locator('h3 a');
   await link.scrollIntoViewIfNeeded();
   await link.click();
   await expect(page).toHaveURL(/anime\.html\?id=/);
+});
+
+test('a long album is measured again after a resize or Show all, however slow the page', async ({ signIn, world }) => {
+  longAlbum(world);
+  const page = await signIn('rider');
+  await ownFrames(page);
+  await page.addInitScript(() => { // so slow that a wait is over before the browser has drawn anything
+    const wait = setTimeout;
+    const atOnce = ms => globalThis.slow && ms === 200 && document.fonts.status !== 'loading'; // a font can't arrive in no time
+    globalThis.setTimeout = (f, ms, ...rest) => (atOnce(ms) ? (queueMicrotask(f), 0) : wait(f, ms, ...rest));
+    // the album has skipped stubs again, and for good; `after` says when to start looking
+    globalThis.settledAgain = after => new Promise(done => {
+      const el = document.querySelector('#page'); let timer = 0, ready = false;
+      const look = () => { clearTimeout(timer); if (ready && el.classList.contains('still')) timer = wait(done, 300); };
+      new MutationObserver(() => { if (after === 'resize' && !el.classList.contains('still')) ready = true; look(); }).observe(el, { attributeFilter: ['class'] });
+      if (after !== 'resize') after.then(() => { ready = true; look(); });
+    });
+  });
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.goto('/tickets.html');
+  await page.waitForSelector('#page.still');
+  const resize = async width => {
+    await page.evaluate(() => { globalThis.again = globalThis.settledAgain('resize'); });
+    await page.setViewportSize({ width, height: 800 });
+    await page.evaluate(() => globalThis.again);
+  };
+  await page.evaluate(() => { globalThis.slow = true; });
+  for (const at of [0, 1]) for (const width of [760, 390]) {
+    await page.evaluate(y => { scrollTo(0, y * document.documentElement.scrollHeight); }, at);
+    await resize(width);
+    const [now, drawn] = await lengths(page);
+    expect.soft(now, `${width} px, from the ${at ? 'end' : 'top'}`).toBe(drawn);
+  }
+  // Show all, pressed while the last round is ending: right after a frame it asked for, or once it's over
+  for (let year = 0; year < 2; year++) {
+    await page.evaluate(() => {
+      const el = document.querySelector('#page'), frame = requestAnimationFrame;
+      const pressed = new Promise(done => {
+        const press = () => { globalThis.requestAnimationFrame = frame; over.disconnect(); wait.port1.close(); document.querySelector('[data-more]').click(); done(); };
+        const wait = new MessageChannel(), over = new MutationObserver(() => { if (el.classList.contains('still')) wait.port2.postMessage(0); });
+        wait.port1.onmessage = press;
+        over.observe(el, { attributeFilter: ['class'] });
+        globalThis.requestAnimationFrame = f => frame(t => { f(t); wait.port2.postMessage(0); });
+      });
+      globalThis.again = globalThis.settledAgain(pressed);
+      dispatchEvent(new Event('kodama')); // starts a round, as another pack does
+    });
+    await page.evaluate(() => globalThis.again);
+    const [now, drawn] = await lengths(page);
+    expect.soft(now, `Show all ${year + 1}`).toBe(drawn);
+  }
+});
+
+test('a long album waits for a title font that is late', async ({ signIn, world }) => {
+  longAlbum(world);
+  const page = await signIn('rider');
+  let arrive;
+  const late = new Promise(done => { arrive = done; });
+  await page.route('**/title.woff', async route => { await late; await route.fallback(); });
+  await page.goto('/tickets.html', { waitUntil: 'commit' });
+  await expect(page.locator('.stub')).not.toHaveCount(0);
+  await page.waitForTimeout(600); // long enough to have measured without it
+  const before = await page.evaluate(() => document.documentElement.scrollHeight);
+  arrive();
+  await expect.poll(() => page.evaluate(() => document.fonts.status)).toBe('loaded');
+  await expect(page.locator('#page.still')).toBeVisible();
+  await page.waitForTimeout(600);
+  const [now, drawn] = await lengths(page);
+  expect(drawn).not.toBe(before); // the font does change how long the titles are
+  expect(now).toBe(drawn);
 });
 
 test('with no network the fonts and her pictures are there: all of it is the app\'s own', async ({ signIn, world, guard }) => {

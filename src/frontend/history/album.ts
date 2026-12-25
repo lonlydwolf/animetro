@@ -78,23 +78,33 @@ function render(user: Rider, list: NumberedStub[]): void {
     const s = byId.get(Number(el.querySelector<HTMLElement>('[data-share]')?.dataset['share']));
     if (s) el.outerHTML = stub(s);
   }));
-  // Whatever can change a stub's size: its width, a font that arrives, another pack
+  // Whatever can change a stub's size: its width, another pack (and a font that arrives: see skip)
   let width = 0;
   new ResizeObserver(() => requestAnimationFrame(() => { if (page.clientWidth !== width) { width = page.clientWidth; still(); } })).observe(page);
-  document.fonts.addEventListener('loadingdone', still);
   addEventListener('kodama', still);
 }
 
 let settling = 0;
 // WebKit draws a skipped stub only once it's in the window, so a quick flick would show gaps: the ones near it are never skipped
 const near = new IntersectionObserver(seen => { for (const s of seen) s.target.classList.toggle('near', s.isIntersecting); }, { rootMargin: '150% 0px' });
-/** Lays every stub out, and once that has settled lets the browser skip the ones far off screen (packs/shared.css): it keeps the size it saw. */
+/** Lays every stub out, and once that has settled lets the browser skip the ones far off screen (packs/shared.css). */
 function still(): void {
   page.classList.remove('still');
   near.disconnect();
   page.querySelectorAll('.stub').forEach(s => near.observe(s));
   clearTimeout(settling);
-  settling = window.setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(() => page.classList.add('still'))), 200);
+  settling = window.setTimeout(skip, 200);
+}
+/** Each skipped stub is told its height. The browser would remember it by itself, but only from a frame it has drawn, and on a slow page there may be none yet. */
+function skip(): void {
+  const stubs = [...page.querySelectorAll<HTMLElement>('.stub:not(.newest)')], box = stubs[0] && getComputedStyle(stubs[0]);
+  const room = box ? parseFloat(box.paddingTop) + parseFloat(box.paddingBottom) : 0;
+  const heights = stubs.map(s => s.getBoundingClientRect().height - room);
+  // A font still on its way changes them again. Asked after they're laid out, which is what sends for one; WebKit has no event for its arrival
+  if (document.fonts.status === 'loading') { settling = window.setTimeout(skip, 200); return; }
+  stubs.forEach((s, i) => { s.style.containIntrinsicHeight = `${heights[i]}px`; });
+  void page.offsetHeight; // laid out with them first: WebKit sometimes misses them if skipping starts in the same go
+  page.classList.add('still');
 }
 
 const kindOf = (s: NumberedStub): string => [FORMAT[s.media.format ?? ''], s.route.single ? '' : s.route.stops ? `${s.route.stops} stops` : ''].filter(Boolean).join(' · ');

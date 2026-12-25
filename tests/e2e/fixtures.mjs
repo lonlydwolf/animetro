@@ -121,6 +121,14 @@ export async function settled(page) {
   await page.evaluate(() => document.fonts.ready.then(() => null));
 }
 
+// The clock of the tests stands in for the browser's timers and frames too: a frame of its own is a short wait, whether or
+// not anything was drawn. A test about what is drawn needs the browser's, and keeps the tests' date.
+export const ownFrames = page => page.addInitScript(() => {
+  const own = globalThis.__pwClock?.builtins;
+  if (!own) throw new Error('Playwright no longer keeps the timers its clock replaced in __pwClock.builtins');
+  for (const name of ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame']) globalThis[name] = own[name].bind(globalThis);
+});
+
 // What other tabs tell this one waits until deliver(), as if this tab were slow to hear it.
 export const deaf = page => page.addInitScript(() => {
   const set = Object.getOwnPropertyDescriptor(BroadcastChannel.prototype, 'onmessage').set, kept = [];
