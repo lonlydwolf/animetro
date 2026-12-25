@@ -2,6 +2,7 @@ import '../../setup.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
+import { PACKS } from '../../../web/js/frontend/brand/packs.js';
 import { LIVERIES } from '../../../web/js/frontend/shell/themes.js';
 
 const web = new URL('../../../web/', import.meta.url);
@@ -33,4 +34,16 @@ test('every page applies the saved livery before it paints', () => {
   for (const page of readdirSync(web).filter(f => f.endsWith('.html'))) {
     assert.match(readFileSync(new URL(page, web), 'utf8'), /<head>[\s\S]*<script src="js\/frontend\/shell\/boot.js"><\/script>[\s\S]*<\/head>/, page);
   }
+});
+
+test("Shadow Play's matching livery is one more choice, and Last Train stays the default", () => {
+  assert.deepEqual(palette('[data-theme="shadow-play"]'), { night: '#150a2e', tunnel: '#24124a', rail: '#45287e', ink: '#fff4ea', dim: '#c3b0ea', platform: '#ff7ab6', led: '#35e0d0' });
+  assert.deepEqual(palette('[data-theme="shadow-play"][data-mode="light"]'), { night: '#fdf5fc', tunnel: '#f3e3f7', rail: '#dcbfe6', ink: '#1e0d3f', dim: '#5f477e', platform: '#b01464', led: '#0a6c74' });
+  assert.deepEqual(LIVERIES[0], ['Animetro', [['last-train', 'Last Train', 'Morning Commute']]]);
+  assert.match(readFileSync(new URL('../../../src/frontend/shell/boot.ts', import.meta.url), 'utf8'), /get\('animetro\.theme'\) \|\| 'last-train'/);
+});
+
+test('every pack has a matching livery, under the same id', () => {
+  const kodama = LIVERIES.find(([group]) => group === 'Kodama')?.[1].map(l => l[0]);
+  assert.deepEqual(kodama, PACKS.map(p => p.id));
 });
