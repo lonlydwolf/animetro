@@ -3,9 +3,26 @@ description: Something Animetro could do
 labels: [enhancement]
 body:
   - type: textarea
+    id: need
+    attributes:
+      label: What are you trying to do?
+      description: The moment you wished Animetro could do something, and how you manage today.
+    validations:
+      required: true
+  - type: textarea
     id: idea
     attributes:
       label: The idea
-      description: What would you like Animetro to do, and why?
+      description: What would you like Animetro to do?
     validations:
       required: true
+  - type: textarea
+    id: pictures
+    attributes:
+      label: Pictures
+      description: A sketch, or a screenshot of the page it belongs on, says a lot. Please don't post other people's artwork.
+  - type: input
+    id: page
+    attributes:
+      label: Page
+      placeholder: e.g. Home, My map, a share card

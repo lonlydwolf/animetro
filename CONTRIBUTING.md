@@ -17,6 +17,18 @@ npm start          # compiles src/ into web/js/ and serves web/ at http://localh
 
 In the browser, keep `npm run watch` running so every save recompiles. Mac app: `./macos/dev.sh` compiles and watches `src/`, then runs the app against the files in `web/`, so edits only need ⌘R in the app. Right-click › Inspect Element opens Safari's Web Inspector (only under `dev.sh`; release builds leave it off).
 
+## Filing an issue
+
+Check the [open issues](https://github.com/lonlydwolf/animetro/issues) first, then pick a form on GitHub. From the command line or an API the forms don't show, so use the same headings yourself: the files in `.github/ISSUE_TEMPLATE/` list them.
+
+- **One problem for each issue**, with a title that says what goes wrong and where: "Explore: Clear filters does nothing".
+- **A bug people can see gets a picture**, cropped to the part that's wrong, with an outline around it if it's easy to miss. When a step should change the page, show it before and after that step. Leave the picture out when it says nothing the words don't.
+- **Say how you know.** "Made it happen in WebKit" and "found it by reading the code" are both fine, but they aren't the same.
+- **Issues are public.** No tokens, client IDs or home folder paths. Take pictures with the tests' made-up accounts where you can, and hide a real username otherwise. `gh issue create --attach` and `gh issue edit --attach` upload them in a recent GitHub CLI.
+- Security problems don't go in an issue: see [SECURITY.md](SECURITY.md).
+
+A bug you find while working on something else, and don't fix there, gets an issue of its own.
+
 ## Before you open a pull request
 
 ```sh
