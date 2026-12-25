@@ -3,6 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, expect, settled } from './fixtures.mjs';
+import { ID } from '../support/catalog.mjs';
 
 // the app's own files a page asked for, with what they were answered
 const files = (guard, match) => guard.log.filter(e => e.kind === 'app' && match.test(e.url)).map(e => [new URL(e.url, guard.origin).pathname, e.status]);
@@ -114,3 +115,122 @@ test('another pack on an open page: styles, tab, header and stubs follow, and th
   await page.evaluate(async () => { const { setPack } = await import('./js/frontend/brand/kodama.js'); await Promise.all([setPack('shadow-play'), setPack('test-pack'), setPack('shadow-play')]); });
   expect(await state()).toEqual(on('shadow-play'));
 });
+
+// ---- her pictures, and where she never is ----
+const art = page => page.locator('.kodama-art');
+const shows = async (page, pose, width) => {
+  await expect(art(page)).toHaveCount(1);
+  await expect(art(page)).toHaveAttribute('src', `packs/shadow-play/pose-${pose}.webp`);
+  await expect(art(page)).toHaveAttribute('alt', ''); // the text beside her says it
+  await loaded(art(page));
+  expect((await art(page).boundingBox()).width).toBe(width);
+};
+const LANTERN = [ID.lantern, ID.lantern2, ID.lanternMovie, ID.lantern3, ID.lanternSide, ID.lanternRecap];
+const LINE = `/line.html?id=${ID.lantern}`;
+
+test('a line loading: Kodama above what it says, in the place she keeps while her picture loads', async ({ signIn, world, context }) => {
+  const page = await signIn('guest');
+  let draw;
+  const go = new Promise(r => { draw = r; });
+  await context.route('**/pose-loading.webp', async route => { await go; await route.fallback(); });
+  const held = world.hold('anilist');
+  await page.goto(LINE, { waitUntil: 'commit' });
+  const says = page.locator('.loading p');
+  await expect(says).toBeVisible();
+  await held.arrived();
+  const before = await says.boundingBox();
+  draw();
+  await shows(page, 'loading', 400);
+  await page.evaluate(() => document.fonts.ready);
+  expect(Math.abs((await says.boundingBox()).y - before.y)).toBeLessThan(2);
+  held.release();
+  await settled(page);
+  await expect(art(page)).toHaveCount(0);
+});
+
+// who can turn out to be asked to log in sees the train instead: that is a sign-in screen
+for (const [account, path, her] of [['rider', 'tickets.html', 1], ['rider', 'rate.html', 1], ['reader', 'map.html', 1], ['reader', 'rate.html', 0], ['guest', 'map.html', 0], ['rider', 'pass.html', 0]]) {
+  test(`${path} loading for ${account}: ${her ? 'Kodama' : 'the train'}`, async ({ signIn }) => {
+    const page = await signIn(account);
+    // seen as the page is read, before any of the app runs: there may be nothing to wait for after that
+    await page.addInitScript(() => new MutationObserver((_, o) => {
+      if (!document.querySelector('.loading p')) return;
+      o.disconnect();
+      queueMicrotask(() => { globalThis.first = [document.querySelectorAll('.loading .kodama-loading').length, document.querySelectorAll('.loading .train').length]; }); // after the page's own observer
+    }).observe(document, { childList: true, subtree: true }));
+    await page.goto(`/${path}`);
+    expect(await page.evaluate(() => globalThis.first)).toEqual([her, 1 - her]);
+    await settled(page);
+  });
+}
+
+test('nothing here yet: Kodama sleeps under the message in an empty album or list', async ({ signIn }) => {
+  const page = await signIn('empty');
+  for (const [path, text] of [['tickets.html', 'No completed shows on your list yet.'], ['map.html', 'Your map has no lines yet.'], ['index.html', 'Start something from'], ['history.html', 'No activity on AniList yet.']]) {
+    await page.goto(`/${path}`);
+    await settled(page);
+    await shows(page, 'empty', 400);
+    await expect(page.locator('.empty', { has: art(page) })).toContainText(text);
+  }
+});
+
+test('Journey complete: under the last stop of a line ridden to its end, with its card', async ({ signIn, world }) => {
+  const page = await signIn('rider');
+  await page.goto(LINE);
+  await settled(page);
+  await expect(page.locator('#done')).toBeHidden();
+  // the last season has ended and the rider has seen all of it
+  Object.assign(world.shows.get(ID.lantern3), { status: 'FINISHED', airing: [] });
+  for (const id of LANTERN) world.accounts.rider.entries.set(id, { ...world.accounts.rider.entries.get(ID.lantern), id: 80000 + id, mediaId: id, media: world.shows.get(id), progress: world.shows.get(id).episodes });
+  await page.goto(`${LINE}&stops=local`);
+  await page.evaluate(() => sessionStorage.clear());
+  await page.reload();
+  await settled(page);
+  const done = page.getByRole('region', { name: 'Journey complete' });
+  await expect(done).toContainText(/You have ridden the whole line\. All 6 stops, \d+h( \d+m)?\./);
+  await shows(page, 'complete', 320);
+  const last = await page.locator('#stops > li.stop').last().boundingBox();
+  expect((await done.boundingBox()).y).toBeGreaterThan(last.y + last.height);
+  await done.getByRole('button', { name: 'Share card' }).click();
+  await expect(page.locator('.share-dialog [data-save]')).toBeVisible();
+});
+
+// The screens she never appears on, in every state they can be in: the header there has the name without her.
+const NEVER = [
+  ['signed out: My pass is sign-in', 'guest', 'pass.html', null],
+  ['signed out: Home asks you to connect', 'guest', 'index.html', null],
+  ['signed out: My map asks you to connect', 'guest', 'map.html', null],
+  ['signed out: the album asks you to connect', 'guest', 'tickets.html', null],
+  ['signed out: Rapid rating asks you to connect', 'guest', 'rate.html', null],
+  ['signed out: For you asks you to connect', 'guest', 'foryou.html', null],
+  ['signed out: History asks you to connect', 'guest', 'history.html', null],
+  ['signed out: the quiz asks you to connect', 'guest', 'quiz.html', null],
+  ['the backup sync account page', 'rider', 'sync.html', null],
+  ['a private list on My map', 'private', 'map.html', null],
+  ['AniList down: Home', 'rider', 'index.html', 'offline'],
+  ['AniList down: My pass', 'rider', 'pass.html', 'offline'],
+  ['AniList down: My map', 'rider', 'map.html', 'offline'],
+  ['AniList down: the album', 'rider', 'tickets.html', 'offline'],
+  ['AniList down: a line', 'guest', `line.html?id=${ID.lantern}`, 'offline'],
+  ['AniList failing: a line', 'guest', `line.html?id=${ID.lantern}`, 'fail'],
+  ['no such series', 'guest', 'line.html?q=nothing%20called%20this', null],
+];
+for (const [what, account, path, trouble] of NEVER) {
+  test(`never on an error, account or sign-in screen: ${what}`, async ({ signIn, world, guard }) => {
+    const page = await signIn(account);
+    if (trouble === 'offline') world.offline('anilist');
+    if (trouble === 'fail') world.fail('anilist', { status: 500 });
+    await page.goto(`/${path}`);
+    await settled(page);
+    await expect(page.locator('main')).not.toBeEmpty();
+    await expect(art(page)).toHaveCount(0);
+    for (const width of [1280, 390]) { // the name shows on a phone too, where the mark would be instead
+      await page.setViewportSize({ width, height: 800 });
+      await expect(page.locator('.brand .kodama-mark')).toBeHidden();
+      await expect(page.locator('.brand .kodama-word')).toBeVisible();
+    }
+    await expect(page.getByRole('link', { name: 'Animetro home' })).toBeVisible();
+    // she may be there while a page loads that then turns out to be an error; a sign-in screen never asks for her
+    if (account === 'guest' && !path.startsWith('line.html') || /pass|sync/.test(path)) expect(files(guard, /pose-/)).toEqual([]);
+  });
+}

@@ -20,6 +20,15 @@ export const cards = (): Promise<PackCards> => pack().cards();
 export const art = (pose: 'loading' | 'empty' | 'complete', extra = ''): string =>
   `<img class="kodama-art${extra ? ` ${extra}` : ''}" src="${packFile(`pose-${pose}.webp`)}" data-pack-file="pose-${pose}.webp" alt="" draggable="false">`;
 
+/**
+ * This is an error, account or sign-in screen: she never appears on one (docs/brand.md), so the header keeps only the
+ * name. Call it as the page becomes one, before or after the header is drawn. Some unit tests have no document.
+ */
+export function textOnly(): void {
+  const el = (globalThis as { document?: Partial<Document> }).document?.documentElement;
+  if (el) el.dataset['brand'] = 'text';
+}
+
 const sheets = (): HTMLLinkElement[] => [...document.querySelectorAll<HTMLLinkElement>('link[data-pack]')];
 function load(id: string): Promise<HTMLLinkElement | null> {
   return new Promise(res => {

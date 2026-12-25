@@ -12,5 +12,17 @@
   d.dataset['kodama'] = pack;
   document.write(`<link rel="stylesheet" href="packs/${pack}/pack.css" data-pack="${pack}">`);
   document.querySelectorAll('link[rel="icon"]').forEach(function (l) { l.setAttribute('href', (l.getAttribute('href') || '').replace('shadow-play', pack)); });
+  // Her picture takes the train's place where a page says who sees it: anyone, a rider, or only a rider who logged in. Anybody
+  // else is about to be asked to connect, and she isn't on those screens. Done as the page is read, so it never jumps.
+  const login = !!get('animetro.token'), waits = { anyone: true, rider: login || !!get('animetro.user'), login };
+  const reading = new MutationObserver(function () {
+    const train = document.querySelector('.loading[data-wait] .train');
+    if (!train) return;
+    reading.disconnect();
+    const who = train.closest<HTMLElement>('.loading')?.dataset['wait'];
+    if (who && waits[who as keyof typeof waits]) train.outerHTML = `<img class="kodama-art kodama-loading" src="packs/${pack}/pose-loading.webp" data-pack-file="pose-loading.webp" alt="" draggable="false">`;
+  });
+  reading.observe(d, { childList: true, subtree: true });
+  document.addEventListener('DOMContentLoaded', function () { reading.disconnect(); });
   if (location.protocol === 'animetro:') d.dataset['app'] = ''; // the Mac app: its window buttons sit over the header
 })(document.documentElement);

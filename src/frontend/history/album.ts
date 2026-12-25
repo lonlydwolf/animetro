@@ -12,7 +12,7 @@ import { cover, tint, nsfw } from '../shell/cards.js';
 import { fail } from '../shell/messages.js';
 import { ticketStubs, album, serial, ordinal, type NumberedStub } from '../../backend/history/index.js';
 import { stubCard, showCard } from '../sharing/share.js';
-import { pack } from '../brand/kodama.js';
+import { art, pack, textOnly } from '../brand/kodama.js';
 
 header();
 const page = $('#page');
@@ -23,6 +23,7 @@ let newest: NumberedStub | undefined; // the first stub on the page: Kodama is o
 async function boot(): Promise<void> {
   const user = await me();
   if (!user) {
+    textOnly();
     page.innerHTML = `<section class="fy-hero"><h1>Ticket stubs</h1>
       <p class="hint" style="font-size:1rem;max-width:56ch">Every show you finish becomes a ticket stub you can keep and share, sorted by the year you arrived. Connect AniList (a username is enough) to punch yours.</p>
       <a class="btn" href="pass.html">Connect AniList</a></section>`;
@@ -59,7 +60,7 @@ function render(user: Rider, list: NumberedStub[]): void {
         <span class="hint" style="margin:0">${g.stubs.length} ${g.stubs.length === 1 ? 'stub' : 'stubs'}${g.minutes ? ` · ${minutes(g.minutes)} ridden` : ''}${g.year == null ? ' · AniList has no finish date for these' : ''}</span></div>
       <div class="stubs">${g.stubs.slice(0, FIRST).map(stub).join('')}</div>
       ${g.stubs.length > FIRST ? `<div class="more"><button class="btn ghost" type="button" data-more="${g.year ?? ''}">Show all ${g.stubs.length}</button></div>` : ''}
-    </section>`).join('') || `<section><p class="empty">No completed shows on your list yet. Finish one and its stub turns up here.</p></section>`}`;
+    </section>`).join('') || `<section><p class="empty">No completed shows on your list yet. Finish one and its stub turns up here.${art('empty', 'kodama-empty')}</p></section>`}`;
 
   page.addEventListener('click', e => {
     const share = closest(e, '[data-share]');

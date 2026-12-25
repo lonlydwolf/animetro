@@ -3,6 +3,7 @@ import { title } from '../../backend/integrations/anilist/media.js';
 import { prefs } from '../shell/prefs.js';
 import { inApp } from '../../platform/host.js';
 import { header } from '../shell/header.js';
+import { art } from '../brand/kodama.js';
 import { $, $maybe, qs, closest } from '../shell/dom.js';
 import { esc, safeUrl } from '../shell/escape.js';
 import { FORMAT, statusLabel, minutes, countdown } from '../shell/labels.js';
@@ -124,6 +125,13 @@ function render(): void {
     ${notes ? `<p class="summary-note">${esc(notes)}</p>` : ''}`;
   const { first, last } = it.years ?? {};
   $('#years').textContent = `Watch order${it.years ? `, ${first}${last && last !== first ? ` to ${last}` : ''}` : ''}`;
+
+  // the whole line, ridden to its end
+  $('#done').hidden = it.capped || !it.stops.length || !it.stops.every(x => x.card === 'done');
+  if (!$('#done').hidden) $('#done').innerHTML = `${art('complete')}
+    <div><h2 id="done-h">Journey complete</h2>
+      <p>You have ridden the whole line. ${it.count.stops === 1 ? '1 stop' : `All ${total.stops.n} stops`}, ${q(total.ride.q)}${total.ride.n}.</p>
+      <button class="btn" type="button" data-card>Share card</button></div>`;
 
   $('#arrive').innerHTML = arrival(it);
   $('#perday-val').textContent = String(view.perDay);
@@ -375,7 +383,7 @@ document.addEventListener('click', e => {
   const add = closest(e, '[data-plan]');
   if (add) void plan([Number(add.dataset['plan'])]);
   if (closest(e, '[data-recheck]')) void check();
-  if (closest(e, '#card')) shareCard();
+  if (closest(e, '#card, [data-card]')) shareCard();
   if (closest(e, '#share') && data) {
     // an animetro:// link only opens in the app, so the app shares the AniList page instead
     const link = inApp ? `https://anilist.co/anime/${data.anchor.id}` : location.href;

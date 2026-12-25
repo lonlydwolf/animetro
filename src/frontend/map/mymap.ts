@@ -3,6 +3,7 @@ import { me } from '../../backend/account/index.js';
 import { title } from '../../backend/integrations/anilist/media.js';
 import { prefs } from '../shell/prefs.js';
 import { header } from '../shell/header.js';
+import { art, textOnly } from '../brand/kodama.js';
 import { $, $maybe, closest, qs } from '../shell/dom.js';
 import { esc, safeUrl } from '../shell/escape.js';
 import { STATUS, count, plural } from '../shell/labels.js';
@@ -37,6 +38,7 @@ const statusOf = (e: unknown) => (e as { status?: number } | null)?.status;
 async function boot(): Promise<void> {
   const user = await me();
   if (!user) {
+    textOnly();
     page.innerHTML = `<section class="fy-hero"><h1>Your metro map</h1>
       <p class="hint" style="font-size:1rem;max-width:56ch">Every franchise you've watched, drawn as a metro line. Connect AniList (a username is enough) to draw yours.</p>
       <a class="btn" href="pass.html">Connect AniList</a></section>`;
@@ -323,7 +325,7 @@ function draw(): void {
     return;
   }
   const multi = own.filter(l => l.total > 1 && keep(l)), single = own.filter(l => l.total === 1 && keep(l));
-  el.innerHTML = districts(multi).map(dist => district(dist, width)).join('') + locals(single) || '<p class="empty">No lines match this filter.</p>';
+  el.innerHTML = districts(multi).map(dist => district(dist, width)).join('') + locals(single) || `<p class="empty">${own.length ? 'No lines match this filter.' : `Your map has no lines yet. Start or finish a show and its line turns up here.${art('empty', 'kodama-empty')}`}</p>`;
 }
 
 const district = <L extends Line>(dist: District<L>, width: number, opts?: (l: L) => LineLook) => `

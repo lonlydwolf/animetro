@@ -2,6 +2,8 @@
 [data-kodama] .brand .kodama-mark { width: 36px; height: 36px; display: block; }
 [data-kodama] .brand .kodama-word { height: var(--word, 27px); width: auto; display: block; }
 @media (max-width: 900px) { [data-kodama] .brand .kodama-word { display: none; } }
+/* error, account and sign-in screens: the name without her */
+[data-brand="text"] .brand .kodama-mark { display: none; } [data-kodama][data-brand="text"] .brand .kodama-word { display: block; }
 /* pictures around the app */
 .kodama-art { display: block; max-width: 100%; height: auto; margin: 0 auto; border-radius: 6px; }
 .kodama-loading { width: 400px; margin-bottom: 20px; }

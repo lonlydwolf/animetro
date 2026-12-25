@@ -15,7 +15,7 @@
 </head>
 <body>
   <main>
-    <div id="loading" class="loading">
+    <div id="loading" class="loading" data-wait="anyone">
       <div class="train" aria-hidden="true"><i></i><i></i><i></i></div>
       <p>Mapping the line…</p>
       <small id="found"></small>
@@ -70,7 +70,10 @@
           </div>
         </aside>
 
-        <ol id="stops" class="line"></ol>
+        <div>
+          <ol id="stops" class="line"></ol>
+          <section id="done" class="kodama-done" aria-labelledby="done-h" hidden></section>
+        </div>
       </div>
     </div>
   </main>

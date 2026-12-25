@@ -1,6 +1,7 @@
 /* Shadow Play: black card, a lit screen, and light coming through every cut. */
 @font-face { font-family: "Zen Antique"; font-weight: 400 900; font-display: swap; src: url(title.woff) format("woff"); unicode-range: U+0020-024F, U+2010-203A, U+20AC, U+2122; }
 [data-kodama="shadow-play"] { --kodama-mark: url(mark.svg); --kodama-title: "Zen Antique", "Zen Kaku Gothic New", sans-serif; --word: 28px; }
+[data-kodama="shadow-play"] .kodama-loading { aspect-ratio: auto 960 / 664; }
 [data-kodama="shadow-play"] .stubs { gap: 44px 24px; margin-top: 34px; }
 [data-kodama="shadow-play"] .stub { --print: #0c0716; --faint: #3a2a55; --serial: #a80f55; --paper: #fff3e2; --line: color-mix(in srgb, var(--cover) 78%, #3a1f7a); color: #0c0716; filter: drop-shadow(1px 1px 0 #5b4488) drop-shadow(1px 2px 0 #241545) drop-shadow(0 0 15px #ff3d9a3d) drop-shadow(0 0 15px #1fe0d02e); }
 [data-kodama="shadow-play"] .stub-paper { border-radius: 6px; border: 1.5px solid #0000; background: linear-gradient(#150b2b, #0c0716) padding-box, linear-gradient(90deg, #ff8fc0 55%, #7df3e0 80%) border-box; }

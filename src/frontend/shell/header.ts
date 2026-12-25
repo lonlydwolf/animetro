@@ -30,6 +30,7 @@ export function header(): void {
   const page = location.pathname.split('/').pop() || 'index.html';
   const el = document.createElement('header');
   el.className = 'top';
+  // Ko D. Ama · a lonlydwolf line
   el.innerHTML = `
     <a class="brand" href="index.html" aria-label="Animetro home">
       <img class="kodama-mark" alt=""><img class="kodama-word" alt="Animetro">

@@ -10,6 +10,7 @@ import { me, identity, type Identity } from '../../backend/account/index.js';
 import { title } from '../../backend/integrations/anilist/media.js';
 import { prefs } from '../shell/prefs.js';
 import { header } from '../shell/header.js';
+import { textOnly } from '../brand/kodama.js';
 import { $, closest } from '../shell/dom.js';
 import { esc } from '../shell/escape.js';
 import { FORMAT, plural } from '../shell/labels.js';
@@ -89,6 +90,7 @@ const busy = (): void => reportSavesInFlight(pending);
 async function boot(): Promise<void> {
   const user = await me();
   if (!user || !user.canWrite) {
+    textOnly();
     page.innerHTML = `<section class="fy-hero"><h1>Rapid rating</h1>
       <p class="hint" style="font-size:1rem;max-width:56ch">Score every show you've finished but never rated, one keypress each. ${user
         ? 'Saving scores needs you logged in with AniList; a username alone can only read your list.'

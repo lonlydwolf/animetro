@@ -3,6 +3,7 @@ import { me, identity, clientId, setClientId, loginUrl, useUsername, logout, bui
 import { title } from '../../backend/integrations/anilist/media.js';
 import { prefs } from '../shell/prefs.js';
 import { header } from '../shell/header.js';
+import { textOnly } from '../brand/kodama.js';
 import { $, $maybe, closest } from '../shell/dom.js';
 import { esc, safeUrl, safeColor } from '../shell/escape.js';
 import { cover, tint, nsfw } from '../shell/cards.js';
@@ -293,6 +294,7 @@ async function pick(user: Rider, total: number): Promise<void> {
 }
 
 function connect(): void {
+  textOnly();
   // where AniList must send a rider's own client back to: this page (the Mac app and a configured site log in with
   // their own client, so they never show this setup)
   const redirect = location.origin + location.pathname;
@@ -396,6 +398,7 @@ function livery(): void {
 // My pass is where you fix your connection, so an error here never takes away the way out:
 // Try again, or Disconnect and start over.
 function stuck(err: unknown): void {
+  textOnly();
   page.innerHTML = `<section class="fy-hero"><h1>My pass</h1>
     <p class="hint" style="font-size:1rem;max-width:60ch" role="alert">${esc(message(err))}</p>
     <p style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn" id="retry">Try again</button><button class="btn ghost" id="logout">Disconnect</button></p></section>`;

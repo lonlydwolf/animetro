@@ -5,6 +5,7 @@ import type { Rider } from '../../backend/integrations/anilist/types.js';
 import { me } from '../../backend/account/index.js';
 import { prefs } from '../shell/prefs.js';
 import { header } from '../shell/header.js';
+import { art, textOnly } from '../brand/kodama.js';
 import { $, $maybe, closest } from '../shell/dom.js';
 import { esc, safeUrl, safeColor } from '../shell/escape.js';
 import { nsfw } from '../shell/cards.js';
@@ -45,6 +46,7 @@ const foot = () => `<p class="hint quiz-foot">Openings from <a href="https://ani
 async function boot(): Promise<void> {
   user = await me();
   if (!user) {
+    textOnly();
     box.innerHTML = hero(`<div class="quiz-card quiz-gate"><p>The quiz is built from your own AniList list: everything you've started or finished. Connect AniList on My pass first. A username is enough.</p>
       <p class="quiz-actions"><a class="btn" href="pass.html">Connect AniList</a></p></div>`, 'Ten openings from shows you’ve watched. Can you name them?');
     return;
@@ -409,7 +411,7 @@ document.addEventListener('keydown', e => {
 });
 
 function switchedOn(): void {
-  box.innerHTML = '<div class="loading"><div class="train" aria-hidden="true"><i></i><i></i><i></i></div><p>Loading your list…</p></div>';
+  box.innerHTML = `<div class="loading">${art('loading', 'kodama-loading')}<p>Loading your list…</p></div>`;
   loadPool().then(ready, (err: unknown) => fail(box, err));
 }
 // Switched in another tab: off stops the clip and drops every queued one; on picks up from the "it's off" screen.
