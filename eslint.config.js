@@ -56,7 +56,7 @@ const layer = (files, patterns, syntax = [BRIDGE_ONLY]) => ({
 });
 
 export default defineConfig([
-  { ignores: ['build/', 'node_modules/', 'web/js/', '.playwright/'] },
+  { ignores: ['build/', 'node_modules/', 'web/js/', '.playwright/', 'docs/brand/source/'] }, // the last: the drawing kit the packs came from, kept as it was made
   js.configs.recommended,
   // Empty catches are deliberate: storage and audio can be refused (private windows, blocked cookies) and the app carries on.
   { rules: { 'no-empty': ['error', { allowEmptyCatch: true }] } },
