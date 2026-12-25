@@ -3,7 +3,7 @@
 import type { CardStop, G, LineCardData, PassCardData, StampData, StampInk, StubCardData, YearCardData } from './types.js';
 import {
   W, H, F, YEAR_JP, YEAR_TITLE, again, apart, arcText, art, busiestText, clip, cover, daysNote, disc, districtsText, drop, facts, fill, fonts, foot, glow, hereOf, kda, kindOf,
-  line1, linear, lineNote, lively, mix, nextText, noCover, pic, pointsText, poly, radial, reads, rect, rgba, rng, rode, scoreSize, sheet, shown, soft, stampDate, stampRow, stampTop,
+  line1, linear, lineNote, lively, mix, nextText, noCover, pic, pointsText, poly, radial, reads, rect, rgba, rng, rode, scoreSize, sheet, shown, soft, stampDate, soonRing, stampRow, stampTop,
   stampsText, three, ticketNote, tidy, title, txt, wide, yearStats, type Fill, type Point,
 } from './common.js';
 
@@ -223,12 +223,13 @@ export async function line(data: LineCardData): Promise<HTMLCanvasElement> {
   const k = few ? .66 : .5;
   train(g, Math.max(428 * k + 20, hx - (few ? 26 : 14)), ground - 8 * k, k, 2);
 
-  // a lamp on every pole, lit when you've ridden there
+  // a lamp on every pole, lit when you've ridden there; on a line of many stops, one that isn't out yet is only an outline
   const lamp = (p: CardStop): string => (p.state === 'here' ? '#ff5fae' : rode(p) ? '#fff6d8' : '#4b3a72');
   l.stops.forEach((p, i) => {
     const X = at(i), Y = wire + (few ? 34 : 18), r = few ? 13 : 7;
     if (rode(p)) glow(g, X, Y, r * 4.8, r * 4.8, '#ffdc8c', few ? .85 : .45);
-    disc(g, X, Y, r * 1.5, BLACK); disc(g, X, Y, r, lamp(p));
+    disc(g, X, Y, r * 1.5, BLACK);
+    if (p.state === 'soon' && !few) soonRing(g, X, Y, 6, 2, '#a897d2', .6); else disc(g, X, Y, r, lamp(p));
   });
   if (cat) { const z = .285, w = 860 * z; g.drawImage(cat, Math.max(24, Math.min(hx - w * .52, W - w - 20)), wire - 596 * z + 3, w, 630 * z); }
 
@@ -236,7 +237,7 @@ export async function line(data: LineCardData): Promise<HTMLCanvasElement> {
   const names = l.stops.flatMap((p, i) => {
     if (!shown(l, i)) return [];
     const on = rode(p), you = p.state === 'here', end = !few && i === n - 1, x = at(i) + (end ? 12 : -12);
-    const label = you ? `${few && p.kind ? `${p.kind}  ` : ''}You are here` : few ? kindOf(p, i) : p.state === 'soon' ? 'Coming soon' : `Stop ${i + 1}`;
+    const label = you ? `${few && p.kind ? `${p.kind}  ` : ''}You are here` : few ? kindOf(p, i) : `Stop ${i + 1}${p.state === 'soon' ? ', coming soon' : ''}`;
     const room = few ? Math.min(420, W - x - 46, (x1 - x0) / Math.max(1, n - 1) - 18) : 330;
     const style = { weight: 900, lh: 1.14, step: .5, align: end ? 'right' : 'left' } as const, color = on ? LIT : end ? '#d8caf5' : '#cdbdf0';
     const own = (dry = false, X = x) => (end ? title(g, p.name, FT, X, ground + 60 - 22 * .88, room, 74, 22, 13.5, color, { ...style, dry }) : title(g, p.name, FT, X, ground + 38, room, 76, 24, 13.5, color, { ...style, dry }));

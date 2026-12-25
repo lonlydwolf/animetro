@@ -154,3 +154,29 @@ test('the three names of a long line never touch, wherever you are on it', async
     }
   }
 });
+
+test('a long line\'s card tells a stop that isn\'t out yet from one still to ride, named or not', async ({ signIn }) => {
+  const page = await signIn('rider');
+  await page.goto('/line.html');
+  await settled(page);
+  const cards = await page.evaluate(async () => {
+    const { line } = await import('/js/frontend/brand/cards/shadow-play.js');
+    const P = CanvasRenderingContext2D.prototype, { arc, stroke, fillText } = P, out = [];
+    let at = 0;
+    P.arc = function (x, ...a) { at = Math.round(x); return arc.call(this, x, ...a); };
+    P.stroke = function (...a) { if (this.getLineDash().length) out.at(-1).rings.push(at); return stroke.apply(this, a); };
+    P.fillText = function (t, ...a) { out.at(-1).words.push(t); return fillText.call(this, t, ...a); };
+    for (const [n, soon] of [[9, []], [9, [6]], [9, [7]], [9, [6, 8]], [5, [4]]]) {
+      out.push({ rings: [], words: [] });
+      await line({ name: 'Lighthouse', color: '#4db6ac', banner: null, facts: [], progress: 40, rider: 'test_rider',
+        stops: Array.from({ length: n }, (_, i) => ({ name: `Season ${i + 1}`, state: soon.includes(i) ? 'soon' : i < 2 ? 'done' : i === 2 ? 'here' : 'todo' })) });
+    }
+    Object.assign(P, { arc, stroke, fillText });
+    return out;
+  });
+  expect(cards.map(c => c.rings.length)).toEqual([0, 1, 1, 2, 0]);
+  expect(cards[2].rings[0]).toBeGreaterThan(cards[1].rings[0]);
+  expect(cards[0].words).toContain('Stop 9');
+  expect(cards[3].words).toContain('Stop 9, coming soon');
+  expect(cards[4].words).toContain('Coming soon'); // a short line names every stop, and says so in words
+});

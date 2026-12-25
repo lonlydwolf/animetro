@@ -61,7 +61,7 @@ tab icon, header and pictures follow by themselves, and a page that drew somethi
 - A `url()` in a custom property is looked for beside the stylesheet that *uses* it. So each `pack.css` sets the
   `mask-image` of `.stub-mark::after` itself; in `shared.css` it would ask for `/packs/mark.svg`.
 - Give `.kodama-loading` the picture's `aspect-ratio`, so what is under it doesn't jump when it arrives.
-- An album can hold hundreds of stubs, so those off screen aren't drawn, and what sticks out of a stub is cut off 80 px
+- An album can hold hundreds of stubs, so those far off screen aren't drawn, and what sticks out of a stub is cut off 80 px
   above and below it and 48 px beside it. That room is part of `.stub`'s own box (not the newest one's), so place a
   pseudo-element from there.
 - Keep a stub cheap to draw. One or two plain `drop-shadow`s on `.stub` are fine; four made Safari stutter, and so did a
@@ -84,7 +84,8 @@ don't follow the livery.
 - **Three long names.** When those three would touch, all of them get the same smaller size and at most three lines, the
   first stays at the left end and the last at the right end, and yours goes as near its stop as it can, 16 px from the
   others at least. When they fit, nothing changes.
-- A stop drops the name of its series, and one that isn't out says **Coming soon**.
+- A stop drops the name of its series, and one that isn't out says **Coming soon**. On a longer line, where most names
+  aren't written, its mark is a dashed ring too (`soonRing()`).
 - Stub numbers read `KDA-0214`. The number is the rider's nth completed show and never changes with the pack.
 
 ## Icons
