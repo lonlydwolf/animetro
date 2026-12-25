@@ -29,6 +29,15 @@ test('up to 8 stops are all named; a longer line names its ends and where you ar
   assert.deepEqual(named(line(['done', 'done', 'here', ...Array(7).fill('todo')])), [0, 2, 9]);
 });
 
+test('names that share a row stay in order, apart and inside it, and only move when they touch', () => {
+  assert.deepEqual(c.shares([100, 200, 300], 700), [100, 200, 300]);
+  assert.deepEqual(c.shares([100, 400, 500], 700), [100, 300, 300]);
+  const at = (...labels) => c.apart(labels.map(([x, w]) => ({ x, w })), 0, 1000, 20);
+  assert.deepEqual(at([0, 300], [400, 200], [700, 300]), [0, 400, 700]);
+  assert.deepEqual(at([0, 300], [40, 200], [700, 300]), [0, 320, 700], 'near the first');
+  assert.deepEqual(at([0, 300], [900, 300], [700, 300]), [0, 380, 700], 'near the last');
+});
+
 test('a stop drops the name of its series, and one not out yet says so', () => {
   const l = c.tidy(line(['done', 'soon'], { stops: [{ name: 'Kumo', state: 'done' }, { name: 'Kumo: The Weather Station', state: 'soon', kind: 'Movie' }] }));
   assert.deepEqual(l.stops.map(p => p.name), ['Kumo', 'The Weather Station']);

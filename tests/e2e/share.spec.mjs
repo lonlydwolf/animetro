@@ -129,3 +129,28 @@ test('a watch order\'s card is complete only when every stop is ridden, and draw
   expect(await lineOf(page, ['done', 'done', 'done'], 100)).toEqual({ lamps: ['ridden', 'ridden', 'ridden'], places: 3, note: says(100), soon: false });
   expect(await lineOf(page, ['done'], 100), 'no station that isn\'t on the line').toEqual({ lamps: ['ridden'], places: 1, note: says(100), soon: false });
 });
+
+// Only its ends and your stop are named on a line of more than 8 stops, whose poles can be closer than their names are wide
+// (docs/brand.md, "Three long names").
+test('the three names of a long line never touch, wherever you are on it', async ({ signIn }) => {
+  const page = await signIn('rider');
+  await watchCards(page);
+  await page.goto('/line.html');
+  await settled(page);
+  for (const [stops, here, long] of [[20, 1, true], [12, 6, true], [20, 18, true], [20, 19, true], [9, 1, false], [20, 18, false]]) {
+    const { texts } = await page.evaluate(async ([stops, here, long]) => {
+      const { line } = await import('/js/frontend/brand/cards/shadow-play.js');
+      const name = i => (long ? `The Apprentice Lighthouse Keeper Who Was Reborn as the Last Tram Driver, Part ${i + 1}` : `Season ${i + 1}`);
+      await line({ name: 'Lighthouse', color: '#4db6ac', banner: null, facts: [], progress: 40, rider: 'test_rider',
+        stops: Array.from({ length: stops }, (_, i) => ({ name: name(i), state: i < here ? 'done' : i === here ? 'here' : 'todo' })) });
+      return window.__cards.at(-1);
+    }, [stops, here, long]);
+    const row = texts.filter(t => t.y > 480 && t.y < 600), at = `${stops} stops, at ${here + 1}`;
+    for (const n of new Set([1, here + 1, stops])) expect(row.map(t => t.t).join(' '), at).toContain(long ? `Part ${n}` : `Season ${n}`);
+    for (const t of row) {
+      expect(t.left, `${at}: "${t.t}"`).toBeGreaterThanOrEqual(75.5);
+      expect(t.right, `${at}: "${t.t}"`).toBeLessThanOrEqual(1124.5);
+      for (const u of row) if (u !== t && Math.abs(u.y - t.y) < 12) expect(t.right + 15.5 < u.left || u.right + 15.5 < t.left, `${at}: "${t.t}" and "${u.t}"`).toBe(true);
+    }
+  }
+});

@@ -14,12 +14,12 @@ export const watchCards = page => page.route('**/js/frontend/brand/cards/shadow-
       const texts = [];
       P.fillText = function (t, x, y, ...rest) {
         const m = this.getTransform(), w = this.measureText(t).width, at = this.textAlign, left = at === 'right' ? x - w : at === 'center' ? x - w / 2 : x;
-        texts.push({ t: String(t), right: m.transformPoint({ x: left + w, y }).x / 2 });
+        texts.push({ t: String(t), left: m.transformPoint({ x: left, y }).x / 2, right: m.transformPoint({ x: left + w, y }).x / 2, y: m.transformPoint({ x: left, y }).y / 2 });
         return fillText.call(this, t, x, y, ...rest);
       };
       try { return await real[card](data); } finally { P.fillText = fillText; (window.__cards ??= []).push({ card, data: structuredClone(data), texts }); }
     };
     export const ticket = watch('ticket'), line = watch('line'), pass = watch('pass'), year = watch('year');`,
 }));
-/** The last card made: { card, data, texts: [{ t, right }] }; right is where a text ends, in the drawing it is part of. */
+/** The last card made: { card, data, texts: [{ t, left, right, y }] }: where each text starts and ends, in the drawing it is part of. */
 export const lastCard = page => page.evaluate(() => window.__cards?.at(-1));

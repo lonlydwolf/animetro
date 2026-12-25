@@ -219,16 +219,16 @@ function cutTo(g: G, text: string, w: number): string {
   return t.join('').trimEnd() + '…';
 }
 
-interface TitleStyle { lh?: number; weight?: number | ''; stroke?: number; valign?: 'top' | 'mid'; align?: Align; step?: number; dry?: boolean }
+interface TitleStyle { lh?: number; weight?: number | ''; stroke?: number; valign?: 'top' | 'mid'; align?: Align; step?: number; dry?: boolean; most?: number }
 export interface TitleBox { size: number; bottom: number; lines: number; cut: boolean; width: number }
 /** The largest size, from max down to min, at which the whole title fits its box. It's only cut when even the smallest
- *  can't hold it. dry measures without drawing. */
+ *  can't hold it. most caps the lines. dry measures without drawing. */
 export function title(g: G, text: string, face: string, x: number, top: number, w: number, h: number, max: number, min: number, color: Fill,
-  { lh = 1.16, weight = '', stroke = 0, valign = 'top', align = 'left', step = 1, dry = false }: TitleStyle = {}): TitleBox {
+  { lh = 1.16, weight = '', stroke = 0, valign = 'top', align = 'left', step = 1, dry = false, most = Infinity }: TitleStyle = {}): TitleBox {
   const fit = (px: number) => {
     g.font = `${weight} ${px}px ${face}`;
     const [lines, broke] = wrap(g, text, w);
-    return { lines, broke, room: Math.max(1, Math.floor((h + px * (lh - 1)) / (px * lh))) };
+    return { lines, broke, room: Math.max(1, Math.min(most, Math.floor((h + px * (lh - 1)) / (px * lh)))) };
   };
   let size = max, at = fit(size);
   while (size > min && (at.lines.length > at.room || at.broke)) { size = Math.max(min, size - step); at = fit(size); }
@@ -400,6 +400,27 @@ export const kindOf = (p: CardStop, i: number): string => (p.state === 'soon' ? 
 export const rode = (p: CardStop): boolean => p.state === 'done' || p.state === 'here';
 /** Whether a stop's name is written: a line of more than 8 names its ends and where you are. */
 export const shown = (l: LineCardData, i: number): boolean => l.stops.length <= 8 || i === 0 || i === l.stops.length - 1 || i === hereOf(l);
+/** Widths for labels that share a row: each keeps its own if they all fit in total, else the widest are cut to an equal share. */
+export function shares(widths: readonly number[], total: number): number[] {
+  let left = total, n = widths.length, cap = Infinity;
+  for (const w of [...widths].sort((a, b) => a - b)) {
+    if (w > left / n) { cap = left / n; break; }
+    left -= w; n--;
+  }
+  return widths.map(w => Math.min(w, cap));
+}
+/** Left edges for labels that would like to start at x: in order, at least gap apart, and between x0 and x1 when they fit there. */
+export function apart(labels: readonly { x: number; w: number }[], x0: number, x1: number, gap = 16): number[] {
+  const out: number[] = [];
+  let edge = x0;
+  for (const { x, w } of labels) { const X = Math.max(x, edge); out.push(X); edge = X + w + gap; }
+  edge = x1;
+  return labels.map((_, i) => labels.length - 1 - i).map(i => { // from the last one back
+    const w = labels[i]?.w ?? 0, X = Math.min(out[i] ?? x0, edge - w);
+    edge = X - gap;
+    return X;
+  }).reverse();
+}
 export const facts = (l: LineCardData): string => l.facts.join('   ');
 
 // ---- pass ----

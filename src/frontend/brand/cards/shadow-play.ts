@@ -2,7 +2,7 @@
 // the way of the light.
 import type { CardStop, G, LineCardData, PassCardData, StampData, StampInk, StubCardData, YearCardData } from './types.js';
 import {
-  W, H, F, YEAR_JP, YEAR_TITLE, again, arcText, art, busiestText, clip, cover, daysNote, disc, districtsText, drop, facts, fill, fonts, foot, glow, hereOf, kda, kindOf,
+  W, H, F, YEAR_JP, YEAR_TITLE, again, apart, arcText, art, busiestText, clip, cover, daysNote, disc, districtsText, drop, facts, fill, fonts, foot, glow, hereOf, kda, kindOf,
   line1, linear, lineNote, lively, mix, nextText, noCover, pic, pointsText, poly, radial, reads, rect, rgba, rng, rode, scoreSize, sheet, shown, soft, stampDate, stampRow, stampTop,
   stampsText, three, ticketNote, tidy, title, txt, wide, yearStats, type Fill, type Point,
 } from './common.js';
@@ -232,16 +232,27 @@ export async function line(data: LineCardData): Promise<HTMLCanvasElement> {
   });
   if (cat) { const z = .285, w = 860 * z; g.drawImage(cat, Math.max(24, Math.min(hx - w * .52, W - w - 20)), wire - 596 * z + 3, w, 630 * z); }
 
-  // names are cut out of the black and lit from behind
-  l.stops.forEach((p, i) => {
-    if (!shown(l, i)) return;
-    const X = at(i), on = rode(p), you = p.state === 'here', end = !few && i === n - 1; // the last name of a long line ends at its pole
+  // names are cut out of the black and lit from behind; the last one of a long line ends at its pole
+  const names = l.stops.flatMap((p, i) => {
+    if (!shown(l, i)) return [];
+    const on = rode(p), you = p.state === 'here', end = !few && i === n - 1, x = at(i) + (end ? 12 : -12);
     const label = you ? `${few && p.kind ? `${p.kind}  ` : ''}You are here` : few ? kindOf(p, i) : p.state === 'soon' ? 'Coming soon' : `Stop ${i + 1}`;
+    const room = few ? Math.min(420, W - x - 46, (x1 - x0) / Math.max(1, n - 1) - 18) : 330;
+    const style = { weight: 900, lh: 1.14, step: .5, align: end ? 'right' : 'left' } as const, color = on ? LIT : end ? '#d8caf5' : '#cdbdf0';
+    const own = (dry = false, X = x) => (end ? title(g, p.name, FT, X, ground + 60 - 22 * .88, room, 74, 22, 13.5, color, { ...style, dry }) : title(g, p.name, FT, X, ground + 38, room, 76, 24, 13.5, color, { ...style, dry }));
+    const even = (max: number, min: number, dry = false, X = x) => title(g, p.name, FT, X, ground + 38, room, 76, max, min, color, { ...style, step: 1, most: 3, dry });
+    return [{ x, on, you, end, own, even, wide: (w: number) => Math.max(w, wide(g, label, b7(14))), label }];
+  });
+  // When three names would touch, they share one size, and yours moves to the nearest place with room.
+  const place = (width: (p: (typeof names)[number]) => number) => names.map(p => { const w = p.wide(width(p)); return { x: p.end ? p.x - w : p.x, w }; });
+  const crowded = !few && place(p => p.own(true).width).some((p, i, all) => { const next = all[i + 1]; return next && p.x + p.w + 16 > next.x; });
+  const size = crowded ? Math.min(...names.map(p => p.even(22, 13, true).size)) : 0;
+  const spots = crowded ? place(p => p.even(size, size, true).width) : [], left = apart(spots, x0 - 12, x1 + 12);
+  names.forEach(({ x, on, you, end, own, even, label }, i) => {
+    const X = end ? x : left[i] ?? x;
     g.save(); if (on) { g.shadowColor = '#ff9a6a'; g.shadowBlur = 12; }
-    txt(g, label, end ? X + 12 : X - 12, ground + 32, b7(14), you ? '#ff9ccb' : DIM, end ? 'right' : 'left');
-    const room = few ? Math.min(420, W - X - 34, (x1 - x0) / Math.max(1, n - 1) - 18) : 330;
-    if (end) title(g, p.name, FT, X + 12, ground + 60 - 22 * .88, room, 74, 22, 13.5, on ? LIT : '#d8caf5', { weight: 900, lh: 1.14, step: .5, align: 'right' });
-    else title(g, p.name, FT, X - 12, ground + 38, room, 76, 24, 13.5, on ? LIT : '#cdbdf0', { weight: 900, lh: 1.14, step: .5 });
+    txt(g, label, X, ground + 32, b7(14), you ? '#ff9ccb' : DIM, end ? 'right' : 'left');
+    if (crowded) even(size, size, false, X); else own(false, X);
     g.restore();
   });
   signature(g, lineNote(l), mark);
