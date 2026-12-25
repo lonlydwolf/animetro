@@ -280,10 +280,12 @@ test('Journey complete: under the last stop of a line ridden to its end, with it
   // beside the planner too, where the column is narrow, the words and the button have room
   for (const width of [901, 1000, 1121, 700, 390, 320]) {
     await page.setViewportSize({ width, height: 800 });
-    const [panel, words, button] = await Promise.all([done, done.locator('p'), done.getByRole('button')].map(l => l.boundingBox()));
-    expect(words.width, `${width}`).toBeGreaterThan(180);
-    for (const b of [words, button]) expect(b.x + b.width, `${width}`).toBeLessThanOrEqual(panel.x + panel.width);
-    expect(panel.x + panel.width, `${width}`).toBeLessThanOrEqual(width);
+    await expect(async () => { // Chromium can apply one stylesheet's width rules a frame before the other's
+      const [panel, words, button] = await Promise.all([done, done.locator('p'), done.getByRole('button')].map(l => l.boundingBox()));
+      expect(words.width, `${width}`).toBeGreaterThan(180);
+      for (const b of [words, button]) expect(b.x + b.width, `${width}`).toBeLessThanOrEqual(panel.x + panel.width);
+      expect(panel.x + panel.width, `${width}`).toBeLessThanOrEqual(width);
+    }).toPass({ timeout: 3000 });
   }
   await done.getByRole('button', { name: 'Share card' }).click();
   await expect(page.locator('.share-dialog [data-save]')).toBeVisible();
