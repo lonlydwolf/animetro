@@ -4,6 +4,8 @@ All notable changes to Animetro. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-27
+
 ### Added
 - **Kodama**, a cat in a conductor's cap, in her first look, **Shadow Play**. She's in the header, on your ticket stubs and share cards, on a page while it loads and in a list with nothing on it yet. She isn't on error, account or sign-in screens.
 - **Choose your Kodama** on My pass, once you're signed in: besides **Shadow Play** she comes in **Signal**, **Night Network** and **Paper Lantern**. Each changes the header, the pictures around the app, your ticket stubs and your share cards, at once and in this browser, and shows an example ticket and watch order. Your livery stays as it is, and a button switches to the one that matches. The app icon is always Shadow Play.
@@ -213,7 +215,8 @@ All notable changes to Animetro. The format follows [Keep a Changelog](https://k
 ### Added
 - First version: franchise watch orders as train lines, search, details, Explore, Departures, Gacha and My pass.
 
-[Unreleased]: https://github.com/lonlydwolf/animetro/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/lonlydwolf/animetro/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/lonlydwolf/animetro/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/lonlydwolf/animetro/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/lonlydwolf/animetro/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/lonlydwolf/animetro/compare/v1.0.1...v1.1.0

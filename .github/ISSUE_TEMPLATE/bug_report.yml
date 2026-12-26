@@ -48,7 +48,7 @@ body:
     attributes:
       label: Version
       description: The app's version and your macOS, or your browser and its version. Say "main" and the commit if you run it from the code.
-      placeholder: e.g. Animetro 1.3.0 on macOS 26, or Safari 26
+      placeholder: e.g. Animetro 1.4.0 on macOS 26, or Safari 26
     validations:
       required: true
   - type: input

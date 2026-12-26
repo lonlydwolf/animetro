@@ -1,6 +1,6 @@
 {
   "name": "animetro",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "private": true,
   "description": "Anime watch orders as train lines. A macOS app and a plain web app, with live AniList data.",
   "license": "MIT",
