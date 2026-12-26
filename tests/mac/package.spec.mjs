@@ -184,11 +184,15 @@ test('the files of a release', { timeout: 3 * 60_000 }, async t => {
   await t.test("don't replace a folder with anything else in it", async () => {
     const p = release(mounts, { from: made.out });
     sh('ditto', app, join(p.dir, 'build/Animetro.app'));
-    writeFileSync(join(p.out, 'mine.txt'), 'mine');
-    const c = await p.run();
-    assert.equal(c.ok, false);
-    assert.match(c.why, /isn't a release's: mine\.txt/);
-    assert.deepEqual(files(p.out), [...files(made.out), 'mine.txt'].sort());
+    // Only three plain numbers are a version, so a copy somebody kept isn't taken for one of the script's own.
+    for (const mine of ['mine.txt', 'Animetro-1.3.0-backup-macOS.zip', 'Animetro-local-macOS.dmg', 'Animetro-1.3-macOS.zip', 'Animetro-1.3.0.1-macOS.zip', 'Animetro-01.3.0-macOS.dmg.sha256', 'Animetro-1.3.0-macOS-macOS.zip', 'Animetro--macOS.zip']) {
+      writeFileSync(join(p.out, mine), 'mine');
+      const c = await p.run();
+      assert.equal(c.ok, false, mine);
+      assert.ok(c.why.includes(`isn't a release's: ${mine}.`), c.why);
+      assert.deepEqual(files(p.out), [...files(made.out), mine].sort());
+      rmSync(join(p.out, mine));
+    }
   });
   await t.test("aren't made from another version, or without notes, and the last ones stay", async () => {
     for (const [project, why] of [[{ pkg: '99.0.0' }, /Animetro\.app is version .*, but package\.json says 99\.0\.0/], [{ log: '# Changelog\n' }, /no section/], [{ log: `## [${shipped}]\n\n### Added\n` }, /says nothing/]]) {

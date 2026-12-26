@@ -38,13 +38,24 @@ detach() {
   done
   hdiutil detach -quiet -force "$VOLUME" && TRIED=
 }
-# The files this script makes. Only they are ever removed from a release's folder, one by one.
+number() { case "$1" in '' | *[!0-9]* | 0?*) return 1 ;; esac; }
+# The files this script makes, of any version, and Finder's. Only they are ever removed from a release's folder, one by one.
+# Three numbers, as in release.mjs: Animetro-1.3.0-backup-macOS.zip is somebody's own.
 ours() {
   [ -f "$1" ] && [ ! -L "$1" ] || return 1
-  case "${1##*/}" in
-    notes.md | .DS_Store | Animetro-*-macOS.zip | Animetro-*-macOS.dmg | Animetro-*-macOS.zip.sha256 | Animetro-*-macOS.dmg.sha256) ;;
+  name=${1##*/}
+  case "$name" in
+    notes.md | .DS_Store) return 0 ;;
+    Animetro-*-macOS.zip | Animetro-*-macOS.dmg | Animetro-*-macOS.zip.sha256 | Animetro-*-macOS.dmg.sha256) ;;
     *) return 1 ;;
   esac
+  name=${name#Animetro-}
+  name=${name%-macOS.*}
+  major=${name%%.*}
+  rest=${name#*.}
+  minor=${rest%%.*}
+  patch=${rest#*.}
+  number "$major" && number "$minor" && number "$patch" && [ "$major.$minor.$patch" = "$name" ]
 }
 clear_away() {
   for file in "$1"/* "$1/.DS_Store"; do if ours "$file"; then rm -f "$file"; fi; done
