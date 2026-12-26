@@ -70,18 +70,22 @@ test("a build takes package.json's version, and no other", () => {
 });
 
 // Images are mounted beside the runs' folders, not in this run's: were it killed outright with one mounted, the next run
-// couldn't clear its folder away. So a folder here is named after the process that made it, and whoever comes next sees to
-// what a dead one left.
-const temp = join(stage, '../../..'), VOLUMES = 'animetro-volumes-';
+// couldn't clear its folder away. A folder here is named after the process that made it and holds a file that says so. The
+// next run clears away what a dead one left, and nothing without that file: anyone may have a folder of such a name.
+const temp = join(stage, '../../..'), VOLUMES = 'animetro-volumes-', MARK = 'made-by-animetro-tests';
 function volumes(t) {
   const alive = pid => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
-  for (const old of readdirSync(temp).filter(f => f.startsWith(VOLUMES) && !alive(+f.slice(VOLUMES.length)))) {
-    for (const [, at] of sh('mount').matchAll(/ on (.*) \([^()]*\)$/gm)) if (at.includes(`/${old}/`)) sh('hdiutil', 'detach', '-quiet', '-force', at);
-    if (!sh('mount').includes(`/${old}/`)) rmSync(join(temp, old), { recursive: true, force: true });
+  const inside = dir => [...sh('mount').matchAll(/ on (.*) \([^()]*\)$/gm)].map(m => m[1]).filter(at => at.startsWith(`${dir}/`));
+  for (const name of readdirSync(temp)) {
+    const pid = name.match(/^animetro-volumes-([1-9]\d*)$/)?.[1], old = join(temp, name);
+    if (!pid || alive(+pid) || !existsSync(join(old, MARK)) || readFileSync(join(old, MARK), 'utf8') !== pid) continue;
+    for (const at of inside(old)) sh('hdiutil', 'detach', '-quiet', '-force', at);
+    if (!inside(old).length) rmSync(old, { recursive: true, force: true });
   }
   const dir = join(temp, VOLUMES + process.pid);
   mkdirSync(dir);
-  t.after(() => { if (existsSync(dir) && !readdirSync(dir).length) rmdirSync(dir); }); // with anything in it, it's the next run's to clear
+  writeFileSync(join(dir, MARK), `${process.pid}`);
+  t.after(() => { if (readdirSync(dir).join() === MARK) rmSync(dir, { recursive: true }); }); // with anything else in it, it's the next run's to clear
   return dir;
 }
 
@@ -165,7 +169,7 @@ test('the files of a release', { timeout: 3 * 60_000 }, async t => {
       assert.deepEqual(files(p.out), ['last.zip']);
     }
   });
-  await t.test('leave no volume and no folder behind', () => { assert.deepEqual(readdirSync(mounts), []); });
+  await t.test('leave no volume and no folder behind', () => { assert.deepEqual(readdirSync(mounts), [MARK]); });
 });
 
 test('the packaged files run in the app', async t => {
