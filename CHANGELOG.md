@@ -4,6 +4,8 @@ All notable changes to Animetro. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-27
+
 ### Added
 - **Kodama**, a cat in a conductor's cap, in her first look, **Shadow Play**. She's in the header, on your ticket stubs and share cards, on a page while it loads and in a list with nothing on it yet. She isn't on error, account or sign-in screens.
 - **Choose your Kodama** on My pass, once you're signed in: besides **Shadow Play** she comes in **Signal**, **Night Network** and **Paper Lantern**. Each changes the header, the pictures around the app, your ticket stubs and your share cards, at once and in this browser, and shows an example ticket and watch order. Your livery stays as it is, and a button switches to the one that matches. The app icon is always Shadow Play.
@@ -31,6 +33,7 @@ All notable changes to Animetro. The format follows [Keep a Changelog](https://k
 - Backup sync to Simkl is paused. My pass no longer offers it, the Backup sync page can't set it up, and Animetro sends Simkl nothing: no login, no reading your library, no renewing a login and no writes, so the route to Bingers through Simkl's backup is paused too. If you set it up before, your Simkl client ID and login stay in this browser until you remove them: My pass shows **Backup sync · Paused**, signed in to AniList or not, and the Backup sync page has **Forget Simkl in this browser**, which works with only a client ID and sends nothing. Nothing is removed for you. The feature's code is kept behind one internal switch, off, with no setting to turn it on.
 - The app's scripts are now TypeScript (`src/`), compiled one file to one ES module into `web/js/` with `npm run build`. There's still no bundler and no runtime dependency, but running from a clone now needs `npm ci` first (`npm start`, `npm test` and `./macos/build.sh` build for you). AniList's data has types, `tsc` runs in strict mode, and ESLint checks the TypeScript with type information, all in CI. The app behaves as before.
 - Watch order: what the line page says about a line (its stops in the chosen order and service, the ones left out, junctions, "You are here", episodes, ride time, progress, arrival, the share card's stations and what Add all to Planning would add) is now worked out in one place, `buildItinerary()` in `backend/watch-order`, with its own plain Node tests. The page, the share card and Add all draw from that one result, so they can't disagree. Nothing on screen changes, and Add all still checks your list again before it saves.
+- The README is a short introduction with a tour of the app. Every page and setting is now in `docs/guide.md`, and the project layout and commands are in `docs/development.md`.
 - The install steps say how to open the Mac app the first time on macOS 15 and later, where right-click › Open no longer works for an app that isn't notarized.
 
 ### Fixed
@@ -212,7 +215,8 @@ All notable changes to Animetro. The format follows [Keep a Changelog](https://k
 ### Added
 - First version: franchise watch orders as train lines, search, details, Explore, Departures, Gacha and My pass.
 
-[Unreleased]: https://github.com/lonlydwolf/animetro/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/lonlydwolf/animetro/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/lonlydwolf/animetro/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/lonlydwolf/animetro/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/lonlydwolf/animetro/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/lonlydwolf/animetro/compare/v1.0.1...v1.1.0
