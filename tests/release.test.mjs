@@ -1,5 +1,5 @@
 // What stands between a tag and a release (macos/release.mjs): one version, taken from package.json, and notes to go
-// with it.
+// with it. Also what the release workflow does with a tag and with a dry run, as far as that can be told without GitHub.
 // The build that stamps the version, and the files of a release, are in tests/mac/package.spec.mjs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -40,13 +40,14 @@ function project(t, { pkg = '1.4.0', lock = pkg, inner = lock, log = LOG } = {})
   writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'x', version: pkg }));
   writeFileSync(join(dir, 'package-lock.json'), JSON.stringify({ name: 'x', version: lock, packages: { '': { version: inner } } }));
   writeFileSync(join(dir, 'CHANGELOG.md'), log);
-  return (what, VERSION) => {
+  const run = (what, VERSION) => {
     const env = { ...process.env };
     delete env.VERSION;
     if (VERSION !== undefined) env.VERSION = VERSION;
     const r = spawnSync(process.execPath, [join(dir, 'macos/release.mjs'), ...[what].flat()], { encoding: 'utf8', env });
     return { code: r.status, out: r.stdout, why: r.stderr };
   };
+  return Object.assign(run, { dir });
 }
 const refused = (r, why) => { assert.equal(r.code, 1); assert.equal(r.out, '', 'nothing that could be published'); assert.match(r.why, why); };
 
@@ -94,4 +95,50 @@ test('the text of a release is its notes, then how to install that version', t =
   refused(run(['page', 'v1.3.0']), /tag is v1\.3\.0/);
   refused(project(t, { log: '# Changelog\n' })(['page', 'v1.4.0']), /no section/);
   for (const args of [['page'], ['page', ''], ['page', 'version'], ['page', 'v1.4.0', 'v1.4.0']]) refused(run(args), /Usage/);
+});
+
+// .github/workflows/release.yml by its indentation, since no YAML parser is installed: each job's lines, without comments.
+const workflow = readFileSync(join(root, '.github/workflows/release.yml'), 'utf8').split('\n').map(l => l.replace(/(^|\s)#( .*)?$/, '').trimEnd()).filter(Boolean);
+const top = workflow.indexOf('jobs:'), jobs = {};
+for (const l of workflow.slice(top + 1)) { const name = l.match(/^ {2}([\w-]+):$/)?.[1]; if (name) jobs[name] = []; else jobs[Object.keys(jobs).at(-1)].push(l); }
+const conditions = lines => lines.flatMap(l => l.match(/^\s+(?:- )?if: (.*)$/)?.[1] ?? []);
+
+test('only a pushed tag can publish: a dry run gets no right to write', () => {
+  assert.deepEqual(Object.keys(jobs), ['ci', 'package', 'publish']);
+  const before = workflow.slice(0, top).join('\n');
+  assert.match(before, /^on:\n {2}push:\n {4}tags: \['v\*'\]\n {2}workflow_dispatch:$/m);
+  assert.match(before, /^permissions:\n {2}contents: read$/m);
+  for (const [name, lines] of [['the top', workflow.slice(0, top)], ...Object.entries(jobs)]) if (name !== 'publish') assert.doesNotMatch(lines.join('\n'), /\bwrite\b|write-all|gh release|GH_TOKEN|github\.token|secrets/, name);
+  assert.deepEqual(conditions(jobs.publish), ["github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')"]);
+  assert.ok(jobs.publish.includes('    needs: package') && jobs.package.includes('    needs: ci'));
+  for (const l of workflow.filter(x => /uses:/.test(x))) assert.match(l, /uses: (\.\/\.github\/workflows\/ci\.yml|actions\/[\w-]+@[0-9a-f]{40})$/);
+});
+test('a dry run does what a release does, and may only leave out the self-test', () => {
+  assert.deepEqual(conditions(jobs.ci), []);
+  assert.deepEqual(conditions(jobs.package), ["github.event_name != 'workflow_dispatch' || inputs.selftest", "github.event_name == 'workflow_dispatch'"]);
+  const at = jobs.package.findIndex(l => l.includes('inputs.selftest'));
+  assert.equal(jobs.package[at + 1].trim(), 'run: ./macos/selftest.sh');
+  for (const script of ['./macos/build.sh', './macos/package.sh']) assert.ok(jobs.package.includes(`        run: ${script}`), script);
+});
+test("the workflow's check takes a tag, or in a dry run package.json's version, and passes that version on", t => {
+  const from = jobs.package.findIndex(l => l.includes('Check the tag')), rest = jobs.package.slice(from + 2);
+  assert.equal(jobs.package[from + 1].trim(), 'run: |');
+  const script = rest.slice(0, rest.findIndex(l => !l.startsWith(' '.repeat(10)))).join('\n');
+  const check = (run, event, ref) => {
+    const file = join(run.dir, 'env');
+    writeFileSync(file, '');
+    const r = spawnSync('bash', ['-e', '-c', script], { cwd: run.dir, encoding: 'utf8', env: { ...process.env, GITHUB_EVENT_NAME: event, GITHUB_REF_NAME: ref, GITHUB_ENV: file } });
+    return { ok: r.status === 0, version: readFileSync(file, 'utf8'), why: r.stderr };
+  };
+  const good = { ok: true, version: 'VERSION=1.4.0\n', why: '' };
+  assert.deepEqual(check(project(t), 'push', 'v1.4.0'), good);
+  assert.deepEqual(check(project(t), 'workflow_dispatch', 'main'), good, 'after the version is bumped');
+  assert.deepEqual(check(project(t, { pkg: '1.3.0' }), 'workflow_dispatch', 'main'), { ...good, version: 'VERSION=1.3.0\n' }, 'and before');
+  const stops = (r, why) => { assert.equal(r.ok, false); assert.equal(r.version, ''); assert.match(r.why, why); };
+  stops(check(project(t), 'push', 'v1.3.0'), /tag is v1\.3\.0/);
+  stops(check(project(t), 'push', 'v1.4'), /isn't a release tag/);
+  const silent = { log: LOG.replace('- A new line.', '').replace('- An old one, see [1.3.0].', '') };
+  for (const [event, ref] of [['push', 'v1.4.0'], ['workflow_dispatch', 'main']]) stops(check(project(t, silent), event, ref), /says nothing/);
+  stops(check(project(t, { lock: '1.3.0' }), 'workflow_dispatch', 'main'), /package-lock\.json/);
+  stops(check(project(t, { pkg: '1.4' }), 'workflow_dispatch', 'main'), /three numbers/);
 });
