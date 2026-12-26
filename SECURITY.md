@@ -6,7 +6,9 @@ Please report security issues privately through GitHub: **Security › Report a 
 
 ## What Animetro stores
 
-Animetro has no server and no analytics. Everything is fetched live from AniList (and AnimeThemes, if you turn Opening jingles on), straight from your browser or the Mac app.
+Animetro has no server and no analytics. Everything is fetched live, straight from your browser or the Mac app: shows and your list from AniList, episode titles, summaries and pictures from Kitsu, and themes from AnimeThemes, if you turn Opening jingles on. Some episode pictures come from Crunchyroll, and trailers from YouTube.
+
+Kitsu is asked when you open an anime page's Episodes tab or a recap is shown. It gets the show's AniList or MyAnimeList ID and which episodes to look up, never your login or username.
 
 On your device only:
 - your AniList login token or username, and in a browser the AniList client ID you entered (the Mac app uses Animetro's own)

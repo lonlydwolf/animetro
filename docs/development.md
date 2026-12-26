@@ -124,5 +124,3 @@ Every push to `main` and every pull request runs [CI](../.github/workflows/ci.ym
 ## Brand
 
 Kodama, her looks, the icons and the share cards are described in [docs/brand.md](brand.md). The fonts (Dela Gothic One, Zen Kaku Gothic New, DotGothic16, Zen Antique and Zen Maru Gothic, all SIL Open Font License 1.1) are part of the app, with their licences; `npm run fonts` rebuilds `web/fonts/`.
-
-Stationmaster: Ko D. Ama

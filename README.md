@@ -20,32 +20,36 @@
   <a href="CHANGELOG.md">Changelog</a>
 </p>
 
-**Anime watch orders as train lines.** Type a series and Animetro lays out its whole franchise (seasons, movies, OVAs and recaps) as a train line in watch order, with live data from [AniList](https://anilist.co). Connect your list and it shows where you are, what's next and how long the ride will take. It's a macOS app and a plain web app, from the same files.
+**Know what to watch, in what order, and how long it'll take.**
+
+Animetro turns anime franchises into interactive railway maps. Follow the main story, explore side routes, or visit every stop along the way. Connect your [AniList](https://anilist.co) account to track your progress and discover what to watch next.
+
+Available on macOS and as a locally hosted web app.
 
 <p align="center">
   <img src="docs/images/tour.webp" width="840" alt="A short tour: Home with the next episode to watch, a watch order switching between its Express and Local services, My map growing from 2019 to now, the ticket stub album and the departures board.">
 </p>
-<p align="center"><sub>The shows and the rider in these pictures are made up.</sub></p>
+<p align="center"><sub>All anime titles and user data shown are fictional.</sub></p>
 
 ## Features
 
 ### Know what to watch next
 
 - **Watch orders** in release or story order. Take the **Express** for the main story, the **Rapid** to add the extras most fans watch, or the **Local** for every stop. Spin-offs and remakes branch off as lines of their own.
-- **A travel plan**: total ride time, and the date you'll arrive at your number of episodes a day.
-- **Next departure** on Home picks up where you left off, and **Got some time?** fills anything from 30 minutes to a 7-hour flight.
+- **Travel planner**: see the total ride time, choose how many episodes you'll watch a day, and get your arrival date.
+- **Next departure** on Home picks up where you left off, and **Got some time?** fills the time you have, from 30 minutes to a 7-hour flight.
 - **Departures**, an LED-style board of this week's episodes with live countdowns, in your local time.
 
 ### See where you've been
 
 - **My map** draws everything you've watched as a metro network. **Rewind** plays back how it grew, and **Ride with a friend** lays their map over yours.
-- **Ticket stubs** for every show you've completed, and **Year on the rails**, your year in review.
-- **My pass**, with your stats, a rider rank and 37 station stamps to collect.
-- Lines, tickets, passes and years can all be saved as **share cards**.
+- **Ticket stubs** keep every show you've completed, and **Year on the rails** looks back on your year.
+- **My pass** holds your stats, your rider rank and 37 station stamps to collect.
+- **Share cards** save a line, ticket, pass or year as an image.
 
 ### Find something new
 
-- **For you** suggests shows from what you've finished and how you scored it.
+- **For you** recommends sequels you haven't started, shows and hidden gems that match your taste, and what fans of your favourites also loved.
 - **Explore** filters by genre, tag, season, score and more. The **Gacha** pulls something at random and rewards hidden gems.
 - **Name that opening** quizzes you on the openings of shows you've watched.
 
@@ -54,7 +58,7 @@
 - **Kodama**, Animetro's cat, comes in four looks.
 - More than 20 liveries, each in dark and light.
 
-The [guide](docs/guide.md) goes through every page.
+Explore the [full guide](docs/guide.md).
 
 <p align="center">
   <picture>
@@ -76,12 +80,20 @@ brew install --cask lonlydwolf/tap/animetro
 Or download the `.dmg` from the [latest release](https://github.com/lonlydwolf/animetro/releases/latest), open it and drag **Animetro** onto **Applications**. It runs on Apple Silicon and Intel Macs with macOS 13 or later.
 
 > [!NOTE]
-> Animetro isn't notarized by Apple, so macOS stops each new version the first time you open it. To allow it:
+> Animetro isn't notarized by Apple, so macOS blocks each new version the first time you open it. To allow it, follow [Apple's steps](https://support.apple.com/guide/mac-help/open-a-mac-app-from-an-unknown-developer-mh40616/mac):
 >
-> - **macOS 15 or later**: open Animetro, click **Done**, then go to System Settings › Privacy & Security, scroll down and click **Open Anyway**.
-> - **macOS 13 or 14**: right-click Animetro in Applications › **Open** › **Open**.
->
-> In Terminal, `xattr -dr com.apple.quarantine /Applications/Animetro.app` does the same.
+> 1. Open Animetro, then close the warning without moving the app to the Trash.
+> 2. Go to **System Settings › Privacy & Security** and scroll down to **Security**.
+> 3. Click **Open Anyway**, then confirm. macOS may ask for your login password.
+
+<details>
+<summary><b>Troubleshooting</b></summary>
+
+- **There's no Open Anyway button**: macOS shows it for about an hour after you try to open the app. Open Animetro again, then go back to Privacy & Security.
+- **On macOS 13 or 14**, you can also Control-click Animetro in Applications and choose **Open**, then **Open** again.
+- **It's still blocked**: if you got Animetro from Homebrew or the release page above, run `xattr -dr com.apple.quarantine /Applications/Animetro.app` in Terminal. It removes the mark macOS puts on downloaded apps, for Animetro only.
+
+</details>
 
 <details>
 <summary><b>Update or uninstall</b></summary>
@@ -95,7 +107,7 @@ If you installed it from the `.dmg`, replace the app in Applications to update i
 
 </details>
 
-### In a browser
+### Run locally in a browser
 
 You need [Node](https://nodejs.org) 20 or later and Python 3:
 
@@ -137,3 +149,5 @@ Animetro is made possible by the following services:
 ## License
 
 [MIT](LICENSE)
+
+<p align="center"><sub>Stationmaster · Ko D. Ama</sub></p>
