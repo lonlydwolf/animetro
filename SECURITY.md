@@ -49,7 +49,7 @@ Inline `style` attributes are allowed, because the pages use them for per-show c
 - Links leave the app only if they're `https`, `http` or `mailto`; anything else is dropped. AniList loads inside the app only over https.
 - Share cards get AniList pictures through the app's own picture route. It fetches only from AniList over https, passes on only raster images (PNG, JPEG, GIF, WebP, AVIF; never SVG), and stops any download over 25 MiB while it's still arriving.
 - The Web Inspector is only available when the app runs from `./macos/dev.sh`, not in releases.
-- Releases are signed ad hoc, not notarized. Each release has a SHA-256 checksum file for its zip.
+- Releases are signed ad hoc, not notarized. Each release has a SHA-256 checksum file for its `.dmg` and one for its `.zip`.
 
 ## Development
 
