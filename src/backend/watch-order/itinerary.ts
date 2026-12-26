@@ -146,6 +146,7 @@ export interface Itinerary {
   /**
    * Share of the line's minutes ridden, 0 to 100, rounded; null without a list, when the line has no minutes yet, or
    * when the totals are partial (a share of a floor would be made up). With lengths estimated, so is the share.
+   * 100 only once the line is complete: a rider caught up on one that goes on, or whose share rounds up to it, is at 99.
    */
   progress: number | null;
   /**
@@ -290,6 +291,7 @@ export function buildItinerary(input: ItineraryInput): Itinerary {
 
   const years = shown.map(m => m.startDate?.year).filter((y): y is number => !!y);
   const days = Math.ceil(left.out / perDay);
+  const complete = !input.capped && rows.length > 0 && rows.every(r => r.counted && r.ridden && !airsOn(r));
   const alternate = input.transfers.filter(t => t.role === 'Alternate version').length;
   return {
     order, service, stops, omitted, skipped, added: stops.filter(s => s.added).map(s => s.stop.id), here, history,
@@ -297,11 +299,11 @@ export function buildItinerary(input: ItineraryInput): Itinerary {
     count: { stops: counted.length, coming: rows.length - counted.length },
     episodes, minutes, estimated, unknown, partial, left, toAir,
     ridden: { minutes: ridden, estimated: counted.some(r => r.guessed === 'length' && r.seen > 0) },
-    progress: history && minutes && !partial ? Math.round((ridden / minutes) * 100) : null,
+    progress: history && minutes && !partial ? Math.min(complete ? 100 : 99, Math.round((ridden / minutes) * 100)) : null,
     arrival: { perDay, days, at: now + days * DAY },
     planning: stops.filter(s => s.counted && s.slot === 'absent').map(s => s.stop.id),
     transfers: { alternate, spinOff: input.transfers.length - alternate },
     capped: !!input.capped,
-    complete: !input.capped && rows.length > 0 && rows.every(r => r.counted && r.ridden && !airsOn(r)),
+    complete,
   };
 }

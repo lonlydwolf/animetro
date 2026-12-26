@@ -24,7 +24,7 @@
 //   Rapid    5 stops +2 coming  28 eps   806 min = 13h 26m   ridden 408,          51%   11 eps left
 //   Local   10 stops +2 coming  38 eps  1021 min = 17h 1m    ridden 456 = 7h 36m, 45%   19 eps left (Tower Recap counts)
 import { test, expect, settled } from './fixtures.mjs';
-import { addSignalTower, addHugeFranchise, airSignalTower, riderHistory, putEntries, TOWER, HUB, HUB_SIDE } from '../support/watch-order.mjs';
+import { addSignalTower, addNightFerry, addHugeFranchise, airSignalTower, riderHistory, putEntries, TOWER, HUB, HUB_SIDE } from '../support/watch-order.mjs';
 import { ID } from '../support/catalog.mjs';
 import { lastCard, watchCards } from './cards.mjs';
 
@@ -728,6 +728,30 @@ test('two stops still airing, with the Local\'s recap: each says how many are ou
   // 38 episodes: 5 + 3 still to air, 30 out, 10 days at 3 a day
   expect(got.arrive).toBe('At 3 a day you\'ll be caught up on May 22, 2026, 10 days from now. 8 episodes are still to air on 2 stops, one a week on each.');
 });
+
+// Night Ferry on the Express is 12 + 12 + 2 episodes, every one of them out and seen; its finale is where the cases differ.
+// 100%, the sentence, the "Journey complete" panel and the card's 100% go together: all of them, or none.
+for (const [what, finale, entry, ends] of [
+  ['another episode scheduled and no total on AniList', { status: 'RELEASING', episodes: null, airing: 3 }, 'CURRENT', false],
+  ['another episode scheduled past AniList\'s total', { status: 'RELEASING', episodes: 2, airing: 3 }, 'CURRENT', false],
+  ['the last episode out and seen', {}, 'COMPLETED', true],
+]) {
+  test(`every episode out seen, ${what}: the page, its panel and the share card agree on whether the line is finished`, async ({ signIn, world }) => {
+    const s = addNightFerry(world.shows), { airing: episode, ...over } = finale;
+    Object.assign(s.finale, over, episode && { airing: [{ episode, airingAt: Date.UTC(2026, 4, 14, 10) / 1000 }] });
+    putEntries(world.accounts.rider, [[s.ferry, 'COMPLETED', 12], [s.ferry2, 'COMPLETED', 12], [s.finale, entry, 2]]);
+    const page = await signIn('rider');
+    await watchCards(page);
+    await page.goto(`/line.html?id=${s.ferry.id}&stops=express`);
+    await settled(page);
+    const got = await read(page), pct = ends ? 100 : 99; // 12 x 24 + 12 x 24 + 2 x 60 = 696 minutes, all ridden
+    expect.soft(got.progress).toBe(`test_rider: ${pct}% of the line ridden (11h 36m).`);
+    expect.soft(await page.locator('#progress .bar i').evaluate(i => i.style.width)).toBe(`${pct}%`);
+    expect.soft(got.arrive).toBe(ends ? 'You have ridden the whole line. Nice.' : 'You\'re caught up. More of this line is still to come.');
+    await expect.soft(page.getByRole('region', { name: 'Journey complete' })).toHaveCount(ends ? 1 : 0);
+    expect.soft((await shareCard(page)).progress).toBe(`test_rider has ridden ${pct}% of the line`);
+  });
+}
 
 // Narrow phones: the list open with a stop added still fits, and every control in it can be reached.
 for (const width of [320, 360, 390]) {
