@@ -14,7 +14,7 @@ globalThis.__gql = async (q, v) => {
   return (plan.shift() ?? (() => page(v.page, 'q')))(v);
 };
 const results = () => $('#results'), more = () => $('#more');
-const newSearch = () => $('#reset').onclick();
+const newSearch = () => $('#clear-filters').onclick();
 const skip = !supported && 'needs module.registerHooks';
 
 test('explore loads its first page', { skip }, async () => {
