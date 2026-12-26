@@ -244,7 +244,9 @@ function guesses(it: Itinerary): string {
 function arrival(it: Itinerary): string {
   const { left, toAir, history, partial } = it, { days, at } = it.arrival;
   // nothing out yet is nothing ridden: no arrival to give
-  if (!left.episodes) return !history || !it.minutes ? '' : partial ? 'You have ridden every episode counted so far.' : 'You have ridden the whole line. Nice.';
+  if (!left.episodes) return !history || !it.minutes ? '' : partial ? 'You have ridden every episode counted so far.'
+    // everything counted is seen, but more is scheduled than AniList's totals say, or a stop isn't out yet
+    : it.complete ? 'You have ridden the whole line. Nice.' : 'You\'re caught up. More of this line is still to come.';
   const date = `<b>${new Date(at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}</b>, ${days} day${s(days)} from now.`;
   const on = partial ? 'no earlier than' : 'on';
   const lead = history ? `${partial ? 'At least ' : ''}${left.episodes} episode${s(left.episodes)} left. ` : '';
@@ -329,8 +331,7 @@ function shareCard(): void {
     banner: safeUrl(anchor.bannerImage) ? anchor.bannerImage : anchor.coverImage?.large,
     stops: it.stops.map(s => ({ name: title(s.stop), state: s.card })),
     facts: facts(it).map((f, i) => (i === 0 && it.count.coming ? `${f} (+${it.count.coming} coming)` : f)).concat(it.order === 'story' ? 'story order' : 'release order'),
-    progress: it.progress === 100 && !it.complete ? 99 : it.progress, // caught up isn't the end of the line
-    approx: it.estimated > 0, rider: user?.name,
+    progress: it.progress, approx: it.estimated > 0, rider: user?.name,
   }), `${title(anchor).replace(/[^\w]+/g, '-').toLowerCase()}-watch-order.png`);
 }
 
@@ -395,4 +396,5 @@ document.addEventListener('click', e => {
 });
 $('#perday').addEventListener('input', e => { view.perDay = Number((e.target as HTMLInputElement).value); render(); });
 
-boot().catch((err: unknown) => { $maybe('#loading')?.remove(); $('#map').hidden = false; fail($('#stops'), err); });
+// no line, no map: the error stands alone, away from the track and the buttons (the map may be up if drawing it is what failed)
+boot().catch((err: unknown) => { $maybe('#loading')?.remove(); $('#map').hidden = true; fail($('#failed'), err); });
