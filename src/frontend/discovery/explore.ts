@@ -13,22 +13,25 @@ header();
 const form = $<HTMLFormElement>('#filters');
 // the form's named controls, read as the DOM allows: form.elements.<name> (undefined when there's no such control)
 const field = (k: string) => (form.elements as unknown as Partial<Record<string, HTMLInputElement>>)[k];
-const state: Partial<Record<string, string>> = Object.fromEntries(qs());
+let state: Partial<Record<string, string>> = Object.fromEntries(qs()); // what the address asked for, until Clear filters
 let tags = (state['tags'] || '').split(',').filter(Boolean);
 let page = 1, seq = 0;
 
 async function setup(): Promise<void> {
   const { genres, tags: tagNames, known } = await filterOptions({ adult: prefs.adult });
   const chosen = (state['genres'] || '').split(',');
-  $('#genres').innerHTML = genres.map(g => `<label><input type="checkbox" name="genre" value="${esc(g)}"${chosen.includes(g) ? ' checked' : ''}><span>${esc(g)}</span></label>`).join('');
+  $('#genres').innerHTML = genres.map(g => `<label><input type="checkbox" name="genre" value="${esc(g)}"><span>${esc(g)}</span></label>`).join('');
   $('#tag-list').innerHTML = tagNames.map(t => `<option value="${esc(t)}">`).join('');
   $('#tag-input').addEventListener('change', e => {
     const input = e.target as HTMLInputElement, v = input.value.trim();
     if (known.has(v) && !tags.includes(v)) { tags.push(v); renderTags(); void search(); }
     input.value = '';
   });
-  const ticket = chosenTicket(state['ticket'], prefs.adult());
-  $('#tickets').innerHTML = tickets(prefs.adult()).map(([k, t]) => `<label><input type="radio" name="ticket" value="${k}"${ticket === k ? ' checked' : ''}><span>${t.label}</span></label>`).join('');
+  const ticket = chosenTicket(state['ticket'], prefs.adult()), usual = chosenTicket(undefined, prefs.adult());
+  $('#tickets').innerHTML = tickets(prefs.adult()).map(([k, t]) => `<label><input type="radio" name="ticket" value="${k}"${usual === k ? ' checked' : ''}><span>${t.label}</span></label>`).join('');
+  // what the address asks for is set on the controls, not written into them: form.reset() goes back to what is written
+  for (const el of form.querySelectorAll<HTMLInputElement>('[name="genre"]')) el.checked = chosen.includes(el.value);
+  for (const el of form.querySelectorAll<HTMLInputElement>('[name="ticket"]')) el.checked = el.value === ticket;
   $('#unlock').hidden = prefs.adult();
   $('#unlock').onclick = adultGate;
   me().then(u => { $('#fresh-wrap').hidden = !u; const fresh = field('fresh'); if (u && state['fresh'] && fresh && !fresh.checked) { fresh.checked = true; void search(); } }, () => {}); // unreadable: no "new to me" (it needs your list)
@@ -106,7 +109,12 @@ form.addEventListener('input', e => {
   timer = setTimeout(() => void search(), el.type === 'search' || el.type === 'range' || el.type === 'number' ? 600 : 150);
 });
 form.addEventListener('submit', e => e.preventDefault());
-$('#reset').onclick = () => { form.reset(); tags = []; renderTags(); void search(); };
+// no control in the form may be called "reset" (id or name): it would take the method's place
+$('#clear-filters').onclick = () => {
+  clearTimeout(timer); // a search still waiting for the typing to stop would only repeat this one
+  state = {}; // setup() may not have put the address's filters in yet
+  form.reset(); tags = []; renderTags(); void search();
+};
 $('#more').onclick = () => void search(true);
 $('#toggle').onclick = () => form.classList.toggle('open');
 new IntersectionObserver(([e]) => { if (e?.isIntersecting && !$('#more').hidden && !$<HTMLButtonElement>('#more').disabled) void search(true); }, { rootMargin: '400px' }).observe($('#more'));

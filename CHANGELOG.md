@@ -59,6 +59,9 @@ All notable changes to Animetro. The format follows [Keep a Changelog](https://k
 - Home's **Got some time?** plan no longer makes the page scroll sideways in a narrow window when a show's title is one long word: the title wraps.
 - Watch order: a line that can't be loaded shows the error on its own, without an empty track and buttons that had no line to work on.
 - Watch order: the line page no longer says **100% of the line ridden** and "You have ridden the whole line" while another episode is scheduled or a stop isn't out yet. It stays at 99%, as the share card does, and says you're caught up.
+- Explore: **Clear filters** now works. It puts every filter back, tags and the ones a link chose included, and reloads the results.
+- The show page says "1 user", not "1 users", for a show on one person's list.
+- Placeholder text, such as "Find a series…" in the header, is readable in every livery, dark and light. It was too pale, most of all in light mode in Safari and the Mac app.
 
 ## [1.3.0] - 2026-11-17
 

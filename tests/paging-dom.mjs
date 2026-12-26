@@ -49,6 +49,7 @@ class El {
   after() {}
   reset() {}
   querySelector(s) { return document.querySelector(s); }
+  querySelectorAll() { return []; }
 }
 
 const els = new Map();

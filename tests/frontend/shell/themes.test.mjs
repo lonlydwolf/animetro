@@ -30,6 +30,19 @@ test('every livery has a dark and a light mode that stay readable', () => {
   }
 });
 
+// Fields are the color of a card or of the page. tests/e2e/placeholders.spec.mjs measures the ones there are, as painted.
+test('a placeholder takes its color from the livery, and is readable in every one', () => {
+  const rule = css.match(/^::placeholder \{([^}]*)\}/m)?.[1] ?? '';
+  const color = rule.match(/color: var\(--(\w+)\)/)?.[1];
+  assert.ok(color, "without a color of the livery's, each browser uses a gray of its own");
+  assert.match(rule, /opacity: 1;/, 'browsers may fade a placeholder on top of its color');
+  for (const id of ids) for (const sel of [`[data-theme="${id}"]`, `[data-theme="${id}"][data-mode="light"]`]) {
+    const p = palette(sel);
+    for (const field of ['tunnel', 'night']) assert.ok(contrast(p[color], p[field]) >= 4.5, `${sel}: a placeholder on --${field}`);
+    assert.notEqual(p[color], p.ink, `${sel}: a placeholder looks like typed text`);
+  }
+});
+
 test('every page applies the saved livery before it paints', () => {
   for (const page of readdirSync(web).filter(f => f.endsWith('.html'))) {
     assert.match(readFileSync(new URL(page, web), 'utf8'), /<head>[\s\S]*<script src="js\/frontend\/shell\/boot.js"><\/script>[\s\S]*<\/head>/, page);
