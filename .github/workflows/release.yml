@@ -94,6 +94,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
+          # Run again later, this job still has the files of the commit that was tagged then. The tag may have moved since.
+          commit=$(gh api "repos/$GH_REPO/commits/tags/$GITHUB_REF_NAME" --jq .sha)
+          if [ "$commit" != "$GITHUB_SHA" ]; then
+            echo "$GITHUB_REF_NAME is $commit now, but these files were made from $GITHUB_SHA." >&2
+            exit 1
+          fi
           name="Animetro-${GITHUB_REF_NAME#v}-macOS"
           sha256sum -c "$name.dmg.sha256" "$name.zip.sha256"
           gh release create "$GITHUB_REF_NAME" "$name.dmg" "$name.dmg.sha256" "$name.zip" "$name.zip.sha256" \

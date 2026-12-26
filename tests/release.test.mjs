@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -101,6 +101,11 @@ test('the text of a release is its notes, then how to install that version', t =
 const workflow = readFileSync(join(root, '.github/workflows/release.yml'), 'utf8').split('\n').map(l => l.replace(/(^|\s)#( .*)?$/, '').trimEnd()).filter(Boolean);
 const top = workflow.indexOf('jobs:'), jobs = {};
 for (const l of workflow.slice(top + 1)) { const name = l.match(/^ {2}([\w-]+):$/)?.[1]; if (name) jobs[name] = []; else jobs[Object.keys(jobs).at(-1)].push(l); }
+/** What a step runs, from the lines indented below its `run: |`. */
+function scriptOf(job, step) {
+  const lines = jobs[job], run = lines.indexOf('        run: |', lines.indexOf(`      - name: ${step}`)), rest = lines.slice(run + 1), end = rest.findIndex(l => !l.startsWith(' '.repeat(10)));
+  return rest.slice(0, end < 0 ? undefined : end).join('\n');
+}
 const conditions = lines => lines.flatMap(l => l.match(/^\s+(?:- )?if: (.*)$/)?.[1] ?? []);
 
 test('only a pushed tag can publish: a dry run gets no right to write', () => {
@@ -121,9 +126,7 @@ test('a dry run does what a release does, and may only leave out the self-test',
   for (const script of ['./macos/build.sh', './macos/package.sh']) assert.ok(jobs.package.includes(`        run: ${script}`), script);
 });
 test("the workflow's check takes a tag, or in a dry run package.json's version, and passes that version on", t => {
-  const from = jobs.package.findIndex(l => l.includes('Check the tag')), rest = jobs.package.slice(from + 2);
-  assert.equal(jobs.package[from + 1].trim(), 'run: |');
-  const script = rest.slice(0, rest.findIndex(l => !l.startsWith(' '.repeat(10)))).join('\n');
+  const script = scriptOf('package', 'Check the tag, the version and the notes');
   const check = (run, event, ref) => {
     const file = join(run.dir, 'env');
     writeFileSync(file, '');
@@ -141,4 +144,23 @@ test("the workflow's check takes a tag, or in a dry run package.json's version, 
   for (const [event, ref] of [['push', 'v1.4.0'], ['workflow_dispatch', 'main']]) stops(check(project(t, silent), event, ref), /says nothing/);
   stops(check(project(t, { lock: '1.3.0' }), 'workflow_dispatch', 'main'), /package-lock\.json/);
   stops(check(project(t, { pkg: '1.4' }), 'workflow_dispatch', 'main'), /three numbers/);
+});
+test('publishing takes only whole files, and only while the tag is still on the commit they were made from', t => {
+  const script = scriptOf('publish', 'Publish the release'), files = ['Animetro-1.4.0-macOS.dmg', 'Animetro-1.4.0-macOS.dmg.sha256', 'Animetro-1.4.0-macOS.zip', 'Animetro-1.4.0-macOS.zip.sha256'];
+  const publish = ({ tagged = 'abc', spoil = () => {} } = {}) => {
+    const { dir } = project(t), bin = join(dir, 'bin'), said = join(dir, 'said');
+    mkdirSync(bin);
+    // gh, playing GitHub: the tag's commit, or a release written down. sha256sum isn't on every Mac.
+    for (const [name, body] of [['gh', `case "$1 $2" in\n"api repos/o/r/commits/tags/v1.4.0") ${tagged ? `echo ${tagged}` : 'echo "Not Found" >&2; exit 1'} ;;\n"release create") for a in "$@"; do echo "$a"; done > "${said}" ;;\n*) exit 9 ;;\nesac`], ['sha256sum', 'exec shasum -a 256 "$@"']]) { writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`); chmodSync(join(bin, name), 0o755); }
+    for (const f of [files[0], files[2]]) { writeFileSync(join(dir, f), f); writeFileSync(join(dir, `${f}.sha256`), spawnSync('shasum', ['-a', '256', f], { cwd: dir }).stdout); }
+    spoil(dir);
+    const r = spawnSync('bash', ['-e', '-c', script], { cwd: dir, encoding: 'utf8', env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, GH_REPO: 'o/r', GITHUB_REF_NAME: 'v1.4.0', GITHUB_SHA: 'abc' } });
+    return { ok: r.status === 0, why: r.stderr, asked: existsSync(said) ? readFileSync(said, 'utf8').trim().split('\n') : null };
+  };
+  assert.deepEqual(publish(), { ok: true, why: '', asked: ['release', 'create', 'v1.4.0', ...files, '--verify-tag', '--title', 'Animetro 1.4.0', '--notes-file', 'notes.md'] });
+  const stops = (r, why) => { assert.equal(r.ok, false); assert.equal(r.asked, null, 'nothing was published'); assert.match(r.why, why); };
+  stops(publish({ tagged: 'def' }), /v1\.4\.0 is def now, but these files were made from abc/);
+  stops(publish({ tagged: null }), /Not Found/);
+  for (const f of files) stops(publish({ spoil: dir => writeFileSync(join(dir, f), 'x') }), /./);
+  stops(publish({ spoil: dir => rmSync(join(dir, files[0])) }), /./);
 });
