@@ -55,6 +55,9 @@ All notable changes to Animetro. The format follows [Keep a Changelog](https://k
 - Shared carriage: if AniList refuses to look up your friend or to read their list (a 401 or "Invalid token"), the map now says it couldn't load it and offers Retry, and you stay signed in; it used to sign you out (or forget your username) and reload. A list AniList calls private is still shown as private. Whether AniList ever answers a friend's list this way is unknown (issue #11): the tests simulate it. Nothing extra is sent to check your own login; your next request about yourself finds out if it has really expired.
 - My pass can no longer be nudged sideways on a small phone, and the tooltip of a collected station stamp at the edge of the grid is no longer cut off by the side of the window.
 - Home's **Got some time?** plan no longer makes the page scroll sideways in a narrow window when a show's title is one long word: the title wraps.
+- Explore: **Clear filters** now works. It puts every filter back, tags and the ones a link chose included, and reloads the results.
+- The show page says "1 user", not "1 users", for a show on one person's list.
+- Placeholder text, such as "Find a series…" in the header, is readable in every livery, dark and light. It was too pale, most of all in light mode in Safari and the Mac app.
 
 ## [1.3.0] - 2026-11-17
 
