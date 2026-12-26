@@ -23,9 +23,14 @@ brew install --cask lonlydwolf/tap/animetro
 
 `brew upgrade --cask animetro` picks up new releases (the [tap](https://github.com/lonlydwolf/homebrew-tap) updates itself within a day of each one), and `brew uninstall --cask --zap animetro` removes the app and its data.
 
-Or download `Animetro-<version>-macOS.zip` from the [latest release](https://github.com/lonlydwolf/animetro/releases/latest), unzip it and drag **Animetro** to Applications. It runs on Apple Silicon and Intel Macs with macOS 13 or later.
+Or download `Animetro-<version>-macOS.dmg` from the [latest release](https://github.com/lonlydwolf/animetro/releases/latest), open it and drag **Animetro** onto **Applications**. Then eject the image and open Animetro from Applications. (The `.zip` there holds the same app, and releases up to 1.3.0 have only that.) It runs on Apple Silicon and Intel Macs with macOS 13 or later.
 
-The app isn't notarized by Apple (that needs a paid developer account), so the first time macOS says it can't check it. Open it once with **right-click › Open › Open**, or go to System Settings › Privacy & Security and click **Open Anyway**. In Terminal, `xattr -dr com.apple.quarantine /Applications/Animetro.app` does the same.
+The app isn't notarized by Apple (that needs a paid developer account), so macOS stops each new version the first time you open it. To allow it:
+
+- **macOS 15 or later**: open Animetro, click **Done**, then go to System Settings › Privacy & Security, scroll down and click **Open Anyway**.
+- **macOS 13 or 14**: right-click Animetro in Applications › **Open** › **Open**.
+
+In Terminal, `xattr -dr com.apple.quarantine /Applications/Animetro.app` does the same.
 
 Build it yourself (needs Xcode or the Command Line Tools, `xcode-select --install`, and Node 20 or later):
 
@@ -100,8 +105,8 @@ web/            the app: one HTML page per screen, css/, img/, fonts/, packs/ (K
                 see docs/brand.md), and js/ (src/ compiled by `npm run build`; not in git)
 tools/          fonts.mjs bundles the fonts; version.mjs writes the version for the About page (`npm version` runs it)
 docs/           brand.md (Kodama, her packs and how the brand is used) and audits/
-macos/          the Mac app: Animetro.swift, Info.plist, icon, build.sh, dev.sh, selftest.sh,
-                test.sh and its Swift unit tests in tests/, and driver/ (a windowless test host, never part of the app)
+macos/          the Mac app: Animetro.swift, Info.plist, icon, build.sh, package.sh (a release's files),
+                release.mjs, dev.sh, selftest.sh, test.sh and its Swift unit tests in tests/, and driver/ (a windowless test host, never part of the app)
 tests/          node:test unit tests in the same folders as src/, plus checks across the whole app (imports, pages, list writes);
                 e2e/ browser tests, mac/ Mac app tests, support/ the offline services they all use (see AGENTS.md)
 .github/        CI, release workflow, Dependabot, issue and pull request templates
@@ -210,7 +215,7 @@ AniList currently allows 30 requests a minute. Animetro batches queries, reuses 
 
 ## Releases
 
-Every push to `main` and every pull request runs [CI](.github/workflows/ci.yml): lint, unit and browser tests, the tests of the paused Simkl backup (a pull request that can't affect them skips these), a gitleaks secret scan over the whole history, and a macOS job that tests the Mac app's code and packages it, all without asking AniList or any other service. A last job compares a few pages with their approved pictures, for information only. Pushing a tag like `v1.2.0` runs the [release workflow](.github/workflows/release.yml): the full CI first, then it builds the universal app with that version, opens it once to check that it starts and reaches AniList, zips it and publishes a GitHub release with that version's CHANGELOG section as the notes.
+Every push to `main` and every pull request runs [CI](.github/workflows/ci.yml): lint, unit and browser tests, the tests of the paused Simkl backup (a pull request that can't affect them skips these), a gitleaks secret scan over the whole history, and a macOS job that tests the Mac app's code and packages it, all without asking AniList or any other service. A last job compares a few pages with their approved pictures, for information only. Pushing a tag like `v1.2.0` runs the [release workflow](.github/workflows/release.yml): the full CI first, then it builds the universal app with that version, opens it once to check that it starts and reaches AniList, packs it as a `.dmg` and a `.zip`, checks both, and publishes a GitHub release with them, their SHA-256 checksums and that version's CHANGELOG section as the notes. The same workflow started by hand is a dry run: it does all of that except publishing, and keeps the files with the run ([how](CONTRIBUTING.md#rehearse-it)).
 
 ## Brand
 

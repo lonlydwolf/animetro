@@ -81,8 +81,23 @@ The version is `package.json`'s: `macos/build.sh` puts it into the Mac app, so `
 
 1. In `CHANGELOG.md`, move what's under Unreleased to a section `## [1.4.0] - 2026-12-31` (with the day's date), and add its link at the end of the file.
 2. `npm version 1.4.0 --no-git-tag-version` sets `package.json` and `package-lock.json` together, and writes the version the About page shows (`src/frontend/shell/version.ts`).
-3. `node macos/release.mjs v1.4.0` prints the notes the release will have, or says what's still wrong.
-4. Commit, get it onto `main`, and wait for CI there.
+3. `node macos/release.mjs v1.4.0` prints the notes the release will have, or says what's still wrong. (With `page` before the tag, it adds the install steps that go below them.)
+4. Commit, get it onto `main`, wait for CI there, and [rehearse the release](#rehearse-it).
 5. Tag that commit: `git tag v1.4.0 && git push origin v1.4.0`.
 
-The release workflow runs CI again and checks the tag the same way: one that isn't `v` and three numbers, doesn't match `package.json`, or has no notes in `CHANGELOG.md` is refused before the release is built. Then it builds the Mac app, opens it against the real AniList, and publishes it with those notes.
+The release workflow runs CI again and checks the tag the same way: one that isn't `v` and three numbers, doesn't match `package.json`, or has no notes in `CHANGELOG.md` is refused before the release is built. Then it builds the Mac app, opens it against the real AniList, packs it as a `.dmg` and a `.zip` with a `.sha256` for each, checks them, and publishes them with those notes. The app is signed ad hoc and not notarized. The Homebrew cask downloads the `.zip`, so its name and layout stay as they are.
+
+### Rehearse it
+
+`npm run build:mac && ./macos/package.sh` makes the same files here, in `build/release/`, and checks them: the version, both chips, the signature, the link to Applications and the checksums. It opens no window. `./macos/package.sh check <folder>` checks files you already have, against `package.json`'s version.
+
+On GitHub, a dry run does everything a release does, except publishing: **Actions › Release › Run workflow**, or
+
+```sh
+gh workflow run release.yml --ref main                     # with the self-test against the real AniList
+gh workflow run release.yml --ref main -f selftest=false   # without it, say when AniList is down
+```
+
+There's no tag yet, so it checks the version `package.json` has at that moment, with that version's notes: before the bump that is the last release again, after it the next one. Look at the run's summary, which has the checksums and the text of the release, and download **release-files** (kept for 7 days) to try the `.dmg`. A dry run can't publish: the job that does only runs for a pushed `v*` tag, and only that job may write to the repository.
+
+Start it when `main`'s CI has finished. The two share one queue, in which GitHub keeps a single waiting run and cancels the one before it.
