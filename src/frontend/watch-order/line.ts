@@ -395,4 +395,5 @@ document.addEventListener('click', e => {
 });
 $('#perday').addEventListener('input', e => { view.perDay = Number((e.target as HTMLInputElement).value); render(); });
 
-boot().catch((err: unknown) => { $maybe('#loading')?.remove(); $('#map').hidden = false; fail($('#stops'), err); });
+// no line, no map: the error stands alone, away from the track and the buttons (the map may be up if drawing it is what failed)
+boot().catch((err: unknown) => { $maybe('#loading')?.remove(); $('#map').hidden = true; fail($('#failed'), err); });
