@@ -92,7 +92,7 @@ function volumes(t) {
 // package.sh on a project with the app just built and only what the script reads. Each has its own files, so the checks of
 // spoiled ones can go on side by side.
 const shipped = JSON.parse(readFileSync(join(stage, 'package.json'), 'utf8')).version, NAME = `Animetro-${shipped}-macOS`;
-function release(TMPDIR, { pkg = shipped, log = `# Changelog\n\n## [${pkg}] - 2026-12-20\n\n- A new line.\n`, from } = {}) {
+function release(TMPDIR, { stubs = {}, pkg = shipped, log = `# Changelog\n\n## [${pkg}] - 2026-12-20\n\n- A new line.\n`, from } = {}) {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'animetro-pack-'))), out = join(dir, 'build/release');
   mkdirSync(join(dir, 'macos'));
   mkdirSync(join(dir, 'build'));
@@ -101,7 +101,9 @@ function release(TMPDIR, { pkg = shipped, log = `# Changelog\n\n## [${pkg}] - 20
   writeFileSync(join(dir, 'package-lock.json'), JSON.stringify({ version: pkg, packages: { '': { version: pkg } } }));
   writeFileSync(join(dir, 'CHANGELOG.md'), log);
   if (from) sh('cp', '-Rc', from, out); else sh('ditto', app, join(dir, 'build/Animetro.app'));
-  const env = { ...process.env, TMPDIR };
+  mkdirSync(join(dir, 'bin'));
+  for (const [name, body] of Object.entries(stubs)) { writeFileSync(join(dir, 'bin', name), `#!/bin/sh\n${body}\n`); chmodSync(join(dir, 'bin', name), 0o755); }
+  const env = { ...process.env, TMPDIR, PATH: `${join(dir, 'bin')}:${process.env.PATH}` };
   delete env.VERSION;
   const run = (...args) => new Promise(done => { execFile(join(dir, 'macos/package.sh'), args, { env, encoding: 'utf8' }, (e, said, why) => done({ ok: !e, said, why })); });
   const sum = f => writeFileSync(join(out, `${f}.sha256`), execFileSync('shasum', ['-a', '256', f], { cwd: out }));
@@ -158,15 +160,46 @@ test('the files of a release', { timeout: 3 * 60_000 }, async t => {
       spoiled(/isn't a link to \/Applications/, p => { const own = join(p.dir, 'image'); sh('ditto', app, join(own, 'Animetro.app')); symlinkSync('/tmp', join(own, 'Applications')); sh('hdiutil', 'create', '-quiet', '-volname', 'Animetro', '-srcfolder', own, '-fs', 'HFS+', '-format', 'UDZO', '-ov', join(p.out, dmg)); p.sum(dmg); }),
     ]);
   });
+  await t.test('stay as they were when making new ones fails, wherever it does', async () => {
+    const before = f => readFileSync(join(made.out, f));
+    await Promise.all([
+      [{ ditto: 'exit 42' }, /^$/],
+      [{ hdiutil: '[ "$1" = create ] && exit 1; exec /usr/bin/hdiutil "$@"', sleep: ':' }, /couldn't make/],
+      [{ hdiutil: '[ "$1" = verify ] && exit 1; exec /usr/bin/hdiutil "$@"' }, /is damaged/],
+      // It says it failed, but the volume is there: it still has to go.
+      [{ hdiutil: '/usr/bin/hdiutil "$@" || exit; [ "$1" != attach ]' }, /can't be opened/],
+      // Only the second move fails, the one that puts the new files in place.
+      [{ mv: '[ "$2" = build/release ] && [ ! -e moved ] && { : > moved; exit 1; }; exec /bin/mv "$@"' }, /^$/],
+    ].map(async ([stubs, why]) => {
+      const p = release(mounts, { from: made.out, stubs });
+      sh('ditto', app, join(p.dir, 'build/Animetro.app'));
+      const c = await p.run();
+      assert.equal(c.ok, false, Object.keys(stubs)[0]);
+      assert.match(c.why, why);
+      assert.deepEqual(readdirSync(join(p.dir, 'build')).sort(), ['Animetro.app', 'release'], 'no half-made files');
+      assert.deepEqual(files(p.out), files(made.out));
+      for (const f of files(p.out)) assert.ok(readFileSync(join(p.out, f)).equals(before(f)), f);
+    }));
+  });
+  await t.test("don't replace a folder with anything else in it", async () => {
+    const p = release(mounts, { from: made.out });
+    sh('ditto', app, join(p.dir, 'build/Animetro.app'));
+    writeFileSync(join(p.out, 'mine.txt'), 'mine');
+    const c = await p.run();
+    assert.equal(c.ok, false);
+    assert.match(c.why, /isn't a release's: mine\.txt/);
+    assert.deepEqual(files(p.out), [...files(made.out), 'mine.txt'].sort());
+  });
   await t.test("aren't made from another version, or without notes, and the last ones stay", async () => {
     for (const [project, why] of [[{ pkg: '99.0.0' }, /Animetro\.app is version .*, but package\.json says 99\.0\.0/], [{ log: '# Changelog\n' }, /no section/], [{ log: `## [${shipped}]\n\n### Added\n` }, /says nothing/]]) {
       const p = release(mounts, project);
       mkdirSync(p.out);
-      writeFileSync(join(p.out, 'last.zip'), 'the last ones');
+      writeFileSync(join(p.out, 'Animetro-0.0.1-macOS.zip'), 'the last ones');
       const c = await p.run();
       assert.equal(c.ok, false);
       assert.match(c.why, why);
-      assert.deepEqual(files(p.out), ['last.zip']);
+      assert.deepEqual(files(p.out), ['Animetro-0.0.1-macOS.zip']);
+      assert.deepEqual(readdirSync(join(p.dir, 'build')).sort(), ['Animetro.app', 'release']);
     }
   });
   await t.test('leave no volume and no folder behind', () => { assert.deepEqual(readdirSync(mounts), [MARK]); });

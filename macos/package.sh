@@ -5,11 +5,13 @@
 #                                               and notes.md, the text of the release
 #   ./macos/package.sh check [folder]        -> only checks the files in there (default: build/release)
 # The version is package.json's, as in build.sh: VERSION can only confirm it. An app built from another version, missing
-# notes, and a damaged or incomplete file are each refused: the reason on stderr, exit code 1.
+# notes, and a damaged or incomplete file are each refused: the reason on stderr, exit code 1. The last files stay until
+# the new ones have passed every check.
 set -e
 cd "$(dirname "$0")/.."
 APP=build/Animetro.app
-OUT=build/release
+RELEASE=build/release
+OUT=$RELEASE # what gets checked: that, a folder you name, or new files before they take its place
 fail() { echo "package: $*" >&2; exit 1; }
 
 case "$#:$1" in
@@ -23,17 +25,41 @@ NAME="Animetro-$STAMP-macOS"
 
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/animetro-package.XXXXXX") # named, because a bare `mktemp -d` ignores TMPDIR here
 VOLUME="$TMP/volume"
-MOUNTED=
+TRIED= # to mount the image. hdiutil can say it failed, or be interrupted, and still have done it
+NEW=
+OLD=
+mounted() { [ "$(/usr/bin/stat -f %d "$VOLUME")" != "$(/usr/bin/stat -f %d "$TMP")" ]; } # another file system than the folder it's in
 # A volume can be busy for a moment after it was read (Spotlight, XProtect).
 detach() {
   for wait in 1 2 3; do
-    if hdiutil detach -quiet "$VOLUME"; then MOUNTED=; return; fi
+    if hdiutil detach -quiet "$VOLUME" 2>/dev/null; then TRIED=; return; fi
     sleep "$wait"
+    if ! mounted; then TRIED=; return; fi
   done
-  hdiutil detach -quiet -force "$VOLUME" && MOUNTED=
+  hdiutil detach -quiet -force "$VOLUME" && TRIED=
 }
-# rmdir, not rm -r, for the mount point: whatever happens, nothing is deleted through it.
-trap '[ -z "$MOUNTED" ] || detach || true; rmdir "$VOLUME" 2>/dev/null || true; [ -e "$VOLUME" ] || rm -rf "$TMP"' EXIT
+# The files this script makes. Only they are ever removed from a release's folder, one by one.
+ours() {
+  [ -f "$1" ] && [ ! -L "$1" ] || return 1
+  case "${1##*/}" in
+    notes.md | .DS_Store | Animetro-*-macOS.zip | Animetro-*-macOS.dmg | Animetro-*-macOS.zip.sha256 | Animetro-*-macOS.dmg.sha256) ;;
+    *) return 1 ;;
+  esac
+}
+clear_away() {
+  for file in "$1"/* "$1/.DS_Store"; do if ours "$file"; then rm -f "$file"; fi; done
+  rmdir "$1"
+}
+cleanup() {
+  [ -z "$TRIED" ] || detach || true
+  # rmdir, not rm -r, for the mount point: whatever happens, nothing is deleted through it.
+  rmdir "$VOLUME" 2>/dev/null || true
+  [ -e "$VOLUME" ] || rm -rf "$TMP"
+  # Stopped between the two moves below: the last files go back.
+  if [ -n "$OLD" ] && [ -d "$OLD" ]; then if [ -e "$RELEASE" ]; then clear_away "$OLD" || true; else mv "$OLD" "$RELEASE" || true; fi; fi
+  if [ -n "$NEW" ] && [ -d "$NEW" ]; then clear_away "$NEW" || true; fi
+}
+trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM HUP
 
@@ -68,9 +94,9 @@ check() {
 
   hdiutil verify -quiet "$OUT/$NAME.dmg" || fail "$NAME.dmg is damaged."
   mkdir "$VOLUME"
-  MOUNTED=maybe # from here on, also when this is interrupted halfway
+  TRIED=1
   # -nobrowse: neither Finder nor the desktop shows it
-  hdiutil attach -quiet -nobrowse -noautoopen -readonly -mountpoint "$VOLUME" "$OUT/$NAME.dmg" || { MOUNTED=; fail "$NAME.dmg can't be opened."; }
+  hdiutil attach -quiet -nobrowse -noautoopen -readonly -mountpoint "$VOLUME" "$OUT/$NAME.dmg" || fail "$NAME.dmg can't be opened."
   # Names that start with a dot are the file system's own.
   [ "$(ls "$VOLUME")" = "$(printf 'Animetro.app\nApplications')" ] || fail "$NAME.dmg has to hold Animetro.app and Applications, nothing else."
   [ "$(readlink "$VOLUME/Applications")" = /Applications ] || fail "Applications in $NAME.dmg isn't a link to /Applications."
@@ -80,11 +106,16 @@ check() {
 }
 
 if [ "$1" != check ]; then
-  check_app "$APP" "$APP" # before the last files are removed
-  node macos/release.mjs page "v$STAMP" > "$TMP/notes.md"
-  rm -rf "$OUT"
-  mkdir -p "$OUT"
-  mv "$TMP/notes.md" "$OUT/notes.md"
+  check_app "$APP" "$APP"
+  if [ -e "$RELEASE" ] || [ -L "$RELEASE" ]; then
+    [ -d "$RELEASE" ] && [ ! -L "$RELEASE" ] || fail "$RELEASE isn't a folder."
+    ls -A "$RELEASE" > "$TMP/last"
+    while IFS= read -r file; do ours "$RELEASE/$file" || fail "$RELEASE holds something that isn't a release's: $file. Move it away first."; done < "$TMP/last"
+  fi
+  NEW=$(mktemp -d "$RELEASE-new.XXXXXX")
+  chmod 755 "$NEW"
+  OUT=$NEW
+  node macos/release.mjs page "v$STAMP" > "$OUT/notes.md"
   ditto -c -k --keepParent "$APP" "$OUT/$NAME.zip"
   mkdir "$TMP/image"
   ditto "$APP" "$TMP/image/Animetro.app"
@@ -100,5 +131,13 @@ if [ "$1" != check ]; then
   for file in "$NAME.zip" "$NAME.dmg"; do (cd "$OUT" && shasum -a 256 "$file" > "$file.sha256"); done
 fi
 check
+if [ -n "$NEW" ]; then
+  if [ -d "$RELEASE" ]; then
+    OLD="$NEW-last"
+    mv "$RELEASE" "$OLD"
+  fi
+  mv "$NEW" "$RELEASE"
+  OUT=$RELEASE
+fi
 echo "Checked $OUT:"
 cat "$OUT/$NAME.zip.sha256" "$OUT/$NAME.dmg.sha256"
