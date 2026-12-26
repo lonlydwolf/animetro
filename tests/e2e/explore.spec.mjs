@@ -1,6 +1,6 @@
 // Explore's Clear filters, pressed as a rider presses it. tests/explore-paging.test.mjs has the results' races, on a
 // stand-in page that can't show what a real form does with its controls' names.
-import { test, expect, settled } from './fixtures.mjs';
+import { test, expect, settled, NOW } from './fixtures.mjs';
 
 const shown = page => page.locator('#results a[href*="id="]').evaluateAll(as => as.slice(0, 20).map(a => new URL(a.href).searchParams.get('id')));
 // all that says which filters are on: the controls, the tags below them, the page's address and the words that follow them
@@ -56,4 +56,44 @@ test('Clear filters also clears what a link chose', async ({ signIn }) => {
   await expect(page.locator('#toggle')).toHaveText('Filters (6)');
   expect(await shown(page)).not.toEqual(fresh.shown);
   await clears(page, fresh);
+});
+
+// Pressed while Explore is still loading: what the link asked for must not come back with the answer it waited for
+for (const [late, account, link, arrived] of [
+  ['GenreCollection', 'guest', '?q=lantern&genres=Adventure&tags=Trains&ticket=teen&score=50', '#genres label'],
+  ['Viewer', 'rider', '?fresh=1', '#fresh-wrap'],
+]) {
+  test(`what Clear filters cleared stays cleared when ${late} answers late`, async ({ signIn, world }) => {
+    const page = await signIn(account);
+    const fresh = await untouched(page);
+    await page.evaluate(() => sessionStorage.clear()); // or the answer is still known, and nothing is late
+    const held = world.hold('anilist', { match: r => r.fields.includes(late) });
+    await page.goto(`/explore.html${link}`);
+    await held.arrived();
+    await page.getByRole('button', { name: 'Clear filters' }).click();
+    held.release();
+    await expect(page.locator(arrived).first()).toBeVisible();
+    await loaded(page);
+    expect(await state(page)).toEqual(fresh.state);
+    await expect.poll(() => shown(page)).toEqual(fresh.shown);
+  });
+}
+
+test('Clear filters right after typing searches once', async ({ signIn, world }) => {
+  const page = await signIn('guest');
+  const fresh = await untouched(page);
+  await page.evaluate(() => sessionStorage.clear());
+  const held = world.hold('anilist', { match: r => r.fields.includes('Page') }); // or a second search could find the first one's answer kept
+  await page.clock.pauseAt(NOW + 60_000); // the search that waits for you to stop typing can't start before the click
+  await page.locator('#filters').getByLabel('Title').fill('lantern');
+  await page.getByRole('button', { name: 'Clear filters' }).click();
+  await page.clock.runFor(2000);
+  await page.clock.resume();
+  await held.arrived();
+  await page.waitForTimeout(300);
+  expect(held.count).toBe(1);
+  held.release();
+  await loaded(page);
+  expect(await state(page)).toEqual(fresh.state);
+  await expect.poll(() => shown(page)).toEqual(fresh.shown);
 });

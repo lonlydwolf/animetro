@@ -13,7 +13,7 @@ header();
 const form = $<HTMLFormElement>('#filters');
 // the form's named controls, read as the DOM allows: form.elements.<name> (undefined when there's no such control)
 const field = (k: string) => (form.elements as unknown as Partial<Record<string, HTMLInputElement>>)[k];
-const state: Partial<Record<string, string>> = Object.fromEntries(qs());
+let state: Partial<Record<string, string>> = Object.fromEntries(qs()); // what the address asked for, until Clear filters
 let tags = (state['tags'] || '').split(',').filter(Boolean);
 let page = 1, seq = 0;
 
@@ -110,7 +110,11 @@ form.addEventListener('input', e => {
 });
 form.addEventListener('submit', e => e.preventDefault());
 // no control in the form may be called "reset" (id or name): it would take the method's place
-$('#clear-filters').onclick = () => { form.reset(); tags = []; renderTags(); void search(); };
+$('#clear-filters').onclick = () => {
+  clearTimeout(timer); // a search still waiting for the typing to stop would only repeat this one
+  state = {}; // setup() may not have put the address's filters in yet
+  form.reset(); tags = []; renderTags(); void search();
+};
 $('#more').onclick = () => void search(true);
 $('#toggle').onclick = () => form.classList.toggle('open');
 new IntersectionObserver(([e]) => { if (e?.isIntersecting && !$('#more').hidden && !$<HTMLButtonElement>('#more').disabled) void search(true); }, { rootMargin: '400px' }).observe($('#more'));
