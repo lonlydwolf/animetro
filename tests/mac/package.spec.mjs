@@ -1,5 +1,6 @@
 // Animetro.app as build.sh packages it, checked without opening it: both chips, its signature and plist, the files it
 // carries, and those same files running in the driver (what macos/selftest.sh checks, with fixtures instead of AniList).
+// The files a release publishes, made from it by package.sh, are in release.spec.mjs and release-failures.spec.mjs.
 // Not covered, because it can't be without a window: the packaged program itself starting. startup.mjs does that, on
 // GitHub's Mac.
 import { test } from 'node:test';

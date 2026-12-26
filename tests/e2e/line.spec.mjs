@@ -1,5 +1,6 @@
 // Line's + Planning when AniList's answer doesn't settle it: a save whose answer is lost may have gone through, so the
 // stop offers Check list, never + Planning again, and nothing is resent; Check list reads your list once and writes nothing.
+// And a line that can't be loaded: its error on its own.
 import { test, expect, settled } from './fixtures.mjs';
 import { ID } from '../support/catalog.mjs';
 
@@ -41,3 +42,17 @@ test("Check list that can't read your list keeps the show uncertain", async ({ s
   await expect(stop(page, ID.lanternMovie).locator('[data-plan]')).toHaveCount(0);
   expect(guard.requests('anilist', saves)).toHaveLength(1);
 });
+
+for (const [width, height] of [[1280, 800], [390, 844]]) {
+  test(`at ${width} px a line that can't load shows its error alone, without a track or anything to use on a line`, async ({ signIn, world }) => {
+    const page = await signIn('rider');
+    await page.setViewportSize({ width, height });
+    world.offline('anilist');
+    await page.goto(`/line.html?id=${ID.lantern}`);
+    await settled(page);
+    // all the page's own part says, and nothing in it to press, drag or draw a track
+    await expect(page.locator('main')).toHaveText("Couldn't reach AniList. Check your connection and try again.", { useInnerText: true });
+    await expect(page.locator('main .empty')).toBeVisible();
+    await expect(page.locator('main').locator('button, input, a, .line, .planner').filter({ visible: true })).toHaveCount(0);
+  });
+}

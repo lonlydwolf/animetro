@@ -1,9 +1,19 @@
 name: Release
 
-# Push a tag like v1.2.0: the full CI runs first, then the Mac app is built and published as a release.
+# Push a tag like v1.2.0: the full CI runs first, then the Mac app is built, packed and published as a release.
+# Or rehearse that (Actions › Release › Run workflow): everything but the last job, for the version package.json has now.
+# The files are kept with the run, under Artifacts, and nothing is published.
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      selftest:
+        description: Open the app and check that it reaches the real AniList, as a release does
+        type: boolean
+        default: true
+
+run-name: ${{ github.event_name == 'push' && format('Release {0}', github.ref_name) || format('Release dry run on {0}', github.ref_name) }}
 
 permissions:
   contents: read
@@ -12,12 +22,12 @@ jobs:
   ci:
     uses: ./.github/workflows/ci.yml
 
-  release:
+  # The same for a tag and for a dry run, apart from where the version comes from and the self-test being optional.
+  package:
+    name: Build, check and pack the Mac app
     needs: ci
     runs-on: macos-latest
     timeout-minutes: 20
-    permissions:
-      contents: write # create the release
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -25,32 +35,72 @@ jobs:
           node-version: 22
           cache: npm
       # A malformed tag, a version other than package.json's, or notes that are missing or empty stop the release here.
+      # A dry run has no tag, so it checks the one package.json's version would get.
       - name: Check the tag, the version and the notes
-        run: node macos/release.mjs "$GITHUB_REF_NAME" > "$RUNNER_TEMP/changes.md"
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = push ]; then tag="$GITHUB_REF_NAME"; else tag="v$(node macos/release.mjs version)"; fi
+          node macos/release.mjs "$tag"
+          echo "VERSION=${tag#v}" >> "$GITHUB_ENV" # build.sh and package.sh stop if package.json says another
       - run: npm ci # TypeScript, which build.sh runs to compile src/ into web/js/
       - name: Build the app (Apple Silicon + Intel)
-        run: VERSION="${GITHUB_REF_NAME#v}" ./macos/build.sh
+        run: ./macos/build.sh
       - name: Check the built app starts and reaches AniList # the one live check; CI's own are offline
+        if: github.event_name != 'workflow_dispatch' || inputs.selftest
         run: ./macos/selftest.sh
-      - name: Zip it
+      - name: Pack it (.dmg and .zip) and check the files
+        run: ./macos/package.sh
+      - name: Keep the files
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-files
+          path: build/release/
+          if-no-files-found: error
+          overwrite: true # when the job is run again
+          retention-days: 7
+      - name: Say what a dry run made
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          SELFTEST: ${{ inputs.selftest && 'passed' || 'skipped, as asked' }}
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"
-          ditto -c -k --keepParent build/Animetro.app "Animetro-$VERSION-macOS.zip"
-          shasum -a 256 "Animetro-$VERSION-macOS.zip" > "Animetro-$VERSION-macOS.zip.sha256"
+          {
+            echo "# Dry run of $VERSION: nothing was published"
+            echo
+            echo "Self-test against the real AniList: $SELFTEST. The files are under Artifacts, in **release-files**:"
+            echo
+            echo '```'
+            cat build/release/*.sha256
+            echo '```'
+            echo
+            echo "The release would say:"
+            echo
+            cat build/release/notes.md
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # The only job that can write to the repository, and only a pushed tag gets here.
+  publish:
+    name: Publish the release
+    needs: package
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # create the release
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-files
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"
-          {
-            cat "$RUNNER_TEMP/changes.md" # this version's section of CHANGELOG.md, as checked above
-            echo
-            echo "## Install"
-            echo "Unzip, drag **Animetro** to Applications. Runs on Apple Silicon and Intel, macOS 13 or later."
-            echo "The app isn't notarized, so the first time macOS says it can't check it: **right-click › Open › Open**,"
-            echo "or System Settings › Privacy & Security › **Open Anyway**."
-            echo
-            echo "This project was created entirely by AI (Claude Opus 5.5). See the README."
-          } > notes.md
-          gh release create "$GITHUB_REF_NAME" "Animetro-$VERSION-macOS.zip" "Animetro-$VERSION-macOS.zip.sha256" \
-            --title "Animetro $VERSION" --notes-file notes.md
+          # Run again later, this job still has the files of the commit that was tagged then. The tag may have moved since.
+          commit=$(gh api "repos/$GH_REPO/commits/tags/$GITHUB_REF_NAME" --jq .sha)
+          if [ "$commit" != "$GITHUB_SHA" ]; then
+            echo "$GITHUB_REF_NAME is $commit now, but these files were made from $GITHUB_SHA." >&2
+            exit 1
+          fi
+          name="Animetro-${GITHUB_REF_NAME#v}-macOS"
+          sha256sum -c "$name.dmg.sha256" "$name.zip.sha256"
+          gh release create "$GITHUB_REF_NAME" "$name.dmg" "$name.dmg.sha256" "$name.zip" "$name.zip.sha256" \
+            --verify-tag --title "Animetro ${GITHUB_REF_NAME#v}" --notes-file notes.md

@@ -2,6 +2,7 @@
 // release workflow checks the tag and the changelog against it before anything is published. No packages, no network.
 //   node macos/release.mjs version   -> the version, unless VERSION asks for another
 //   node macos/release.mjs v1.4.0    -> that tag's notes from CHANGELOG.md, if the tag can be released as it stands
+//   node macos/release.mjs page v1.4.0 -> the whole text of its release: those notes, then how to install it
 // Anything wrong: the reason on stderr, nothing on stdout, exit code 1.
 import { readFileSync, realpathSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -38,11 +39,27 @@ export function release(root, tag) {
   return notes(readFileSync(join(root, 'CHANGELOG.md'), 'utf8'), v);
 }
 
+/** What a release says below its notes. A person reads it before they have the app, so it has to get them to its window. */
+export const install = v => `## Install
+Download **Animetro-${v}-macOS.dmg**, open it and drag **Animetro** onto **Applications**. Then eject the image and open Animetro from Applications. Runs on Apple Silicon and Intel, macOS 13 or later.
+
+The app isn't notarized by Apple, so macOS stops each new version the first time you open it. To allow it:
+
+- **macOS 15 or later**: open Animetro, click **Done**, then go to System Settings › Privacy & Security, scroll down and click **Open Anyway**.
+- **macOS 13 or 14**: right-click Animetro in Applications › **Open** › **Open**.
+
+The .zip holds the same app. To check a download, run \`shasum -a 256 -c Animetro-${v}-macOS.dmg.sha256\` in the folder with both files.
+
+This project was created entirely by AI (Claude Opus 5.5). See the README.`;
+
+/** The whole text of a tag's release. Throws where release() does. */
+export const page = (root, tag) => `${release(root, tag)}\n\n${install(tag.slice(1))}`;
+
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const root = dirname(dirname(fileURLToPath(import.meta.url))), [what, ...more] = process.argv.slice(2);
+  const root = dirname(dirname(fileURLToPath(import.meta.url))), args = process.argv.slice(2), whole = args[0] === 'page', [what, ...more] = whole ? args.slice(1) : args;
   try {
-    if (!what || more.length) throw new Error('Usage: node macos/release.mjs version | v1.4.0');
-    console.log(what === 'version' ? version(root, process.env.VERSION) : release(root, what));
+    if (!what || more.length || (whole && what === 'version')) throw new Error('Usage: node macos/release.mjs version | v1.4.0 | page v1.4.0');
+    console.log(what === 'version' ? version(root, process.env.VERSION) : (whole ? page : release)(root, what));
   } catch (e) {
     console.error(e.message);
     process.exitCode = 1;
