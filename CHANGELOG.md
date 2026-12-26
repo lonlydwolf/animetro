@@ -55,6 +55,8 @@ All notable changes to Animetro. The format follows [Keep a Changelog](https://k
 - Shared carriage: if AniList refuses to look up your friend or to read their list (a 401 or "Invalid token"), the map now says it couldn't load it and offers Retry, and you stay signed in; it used to sign you out (or forget your username) and reload. A list AniList calls private is still shown as private. Whether AniList ever answers a friend's list this way is unknown (issue #11): the tests simulate it. Nothing extra is sent to check your own login; your next request about yourself finds out if it has really expired.
 - My pass can no longer be nudged sideways on a small phone, and the tooltip of a collected station stamp at the edge of the grid is no longer cut off by the side of the window.
 - Home's **Got some time?** plan no longer makes the page scroll sideways in a narrow window when a show's title is one long word: the title wraps.
+- Watch order: a line that can't be loaded shows the error on its own, without an empty track and buttons that had no line to work on.
+- Watch order: the line page no longer says **100% of the line ridden** and "You have ridden the whole line" while another episode is scheduled or a stop isn't out yet. It stays at 99%, as the share card does, and says you're caught up.
 
 ## [1.3.0] - 2026-11-17
 
