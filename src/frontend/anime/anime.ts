@@ -136,7 +136,7 @@ async function boot(): Promise<void> {
           ${row('Aired', [date(m.startDate), date(m.endDate)].filter(Boolean).join(' to '))}
           ${row('Total runtime', runtime ? minutes(runtime) : '')}
           ${row('Source', cap(m.source))}
-          ${row('Popularity', m.popularity?.toLocaleString() + ' users')}
+          ${row('Popularity', m.popularity == null ? '' : count(m.popularity, 'user'))}
           ${row('Favourites', m.favourites?.toLocaleString())}
         </dl>
         ${ranks.length ? `<div>${ranks.map(r => `<div class="rank"><b>#${r.rank}</b><span>${esc(cap(r.context))}${r.season ? ` (${esc(cap(r.season))} ${esc(r.year)})` : r.year ? ` (${esc(r.year)})` : ''}</span></div>`).join('')}</div>` : ''}

@@ -155,6 +155,22 @@ test('My map\'s Rewind fits a 320 px window, with Now beside the slider', async 
   })).toEqual({ page: 320, year: true, beside: true, slider: true });
 });
 
+test('a show\'s popularity is counted in words that fit the number', async ({ signIn, world }) => {
+  const page = await signIn('guest'), popularity = page.locator('.side-box dt', { hasText: 'Popularity' }).locator('+ dd');
+  for (const [n, words] of [[1, '1 user'], [0, '0 users'], [180000, '180,000 users']]) {
+    world.shows.get(ID.lantern).popularity = n;
+    await page.goto(`/anime.html?id=${ID.lantern}`);
+    await settled(page);
+    await expect(popularity).toHaveText(words);
+    await page.evaluate(() => sessionStorage.clear()); // the show as it was is kept for a while
+  }
+  world.shows.get(ID.lantern).popularity = null; // AniList didn't say: no row, as for the other details
+  await page.goto(`/anime.html?id=${ID.lantern}`);
+  await settled(page);
+  await expect(page.locator('.side-box')).toContainText('Favourites');
+  await expect(popularity).toHaveCount(0);
+});
+
 test('the app uses its own fonts', async ({ signIn }) => {
   const page = await signIn('rider');
   await page.goto('/index.html');
