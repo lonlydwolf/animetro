@@ -1,5 +1,6 @@
 // What stands between a tag and a release (macos/release.mjs): one version, taken from package.json, and notes to go
-// with it. The build that stamps it is in tests/mac/package.spec.mjs.
+// with it.
+// The build that stamps the version, and the files of a release, are in tests/mac/package.spec.mjs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -83,4 +84,14 @@ test("a build's version is package.json's, and VERSION can only confirm it", t =
 test("this project's lockfile has package.json's version", () => {
   const read = f => JSON.parse(readFileSync(join(root, f), 'utf8')), { version } = read('package.json'), lock = read('package-lock.json');
   assert.deepEqual([lock.version, lock.packages[''].version], [version, version], `npm version ${version} --no-git-tag-version --allow-same-version`);
+});
+
+test('the text of a release is its notes, then how to install that version', t => {
+  const run = project(t), { code, out } = run(['page', 'v1.4.0']);
+  assert.equal(code, 0);
+  assert.ok(out.startsWith(`${run('v1.4.0').out}\n## Install\n`), 'the same notes');
+  for (const say of [/Animetro-1\.4\.0-macOS\.dmg\*\*, open it and drag \*\*Animetro\*\* onto \*\*Applications/, /isn't notarized/, /macOS 15 or later.*Open Anyway/, /macOS 13 or 14.*right-click/, /shasum -a 256 -c Animetro-1\.4\.0-macOS\.dmg\.sha256/]) assert.match(out, say);
+  refused(run(['page', 'v1.3.0']), /tag is v1\.3\.0/);
+  refused(project(t, { log: '# Changelog\n' })(['page', 'v1.4.0']), /no section/);
+  for (const args of [['page'], ['page', ''], ['page', 'version'], ['page', 'v1.4.0', 'v1.4.0']]) refused(run(args), /Usage/);
 });
