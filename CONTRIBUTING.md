@@ -1,8 +1,6 @@
 # Contributing
 
-Thanks for wanting to help. A few things worth knowing first.
-
-**This project was written entirely by AI** (Claude Opus 5.5) at the repository owner's direction. Contributions from people are welcome; just know the code hasn't had a human review, so a careful eye is valuable.
+Thanks for wanting to help. This page has the workflow and the code's rules; [docs/development.md](docs/development.md) has the project layout and every command.
 
 ## Setup
 

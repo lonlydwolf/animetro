@@ -51,4 +51,4 @@ Inline `style` attributes are allowed, because the pages use them for per-show c
 
 ## Development
 
-`npm start` serves `web/` only to your own computer (127.0.0.1), not to the network. Open it as http://localhost:5180, which also matches the AniList redirect URL in the README.
+`npm start` serves `web/` only to your own computer (127.0.0.1), not to the network. Open it as http://localhost:5180, which also matches the AniList redirect URL in the [guide](docs/guide.md#connecting-anilist).

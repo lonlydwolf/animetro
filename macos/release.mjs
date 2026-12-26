@@ -48,9 +48,7 @@ The app isn't notarized by Apple, so macOS stops each new version the first time
 - **macOS 15 or later**: open Animetro, click **Done**, then go to System Settings › Privacy & Security, scroll down and click **Open Anyway**.
 - **macOS 13 or 14**: right-click Animetro in Applications › **Open** › **Open**.
 
-The .zip holds the same app. To check a download, run \`shasum -a 256 -c Animetro-${v}-macOS.dmg.sha256\` in the folder with both files.
-
-This project was created entirely by AI (Claude Opus 5.5). See the README.`;
+The .zip holds the same app. To check a download, run \`shasum -a 256 -c Animetro-${v}-macOS.dmg.sha256\` in the folder with both files.`;
 
 /** The whole text of a tag's release. Throws where release() does. */
 export const page = (root, tag) => `${release(root, tag)}\n\n${install(tag.slice(1))}`;
