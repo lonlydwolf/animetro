@@ -83,7 +83,7 @@ The version is `package.json`'s: `macos/build.sh` puts it into the Mac app, so `
 4. Commit, get it onto `main`, wait for CI there, and [rehearse the release](#rehearse-it).
 5. Tag that commit: `git tag v1.4.0 && git push origin v1.4.0`.
 
-The release workflow runs CI again and checks the tag the same way: one that isn't `v` and three numbers, doesn't match `package.json`, or has no notes in `CHANGELOG.md` is refused before the release is built. Then it builds the Mac app, opens it against the real AniList, packs it as a `.dmg` and a `.zip` with a `.sha256` for each, checks them, and publishes them with those notes. The app is signed ad hoc and not notarized. The Homebrew cask downloads the `.zip`, so its name and layout stay as they are.
+The release workflow runs CI again and checks the tag the same way: one that isn't `v` and three numbers, doesn't match `package.json`, or has no notes in `CHANGELOG.md` is refused before the release is built. Then it builds the Mac app, opens it against the real AniList, packs it as a `.dmg` and a `.zip` with a `.sha256` for each, checks them, and publishes them with those notes. The app is signed ad hoc and not notarized. The Homebrew cask downloads the `.dmg` and its daily update reads the `.dmg.sha256`, so their names and layout stay as they are.
 
 ### Rehearse it
 
