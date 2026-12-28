@@ -620,6 +620,12 @@ test('a schedule past the total: a show on a break counts what is out too; one t
   assert.deepEqual(at({}), ['aired', 14, 14, 1], 'a guest');
   assert.deepEqual(at({ status: 'HIATUS' }), ['aired', 14, 14, 1]);
   for (const status of ['FINISHED', 'CANCELLED']) assert.deepEqual(at({ status }), ['anilist', 12, 12, 0], status);
+  for (const status of ['FINISHED', 'CANCELLED']) for (const episodes of [null, 0]) {
+    assert.deepEqual(at({ status, episodes }), ['aired', 14, 14, 0], `${status}, total ${episodes}: a schedule left behind gives the count, and promises nothing`);
+    const m = stop({ status, episodes, nextAiringEpisode: { episode: 15, timeUntilAiring: 3600 } });
+    const it = plain([m], new Map([[m.id, { status: 'CURRENT', progress: 14 }]]));
+    assert.deepEqual([it.complete, it.progress], [true, 100], `${status}, total ${episodes}: every episode seen is its end`);
+  }
   assert.deepEqual(at({ status: 'NOT_YET_RELEASED' }), ['unreleased', 0, 0, 0]);
   for (const status of ['COMPLETED', 'REPEATING']) assert.deepEqual(at({}, { status, progress: 12 }), ['aired', 14, 0, 0], status);
   assert.deepEqual(at({ episodes: null, nextAiringEpisode: null }), ['unknown', 0, 0, 1], 'on air, and AniList has neither');

@@ -785,6 +785,18 @@ for (const [what, total, seen, want] of [
   });
 }
 
+for (const status of ['FINISHED', 'CANCELLED']) {
+  test(`${status}, with no total and an episode still on its schedule: the rider arrives, and nothing more is promised`, async ({ signIn, world }) => {
+    const s = addNightFerry(world.shows);
+    Object.assign(s.finale, { status, episodes: null, airing: [{ episode: 15, airingAt: Date.UTC(2026, 4, 14, 10) / 1000 }] });
+    putEntries(world.accounts.rider, [[s.ferry, 'COMPLETED', 12], [s.ferry2, 'COMPLETED', 12], [s.finale, 'CURRENT', 6]]);
+    const page = await signIn('rider');
+    await page.goto(`/line.html?id=${s.ferry.id}&stops=express`);
+    await settled(page);
+    expect((await read(page)).arrive).toBe('8 episodes left. At 3 a day you arrive on May 15, 2026, 3 days from now.');
+  });
+}
+
 test('a stop with episodes still to air beside one that airs on without a total: at least that many are still to air', async ({ signIn, world }) => {
   const s = addNightFerry(world.shows), onAir = episode => ({ status: 'RELEASING', airing: [{ episode, airingAt: Date.UTC(2026, 4, 14, 10) / 1000 }] });
   Object.assign(s.ferry2, onAir(8)); // 7 of 12 out

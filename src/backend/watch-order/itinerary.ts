@@ -169,13 +169,15 @@ const DAY = 864e5;
 // a movie AniList gives no length for is assumed to run 100 minutes, an episode of anything else 24
 const MOVIE_MINUTES = 100, EPISODE_MINUTES = 24;
 
+// finished or cancelled: nothing more is coming, whatever schedule it was left with
+const isOver = (m: Pick<Stop, 'status'>): boolean => m.status === 'FINISHED' || m.status === 'CANCELLED';
+
 /** The episodes a show counts for on a line, and where that number comes from. */
 export function episodeCount(m: Pick<Stop, 'status' | 'episodes' | 'nextAiringEpisode' | 'format'>): { count: number; from: EpisodeBasis } {
   if (m.status === 'NOT_YET_RELEASED') return { count: 0, from: 'unreleased' };
-  // a total the schedule has passed is out of date, so it is no total; a show that is over has no schedule to go by.
-  // A total of 0 is no total either (as `||` always read it)
-  const over = m.status === 'FINISHED' || m.status === 'CANCELLED';
-  if (m.episodes && (over || (m.nextAiringEpisode?.episode ?? 0) <= m.episodes)) return { count: m.episodes, from: 'anilist' };
+  // a total the schedule has passed is out of date, so it is no total, unless the show is over. A total of 0 is no total
+  // either (as `||` always read it)
+  if (m.episodes && (isOver(m) || (m.nextAiringEpisode?.episode ?? 0) <= m.episodes)) return { count: m.episodes, from: 'anilist' };
   if (m.nextAiringEpisode) return { count: m.nextAiringEpisode.episode - 1, from: 'aired' };
   if (m.format === 'MOVIE') return { count: 1, from: 'movie' };
   return { count: 0, from: 'unknown' };
@@ -268,8 +270,8 @@ export function buildItinerary(input: ItineraryInput): Itinerary {
   const outLeft = (r: Row) => Math.max(0, (r.aired ?? r.episodes) - r.seen);
   const toAirLeft = (r: Row) => r.episodes - Math.max(r.aired ?? r.episodes, r.seen);
   // more episodes are coming than the stop counts: it counts the ones out so far, or it is on air and AniList has neither
-  // a total nor a schedule. Not once the rider's own list says they finished it
-  const airsOn = ({ m, entry, episodesFrom }: Row) => entry?.status !== 'COMPLETED' && entry?.status !== 'REPEATING'
+  // a total nor a schedule. Not once the show is over, or the rider's own list says they finished it
+  const airsOn = ({ m, entry, episodesFrom }: Row) => !isOver(m) && entry?.status !== 'COMPLETED' && entry?.status !== 'REPEATING'
     && (episodesFrom === 'aired' || (episodesFrom === 'unknown' && m.status === 'RELEASING'));
   const counted = rows.filter(r => r.counted);
   const sum = (f: (r: Row) => number) => counted.reduce((s, r) => s + f(r), 0);
