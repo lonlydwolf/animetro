@@ -237,22 +237,25 @@ function guesses(it: Itinerary): string {
     u && (u === 1 ? '1 stop has no episode count' : `${u} stops have no episode count`)].filter(Boolean).join(' · ');
 }
 
+const MORE = 'More of this line is still to come.';
 // When the rider gets to the end of the line at their pace, or, while a stop is still airing, when they are caught up
-// with what is out, and how much is still to come: one episode a week is what the page assumes, not a schedule.
+// with what is out, and how much is still to come: one episode a week is what the page assumes, not a schedule. How many
+// more a stop has isn't always known (airsOn): then the line only says that more is coming, or at least how many.
 // A partial line (capped, or a stop without an episode count) has more to ride than it counts: at least that many
 // episodes left, and the day is the earliest it could be.
 function arrival(it: Itinerary): string {
-  const { left, toAir, history, partial } = it, { days, at } = it.arrival;
+  const { left, toAir, airsOn, history, partial } = it, { days, at } = it.arrival;
   // nothing out yet is nothing ridden: no arrival to give
   if (!left.episodes) return !history || !it.minutes ? '' : partial ? 'You have ridden every episode counted so far.'
-    // everything counted is seen, but more is scheduled than AniList's totals say, or a stop isn't out yet
-    : it.complete ? 'You have ridden the whole line. Nice.' : 'You\'re caught up. More of this line is still to come.';
+    // everything counted is seen, but a stop airs on, or isn't out yet
+    : it.complete ? 'You have ridden the whole line. Nice.' : `You're caught up. ${MORE}`;
   const date = `<b>${new Date(at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}</b>, ${days} day${s(days)} from now.`;
   const on = partial ? 'no earlier than' : 'on';
   const lead = history ? `${partial ? 'At least ' : ''}${left.episodes} episode${s(left.episodes)} left. ` : '';
-  if (!toAir.episodes) return `${lead}At ${view.perDay} a day you arrive ${on} ${date}`;
-  const still = toAir.episodes === 1 ? '1 episode is still to air.'
-    : `${toAir.episodes} episodes are still to air${toAir.stops > 1 ? ` on ${toAir.stops} stops, one a week on each.` : ', one a week.'}`;
+  if (!toAir.episodes && !airsOn) return `${lead}At ${view.perDay} a day you arrive ${on} ${date}`;
+  const least = airsOn ? 'At least ' : '';
+  const still = !toAir.episodes ? MORE : toAir.episodes === 1 ? `${least}1 episode is still to air.`
+    : `${least}${toAir.episodes} episodes are still to air${toAir.stops > 1 ? ` on ${toAir.stops} stops, one a week on each.` : ', one a week.'}`;
   if (!left.out) return history ? `You're caught up${partial ? ' on every episode counted' : ''}. ${still}` : still;
   return `${lead}At ${view.perDay} a day you'll be caught up ${on} ${date} ${still}`;
 }

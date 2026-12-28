@@ -368,7 +368,7 @@ test('an episode count AniList doesn\'t have, beside a stop still airing: the st
   expect(got.progress).toBe('test_rider: about 7h 36m ridden of at least 16h 37m.');
   expect(got.bar).toBe(false);
   // 18 left: 13 out (3 a day, 5 days) and Signal Tower II's last 5 still to air
-  expect(got.arrive).toBe('At least 18 episodes left. At 3 a day you\'ll be caught up no earlier than May 17, 2026, 5 days from now. 5 episodes are still to air, one a week.');
+  expect(got.arrive).toBe('At least 18 episodes left. At 3 a day you\'ll be caught up no earlier than May 17, 2026, 5 days from now. At least 5 episodes are still to air, one a week.');
   const card = await shareCard(page);
   expect(card.facts).toBe('10 stops (+2 coming)  ·  at least 37 episodes  ·  at least 16h 37m ride time  ·  release order');
   expect(card.progress).toBeNull();
@@ -752,6 +752,49 @@ for (const [what, finale, entry, ends] of [
     expect.soft((await shareCard(page)).progress).toBe(`test_rider has ridden ${pct}% of the line`);
   });
 }
+
+// #90: the finale is on air past AniList's total, or without one: episode 15 in 2 days, so 14 are out. The line counts
+// those: 12 + 12 + 14 episodes, 12 x 24 + 12 x 24 + 14 x 60 = 1416 minutes, and nobody arrives while it goes on.
+for (const [what, total, seen, want] of [
+  ['A: total 12, 12 seen', 12, 12, { left: 2, day: 'May 13, 2026, 1 day', ridden: '92% of the line ridden (21h 36m)', card: '92%' }],
+  ['B: total 12, 6 seen', 12, 6, { left: 8, day: 'May 15, 2026, 3 days', ridden: '66% of the line ridden (15h 36m)', card: '66%' }],
+  ['B: no total, 6 seen', null, 6, { left: 8, day: 'May 15, 2026, 3 days', ridden: '66% of the line ridden (15h 36m)', card: '66%' }],
+]) {
+  test(`episode 15 next, ${what}: every episode out counts, "You are here" is there, and arrival is when the rider is caught up`, async ({ signIn, world, guard }) => {
+    const s = addNightFerry(world.shows);
+    Object.assign(s.finale, { status: 'RELEASING', episodes: total, airing: [{ episode: 15, airingAt: Date.UTC(2026, 4, 14, 10) / 1000 }] });
+    putEntries(world.accounts.rider, [[s.ferry, 'COMPLETED', 12], [s.ferry2, 'COMPLETED', 12], [s.finale, 'CURRENT', seen]]);
+    const page = await signIn('rider');
+    await watchCards(page);
+    await page.goto(`/line.html?id=${s.ferry.id}&stops=express`);
+    await settled(page);
+    const got = await read(page), name = 'Night Ferry: Last Light';
+    expect(got.summary).toEqual(['3 stops', '38 episodes', '23h 36m ride time']);
+    expect(got.arrive).toBe(`${want.left} episodes left. At 3 a day you'll be caught up on ${want.day} from now. More of this line is still to come.`);
+    expect(got.here).toEqual([name]);
+    expect(got.done).not.toContain(name);
+    expect(got.listed[name]).toBe(`Watching ${seen}/14`);
+    await expect(page.locator('#stops li.stop').filter({ hasText: name }).locator('.tag.live')).toHaveText('Ep 15 in 2d 0h');
+    expect(got.progress).toBe(`test_rider: ${want.ridden}.`);
+    await expect(page.getByRole('region', { name: 'Journey complete' })).toHaveCount(0);
+    const card = await shareCard(page);
+    expect(card.facts).toBe('3 stops  ·  38 episodes  ·  23h 36m ride time  ·  release order');
+    expect(card.states).toBe('done done here');
+    expect(card.progress).toBe(`test_rider has ridden ${want.card} of the line`);
+    nothingWritten(world, guard);
+  });
+}
+
+test('a stop with episodes still to air beside one that airs on without a total: at least that many are still to air', async ({ signIn, world }) => {
+  const s = addNightFerry(world.shows), onAir = episode => ({ status: 'RELEASING', airing: [{ episode, airingAt: Date.UTC(2026, 4, 14, 10) / 1000 }] });
+  Object.assign(s.ferry2, onAir(8)); // 7 of 12 out
+  Object.assign(s.finale, onAir(15), { episodes: null });
+  const page = await signIn('guest');
+  await page.goto(`/line.html?id=${s.ferry.id}&stops=express`);
+  await settled(page);
+  // 38 episodes: 5 of Night Ferry II's still to air, 33 out, 11 days at 3 a day
+  expect((await read(page)).arrive).toBe('At 3 a day you\'ll be caught up on May 23, 2026, 11 days from now. At least 5 episodes are still to air, one a week.');
+});
 
 // Narrow phones: the list open with a stop added still fits, and every control in it can be reached.
 for (const width of [320, 360, 390]) {
