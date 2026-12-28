@@ -2,7 +2,7 @@
 // progress, mark a show completed or pick a status. Home, My pass and the anime page share these, so a rule changes
 // in one place. The actions differ on purpose, and the differences are the point of naming them:
 //   +1 and "Watched up to here" set an episode, start a Planning show, and complete only at the known final count;
-//   Mark completed (Home) keeps the progress you have; picking Completed (anime page) jumps to the final episode.
+//   Mark completed (Home) keeps the progress you have; picking Completed (anime page) jumps to AniList's total.
 //   Neither ever lowers your progress: AniList's total can be out of date, so an episode past it may well be real.
 // Pure functions, with no DOM, storage or network (tests/backend/library/progress.test.mjs).
 import type { MediaList, MediaListStatus } from '../integrations/anilist/types.js';
@@ -41,7 +41,7 @@ export function nextEpisode(seen: Seen, m: Show): Progressed | null {
 // Mark completed (Home): Completed, with the episodes you've logged.
 export const markCompleted = (seen: Seen): Progressed => ({ progress: seen?.progress ?? 0, status: 'COMPLETED' });
 
-// Picking a status (the anime page's list): Completed jumps to the final episode, or keeps your progress if that is
+// Picking a status (the anime page's list): Completed jumps to AniList's total, or keeps your progress if that is
 // more; anything else leaves progress as it is. With Completed the number is always sent, unless there is none, because
 // the page's data can be older than AniList's: left out, AniList could fill in a total it has lowered since, and take
 // back episodes you've logged. (Its documents don't say what it does; the tests' stand-in does this.)
