@@ -123,9 +123,10 @@ export class Run {
 
   /**
    * Runs a command to its end, keeping its output in the results folder. Adds what it wrote to <name>.json there (see
-   * the two reporters) to the summary.
+   * the two reporters) to the summary. The usual time is a minute more than the browser tests give themselves
+   * (e2e/playwright.config.mjs), for one that doesn't end by itself.
    */
-  async step(name, command, args, { cwd = repo, env = this.env, timeout = 15 * 60_000, quiet = false, reproduce } = {}) {
+  async step(name, command, args, { cwd = repo, env = this.env, timeout = 21 * 60_000, quiet = false, reproduce } = {}) {
     if (this.#ended) return { ok: false };
     const at = Date.now(), log = createWriteStream(join(this.results, `${name}.log`));
     if (!quiet) console.log(`\n── ${name} ──`);
