@@ -15,9 +15,12 @@ const left = (...items) => Object.fromEntries(items.map(([media, sent, before], 
 const PLUS = [ID.harbor, { progress: 5 }, { status: 'CURRENT', progress: 4 }]; // AniList still has 4: not saved
 // the same, its automatic check already used: only a list a page loads anyway can find out
 const spent = (...items) => { const x = left(...items); return { ...x, ...Object.fromEntries(Object.keys(x).map(k => [k.replace('unconfirmed.', 'unconfirmed-checked.'), JSON.stringify({ at: NOW, until: NOW + DAY })])) }; };
+// the same as a new change: one that was settled is forgotten for good, by its id
+const again = x => Object.fromEntries(Object.entries(x).map(([k, v]) => [k.replace('seed0', 'again'), v.replace('seed0', 'again')]));
 const keep = (page, x) => page.evaluate(x => { for (const [k, v] of Object.entries(x)) localStorage.setItem(k, v); }, x);
 const notice = page => page.locator('.notice li');
-const open = async (page, path = '/gacha.html') => { await page.goto(path); await settled(page); return page; };
+// ready to say something, too: it listens once it knows who is signed in, which can be after the page is drawn
+const open = async (page, path = '/gacha.html') => { await page.goto(path); await settled(page); await expect(page.locator('.notice')).toBeAttached(); return page; };
 // A headless page always says it is in front and in use. This one says it isn't, until front().
 const behind = page => page.addInitScript(() => {
   let front = sessionStorage.getItem('test.front') === '1';
@@ -78,7 +81,7 @@ test('saved after all: nothing is said. No answer: nothing is said, and it stays
   await expect.poll(() => kept(page)).toBe(0);
   await page.waitForTimeout(200);
   await expect(notice(page)).toHaveCount(0);
-  await page.evaluate(x => { for (const [k, v] of Object.entries(x)) localStorage.setItem(k.replace('seed0', 'again'), v.replace('seed0', 'again')); }, left(PLUS));
+  await keep(page, again(left(PLUS)));
   world.fail('anilist', { status: 500, match: checks });
   await page.reload();
   await expect.poll(() => guard.requests('anilist', checks).length).toBe(2);
@@ -370,7 +373,7 @@ test('what you asked for is never a notice: Check list, and the look at your lis
 
   // a +1 reads the list first, which finds out about another change to that show too
   await open(page, '/index.html');
-  await keep(page, spent(PLUS));
+  await keep(page, again(spent(PLUS)));
   const looks = guard.requests('anilist', checks).length;
   await page.locator(`.ride[data-id="${ID.harbor}"] [data-plus]`).click();
   await expect.poll(() => kept(page)).toBe(0);
