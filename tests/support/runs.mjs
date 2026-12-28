@@ -18,7 +18,7 @@ export const repo = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
 export function stages() {
   const own = process.env.ANIMETRO_TEST_TMP, dir = own ? join(realpathSync(own), 'animetro-tests') : join(realpathSync('/tmp'), `animetro-tests-${process.getuid()}`);
   const is = lstatSync(dir, { throwIfNoEntry: false }); // /tmp is everyone's, and what the runs in here say gets processes stopped
-  if (is && !(is.isDirectory() && is.uid === process.getuid())) throw new Error(`${dir} is where your test runs go, but it isn't a folder of yours. Remove it, or have whoever made it do so.`);
+  if (is && !(is.isDirectory() && is.uid === process.getuid() && !(is.mode & 0o022))) throw new Error(`${dir} is where your test runs go, but it isn't a folder that only you can write to. Look at what is in it, then remove it, or have whoever made it do so.`);
   return dir;
 }
 const resultsRoot = join(repo, 'build', 'test-results');
@@ -37,7 +37,7 @@ export function listRuns() {
   if (!existsSync(stages())) return [];
   return readdirSync(stages()).map(id => {
     const dir = join(stages(), id);
-    try { const owner = JSON.parse(readFileSync(join(dir, 'owner.json'), 'utf8')); return { id, dir, ...owner, live: alive(owner.pid) }; } catch { return null; } // being made right now
+    try { const owner = JSON.parse(readFileSync(join(dir, 'owner.json'), 'utf8')); return { ...owner, id, dir, live: alive(owner.pid) }; } catch { return null; } // being made right now
   }).filter(Boolean);
 }
 /** Clears away what a killed run left: its processes (see stop) and its folder. */

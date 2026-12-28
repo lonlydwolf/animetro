@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -28,13 +28,23 @@ test("ANIMETRO_TEST_TMP keeps the harness's own runs apart", t => {
   assert.deepEqual(JSON.parse(ask('m.listRuns()', { ANIMETRO_TEST_TMP: dir }).stdout), []);
 });
 
-for (const [what, make] of [['a link to somewhere else', (place, dir) => symlinkSync(dir, place)], ['a file', place => writeFileSync(place, '')]])
+for (const [what, make] of [['a link to somewhere else', (place, dir) => symlinkSync(dir, place)], ['a file', place => writeFileSync(place, '')], ['a folder others can write to', place => { mkdirSync(place); chmodSync(place, 0o777); }]])
   test(`${what} in its place is refused, not followed or cleared away`, t => {
     const dir = folder(t);
     make(join(dir, 'animetro-tests'), dir);
     for (const f of ['m.listRuns()', 'm.prune()', "new m.Run('probe')"]) {
       const r = ask(f, { ANIMETRO_TEST_TMP: dir });
       assert.equal(r.status, 1, f);
-      assert.match(r.stderr, /isn't a folder of yours/, f);
+      assert.match(r.stderr, /isn't a folder that only you can write to/, f);
     }
   });
+
+test('clearing up removes the folder a run was found in, whatever its record says', t => {
+  const dir = folder(t), run = join(dir, 'animetro-tests', 'killed'), other = join(dir, 'other');
+  mkdirSync(run, { recursive: true, mode: 0o700 });
+  mkdirSync(other);
+  writeFileSync(join(run, 'owner.json'), JSON.stringify({ pid: 2 ** 30, id: 'other', dir: other })); // no such process
+  assert.equal(ask('m.prune()', { ANIMETRO_TEST_TMP: dir }).status, 0);
+  assert.ok(existsSync(other));
+  assert.ok(!existsSync(run));
+});
