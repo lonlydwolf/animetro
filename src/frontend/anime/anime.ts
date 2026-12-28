@@ -19,7 +19,7 @@ import { holdFocus, refocus } from '../home/focus.js';
 import { memo } from './memo.js';
 import { changes, openChanges, saveChecked, setsEntry, watchPending, riderList, nextEpisode, watchedUpTo, chooseStatus, listHistory, finishOdds, type Change, type Entry, type SavedEntry, type Settled } from '../../backend/library/index.js';
 import { getAnime, streamingEpisodes, siteLinks, youtubeId, type AnimeMedia, type SiteLink } from '../../backend/anime/index.js';
-import { checkEntry, foundOut, mayBe, notSaved, describeEntry, alsoFound, overtaken } from '../library/plan.js';
+import { checkEntry, foundOut, mayBe, notSaved, describeEntry, alsoFound, overtaken, pastTotal } from '../library/plan.js';
 import { toldHere } from '../library/notice.js';
 import { jinglesOn, setJingles, onJinglesChange, findThemes, pickSource, withoutOgg, unplayable, lengthTrusted, type CanPlay, type Source, type Theme, type Themes } from '../../backend/jingles/index.js';
 
@@ -257,7 +257,7 @@ async function save(change: Change): Promise<void> {
   if (now) {
     entry = now;
     chime(now.status === 'COMPLETED' && now.progress ? 'done' : 'tick');
-    toast(now.status === 'COMPLETED' ? 'Completed. Where to next?' : `Saved: ${statusLabel(now.status)}, ep ${now.progress}`);
+    toast(now.status === 'COMPLETED' ? `Completed${pastTotal(now, media ?? {})}. Where to next?` : `Saved: ${statusLabel(now.status)}, ep ${now.progress}`);
   } else if (r.changed.has(id)) {
     entry = r.changed.get(id) || undefined;
     toast(`Your list changed somewhere else: this show is ${describeEntry(entry)} now. Nothing was changed here.`);

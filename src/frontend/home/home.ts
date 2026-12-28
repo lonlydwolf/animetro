@@ -15,7 +15,7 @@ import { recapOn, setRecap } from '../episodes/recap.js';
 import { holdFocus, refocus, type FocusHold } from './focus.js';
 import { refreshes } from './refresh.js';
 import { changes, openChanges, saveChecked, setsEntry, nextEpisode, markCompleted, watchingLists, watchPending, type Fields, type Settled, type Unconfirmed, type WatchEntry, type WatchLists } from '../../backend/library/index.js';
-import { checkEntry, describeEntry, foundOut, mayBe, notSaved, alsoFound, overtaken } from '../library/plan.js';
+import { checkEntry, describeEntry, foundOut, mayBe, notSaved, alsoFound, overtaken, pastTotal } from '../library/plan.js';
 import { toldHere } from '../library/notice.js';
 
 header();
@@ -353,7 +353,7 @@ async function clicked(ev: Event): Promise<void> {
   if (card && button) {
     const e = riding.find(x => x.media.id === Number(card.dataset['id'])), m = e?.media;
     if (!e || !m || pending.has(m.id)) return;
-    const change = done ? markCompleted(e, m) : nextEpisode(e, m);
+    const change = done ? markCompleted(e) : nextEpisode(e, m);
     if (!change) return; // +1 past the final episode
     pending.add(m.id);
     late.delete(m.id);
@@ -370,7 +370,7 @@ async function clicked(ev: Event): Promise<void> {
       if (finished) {
         const kept = card.matches('.dep'); // the Next departure stays (with the next show), so focus stays in it
         chime('done');
-        toast(`End of the line! ${title(m)} completed.`);
+        toast(`End of the line! ${title(m)} completed${pastTotal(r.saved.get(m.id), m)}.`);
         page.querySelector(`.ride[data-id="${m.id}"]`)?.classList.add('arrived');
         // the card stays locked through its exit: a second click here would log past the final episode
         setTimeout(() => {

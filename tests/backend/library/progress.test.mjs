@@ -1,7 +1,7 @@
 // What each list action writes, in plain Node (no tests/setup.mjs). The actions differ on purpose: +1 and
 // "Watched up to here" start a Planning show and complete only at the known final count; Mark completed keeps your
-// progress; picking Completed jumps to the final episode. The last test holds the rules to what each screen built
-// inline before they shared them.
+// progress; picking Completed jumps to the final episode; neither takes back one you've logged. The last test holds the
+// rules to what each screen built inline before they shared them, that last rule aside.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { finishes, logged, watchedUpTo, nextEpisode, markCompleted, chooseStatus } from '../../../web/js/backend/library/progress.js';
@@ -51,10 +51,9 @@ test('Watched up to here: sets that episode, and adds a show that is not on your
 });
 
 test('Mark completed keeps the episodes you logged; picking Completed jumps to the final episode', () => {
-  assert.deepEqual(markCompleted(entry('CURRENT', 5), twelve), { progress: 5, status: 'COMPLETED' });
+  assert.deepEqual(markCompleted(entry('CURRENT', 5)), { progress: 5, status: 'COMPLETED' });
   assert.deepEqual(chooseStatus(entry('CURRENT', 5), twelve, 'COMPLETED'), { status: 'COMPLETED', progress: 12 });
-  assert.deepEqual(markCompleted(entry('CURRENT', 13), twelve), { progress: 12, status: 'COMPLETED' }, 'past the end: brought down to it');
-  assert.deepEqual(markCompleted(entry('CURRENT', 7), airing), { progress: 7, status: 'COMPLETED' });
+  assert.deepEqual(markCompleted(entry('CURRENT', 7)), { progress: 7, status: 'COMPLETED' });
   assert.deepEqual(chooseStatus(entry('CURRENT', 5), airing, 'COMPLETED'), { status: 'COMPLETED' }, 'no final count: progress left alone');
   assert.deepEqual(chooseStatus(entry('CURRENT', 5), twelve, 'PAUSED'), { status: 'PAUSED' });
 });
@@ -72,8 +71,19 @@ test('a show on air past its total: nothing completes it but you, and no episode
   assert.deepEqual(chooseStatus(entry('CURRENT', 6), past, 'COMPLETED'), { status: 'COMPLETED' });
   assert.deepEqual(chooseStatus(undefined, past, 'COMPLETED'), { status: 'COMPLETED' }, 'not on the list');
   assert.deepEqual(chooseStatus(entry('CURRENT', 14), past, 'PAUSED'), { status: 'PAUSED' });
-  assert.deepEqual(markCompleted(entry('CURRENT', 14), past), { progress: 14, status: 'COMPLETED' });
   assert.deepEqual(nextEpisode(entry('CURRENT', 11), { ...past, status: 'HIATUS' }), { progress: 12 }, 'on a break');
+});
+
+test('Completed never lowers your progress, also once the schedule that took you past the total is gone', () => {
+  for (const status of ['RELEASING', 'HIATUS', 'FINISHED', 'CANCELLED']) for (const nextAiringEpisode of [null, { episode: 15 }]) {
+    const m = { ...past, status, nextAiringEpisode }, what = `${status}, ${nextAiringEpisode ? '15 next' : 'no schedule'}`;
+    for (const listed of ['CURRENT', 'REPEATING', 'PAUSED', 'DROPPED']) {
+      assert.deepEqual(chooseStatus(entry(listed, 14), m, 'COMPLETED'), { status: 'COMPLETED', progress: 14 }, `${listed}, ${what}`);
+      assert.deepEqual(markCompleted(entry(listed, 14)), { status: 'COMPLETED', progress: 14 }, `${listed}, ${what}`);
+    }
+  }
+  assert.deepEqual(chooseStatus(entry('CURRENT', 13), twelve, 'COMPLETED'), { status: 'COMPLETED', progress: 13 }, 'nor a progress too high by mistake');
+  assert.deepEqual(chooseStatus(undefined, twelve, 'COMPLETED'), { status: 'COMPLETED', progress: 12 }, 'not on the list: the final episode');
 });
 
 test('a total that is right still completes the show: at its last episode, and once it is over whatever schedule it was left with', () => {
@@ -114,7 +124,8 @@ test('every screen gets the change it built before (Home, My pass, the anime pag
     const at = `${JSON.stringify(m)} at ${p}`;
     for (const s of ['CURRENT', 'REPEATING']) {
       same(nextEpisode(entry(s, p), m), before.homePlus(entry(s, p), m), `Home +1, ${s} ${at}`);
-      same(markCompleted(entry(s, p), m), before.homeComplete(entry(s, p), m), `Home Mark completed, ${s} ${at}`);
+      // Completed used to bring a progress past the final count down to it, and doesn't any more (tested above)
+      if (!m.episodes || !(p > m.episodes)) same(markCompleted(entry(s, p)), before.homeComplete(entry(s, p), m), `Home Mark completed, ${s} ${at}`);
     }
     // My pass shows +1 only below the final count (its button is gone at the end), so compare where it is shown
     if (!m.episodes || p < m.episodes) same(nextEpisode(entry('CURRENT', p), m), before.passPlus(entry('CURRENT', p), m), `My pass +1 ${at}`);
@@ -122,7 +133,7 @@ test('every screen gets the change it built before (Home, My pass, the anime pag
       // the anime page's +1 is likewise only there below the final count
       if (!m.episodes || p < m.episodes) same(nextEpisode(entry(s, p), m), before.animePlus(entry(s, p), m), `anime +1, ${s} ${at}`);
       for (const n of [1, 5, 12]) same(watchedUpTo(entry(s, p), m, n), before.animeUpTo(entry(s, p), m, n), `anime up to ${n}, ${s} ${at}`);
-      same(chooseStatus(entry(s, p), m, s), before.animeSelect(s, m), `anime picks ${s} for ${JSON.stringify(m)}`);
+      if (!m.episodes || !(p > m.episodes)) same(chooseStatus(entry(s, p), m, s), before.animeSelect(s, m), `anime picks ${s}, ${s} ${at}`);
     }
     for (const n of [1, 5, 12]) same(watchedUpTo(undefined, m, n), before.animeUpTo(undefined, m, n), `anime up to ${n}, not on the list, ${JSON.stringify(m)}`);
   }

@@ -80,6 +80,33 @@ test('the show\'s page: the episode list has 13 and 14, "Watched up to here" on 
   expect(world.writes).toEqual([{ account: 'test_rider', mediaId: id, progress: 14 }]);
 });
 
+// AniList drops the schedule before it corrects the total: by its 12, the rider at 14 is past the end
+for (const status of ['RELEASING', 'FINISHED']) for (const [name, complete, said] of [
+  ['Home', page => page.locator(`.ride[data-id="${id}"] [data-complete]`).click(), 'End of the line! Platform Zero completed at episode 14.'],
+  ['the show\'s page', page => page.locator('#status').selectOption('COMPLETED'), 'Completed at episode 14. Where to next?'],
+]) test(`${name}: 14 logged with +1, then the schedule goes (${status}): Completed keeps them, and says so`, async ({ signIn, world }) => {
+  const [path, at, plus, says] = PLACES[name];
+  onAir(world, 11);
+  const page = await signIn('rider');
+  await page.goto(path);
+  await settled(page);
+  for (const n of [12, 13, 14]) {
+    await page.locator(`${at} ${plus}`).click();
+    await expect(page.locator(at)).toContainText(says[n] ?? String(n));
+    await expect.poll(() => world.writes.length).toBe(n - 11);
+  }
+  Object.assign(world.shows.get(id), { status, airing: [] });
+  await page.clock.fastForward(60 * 60 * 1000); // what the page kept of the show is out of date by now
+  await page.reload();
+  await settled(page);
+  await expect(page.locator(at)).toContainText('Ep 14 / 12');
+  await complete(page);
+  await expect(page.getByText(said)).toBeVisible();
+  expect(world.writes.at(-1)).toEqual({ account: 'test_rider', mediaId: id, status: 'COMPLETED', progress: 14 });
+  expect(world.accounts.rider.entries.get(id)).toMatchObject({ status: 'COMPLETED', progress: 14 });
+  if (name !== 'Home') await expect(page.locator(at)).toContainText('Ep 14');
+});
+
 test('the show\'s page: picking Completed keeps the 14 episodes you logged', async ({ signIn, world }) => {
   onAir(world, 14);
   const page = await signIn('rider');

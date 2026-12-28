@@ -3,6 +3,7 @@
 // in one place. The actions differ on purpose, and the differences are the point of naming them:
 //   +1 and "Watched up to here" set an episode, start a Planning show, and complete only at the known final count;
 //   Mark completed (Home) keeps the progress you have; picking Completed (anime page) jumps to the final episode.
+//   Neither ever lowers your progress: AniList's total can be out of date, so an episode past it may well be real.
 // Pure functions, with no DOM, storage or network (tests/backend/library/progress.test.mjs).
 import type { MediaList, MediaListStatus } from '../integrations/anilist/types.js';
 import { finalCount, type Counted } from '../integrations/anilist/media.js';
@@ -37,16 +38,16 @@ export function nextEpisode(seen: Seen, m: Show): Progressed | null {
   return progress == null ? null : watchedUpTo(seen, m, progress);
 }
 
-// Mark completed (Home): Completed, keeping the episodes you've logged, brought down to the final count if past it.
-export const markCompleted = (seen: Seen, m: Show): Progressed =>
-  ({ progress: Math.min(seen?.progress ?? 0, finalCount(m) ?? Infinity), status: 'COMPLETED' });
+// Mark completed (Home): Completed, with the episodes you've logged.
+export const markCompleted = (seen: Seen): Progressed => ({ progress: seen?.progress ?? 0, status: 'COMPLETED' });
 
 // Picking a status (the anime page's list): Completed with a known final count also sets progress to it; anything else
-// leaves progress out. A progress past AniList's out-of-date total goes along with Completed, though: AniList's documents
-// don't say what it does with one left out, and if it fills in its total (as the tests' stand-in does), that would take
-// back the episodes after it.
+// leaves progress out. A progress past AniList's total, out of date or not, goes along with Completed as it is, though:
+// AniList's documents don't say what it does with one left out, and if it fills in its total (as the tests' stand-in
+// does), that would take back the episodes after it.
 export function chooseStatus(seen: Seen, m: Show, status: MediaListStatus): Change {
   if (status !== 'COMPLETED') return { status };
   const final = finalCount(m), progress = seen?.progress ?? 0;
-  return final ? { status, progress: final } : m?.episodes && progress > m.episodes ? { status, progress } : { status };
+  if (progress > (m?.episodes || Infinity)) return { status, progress };
+  return final ? { status, progress: final } : { status };
 }

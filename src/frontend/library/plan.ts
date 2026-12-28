@@ -1,6 +1,6 @@
 // What a page shows about your list and its saves: the status tag or "+ Planning" on a card, the sentences that
 // say what a save did, and the gacha's per-show board. The checked save itself is backend/library.
-import type { MediaList } from '../../backend/integrations/anilist/types.js';
+import type { Media, MediaList } from '../../backend/integrations/anilist/types.js';
 import { me, token, identity, type Identity } from '../../backend/account/index.js';
 import { esc } from '../shell/escape.js';
 import { STATUS } from '../shell/labels.js';
@@ -20,6 +20,10 @@ export function planSlot(id: number, entry: Pick<MediaList, 'status'> | null | u
 
 // An entry in words, for "it changed somewhere else" notes: "Watching, ep 5" / "not on your list".
 export const describeEntry = (e: Pick<MediaList, 'status' | 'progress'> | null | undefined): string => (e ? `${(e.status && STATUS[e.status]) || 'on your list'}, ep ${e.progress ?? 0}` : 'not on your list');
+
+// After "completed", when AniList saved more episodes than its own total for the show: how many it has. "" otherwise.
+export const pastTotal = (saved: Pick<MediaList, 'progress'> | undefined, m: Pick<Media, 'episodes'>): string =>
+  (saved?.progress && saved.progress > (m.episodes || Infinity) ? ` at episode ${saved.progress}` : '');
 
 // Why a single checked save didn't happen (when it wasn't saved and the entry hadn't changed).
 export const ACCOUNT_CHANGED = 'You signed in as a different AniList account since that click, so nothing was saved.';
