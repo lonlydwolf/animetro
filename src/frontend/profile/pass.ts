@@ -1,6 +1,6 @@
 import type { MediaList, Rider } from '../../backend/integrations/anilist/types.js';
 import { me, identity, clientId, setClientId, loginUrl, useUsername, logout, builtInLogin, loginRejected } from '../../backend/account/index.js';
-import { title } from '../../backend/integrations/anilist/media.js';
+import { title, episodesKnown } from '../../backend/integrations/anilist/media.js';
 import { prefs } from '../shell/prefs.js';
 import { header } from '../shell/header.js';
 import { textOnly } from '../brand/kodama.js';
@@ -168,13 +168,11 @@ function rankHTML({ points, parts, stamps, i, tier, next, pct }: Ride): string {
     </section>`;
 }
 
-// episodes out so far, for the bar and +1; only a known final count can complete the show
-const outSoFar = (m: Current['media']): number => m.episodes || (m.nextAiringEpisode ? m.nextAiringEpisode.episode - 1 : 0);
 function renderCurrent(user: Rider, list: Current[]): void {
   const el = $maybe('#current');
   if (!el) return;
   el.innerHTML = list.map(({ progress, media: m }) => {
-    const total = outSoFar(m);
+    const total = episodesKnown(m);
     return `
       <div class="journey${nsfw(m)}" data-id="${m.id}" style="--c:${tint(m, 'var(--platform)')}">
         <a href="line.html?id=${m.id}"><img src="${cover(m, 'medium')}" alt=""></a>
@@ -198,7 +196,7 @@ function renderCurrent(user: Rider, list: Current[]): void {
   const draw = (id: number, unsure = openChanges().get(id)): void => {
     const c = card(id), e = shown.get(id), m = shows.get(id);
     if (!c || !e || !m) return;
-    const p = e.progress ?? 0, total = outSoFar(m), off = saving.has(id) ? ' disabled' : '';
+    const p = e.progress ?? 0, total = episodesKnown(m), off = saving.has(id) ? ' disabled' : '';
     $('[data-progress]', c).textContent = String(p);
     $('.bar i', c).style.width = `${total ? Math.min(100, (p / total) * 100) : 0}%`;
     $('[data-unsure]', c).textContent = unsure ? mayBe(unsure.sent) : odd.get(id) ?? '';
@@ -240,7 +238,7 @@ function renderCurrent(user: Rider, list: Current[]): void {
       });
       return;
     }
-    // the show itself, not the bar's total: only a known final count completes it, never the episodes aired so far
+    // the show itself, not the bar's total (episodesKnown()): only a known final count completes it, never the episodes aired so far
     const seen = shown.get(id), change = nextEpisode(seen, shows.get(id));
     if (!change) { b.remove(); return; } // already at the final episode: nothing to log
     void run(id, b, async () => {

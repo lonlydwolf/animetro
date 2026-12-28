@@ -1,6 +1,6 @@
 import type { Rider } from '../../backend/integrations/anilist/types.js';
 import { me } from '../../backend/account/index.js';
-import { title } from '../../backend/integrations/anilist/media.js';
+import { title, finalCount } from '../../backend/integrations/anilist/media.js';
 import { prefs } from '../shell/prefs.js';
 import { header } from '../shell/header.js';
 import { art, textOnly } from '../brand/kodama.js';
@@ -262,7 +262,7 @@ function showDeparture(): void {
 }
 
 function ride({ e, r }: Row): string {
-  const m = e.media, total = m.episodes, next = m.nextAiringEpisode, progress = e.progress ?? 0, canWrite = !!user?.canWrite;
+  const m = e.media, total = finalCount(m), next = m.nextAiringEpisode, progress = e.progress ?? 0, canWrite = !!user?.canWrite;
   const pct = total ? Math.min(100, (progress / total) * 100) : r.out ? (progress / r.out) * 100 : 0;
   const time = `${r.estimated ? 'about ' : ''}${minutes(r.minutes)}`;
   const status = r.last ? '<b class="last-ep">Last episode!</b>'

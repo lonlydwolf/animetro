@@ -3,6 +3,7 @@
 // episode. rows() merges them. Pure logic (no DOM, no network), so it runs in plain Node
 // (tests/backend/episodes/rows.test.mjs).
 import type { AiringEpisode, Media, StreamingEpisode } from '../integrations/anilist/types.js';
+import { episodesKnown, finalCount } from '../integrations/anilist/media.js';
 import type { KitsuEpisode } from './kitsu.js';
 
 const day = (s: string | null | undefined): Date | null => (s ? new Date(`${s}T12:00:00`) : null); // Kitsu dates are plain days; noon keeps them on the same day everywhere
@@ -55,10 +56,11 @@ export const airedCount = (m: Pick<Media, 'status' | 'nextAiringEpisode'>): numb
 export type EpState = 'watched' | 'upcoming' | 'next' | '';
 export const epState = (r: Pick<EpisodeRow, 'n' | 'upcoming'>, progress: number): EpState => (r.n <= progress ? 'watched' : r.upcoming ? 'upcoming' : r.n === progress + 1 ? 'next' : '');
 
-// How many episodes the list should have: the final count if AniList knows it, else everything aired or scheduled
-// on AniList. Kitsu's count only when AniList has neither: it keeps empty placeholders for episodes far ahead.
-export function episodeTotal(m: Pick<Media, 'episodes' | 'airingSchedule' | 'nextAiringEpisode'>, kitsuCount = 0): number {
-  if (m.episodes) return m.episodes;
+// How many episodes the list should have: the final count if it's known (finalCount()), else everything aired or
+// scheduled on AniList. Kitsu's count only when AniList has neither: it keeps empty placeholders for episodes far ahead.
+export function episodeTotal(m: Pick<Media, 'status' | 'episodes' | 'airingSchedule' | 'nextAiringEpisode'>, kitsuCount = 0): number {
+  const final = finalCount(m);
+  if (final) return final;
   const scheduled = Math.max(0, ...(m.airingSchedule?.nodes || []).map(a => a?.episode ?? 0));
-  return Math.max(scheduled, m.nextAiringEpisode ? m.nextAiringEpisode.episode - 1 : 0) || kitsuCount;
+  return Math.max(scheduled, episodesKnown(m)) || kitsuCount;
 }

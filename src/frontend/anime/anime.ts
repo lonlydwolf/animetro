@@ -1,5 +1,5 @@
 import type { CardMedia, ExternalLink, FuzzyDate, Media, MediaListStatus, MediaTag, Rider, StreamingEpisode } from '../../backend/integrations/anilist/types.js';
-import { title } from '../../backend/integrations/anilist/media.js';
+import { title, episodesKnown } from '../../backend/integrations/anilist/media.js';
 import { plainText } from './plain-text.js';
 import { prefs } from '../shell/prefs.js';
 import { inApp } from '../../platform/host.js';
@@ -216,8 +216,7 @@ function renderListControls(): void {
   if (listError) { el.innerHTML = listNote(listError); return; }
   if (!user) { el.innerHTML = '<a class="btn ghost" href="pass.html">Connect AniList to track</a>'; return; }
   if (!user.canWrite) { el.innerHTML = entry ? `<span class="tag s-${esc(entry.status)}">${statusLabel(entry.status)}, ep ${entry.progress}</span>` : ''; return; }
-  // total = episodes out so far, for the stepper; only a known final count completes the show (backend/library)
-  const total = m.episodes || (m.nextAiringEpisode ? m.nextAiringEpisode.episode - 1 : 0);
+  const total = episodesKnown(m); // for the stepper; only a known final count completes the show (backend/library)
   // a change AniList never confirmed: what your list has isn't known, so there's Check list and nothing to change yet
   const unsure = openChanges().get(id), ask = unsure || again, off = ask || saving ? ' disabled' : '';
   el.innerHTML = `
@@ -231,7 +230,7 @@ function renderListControls(): void {
   if (check) check.onclick = () => void recheck();
   $<HTMLSelectElement>('#status').onchange = e => {
     const v = (e.target as HTMLSelectElement).value;
-    if (isStatus(v)) void save(chooseStatus(v, m));
+    if (isStatus(v)) void save(chooseStatus(entry, m, v));
   };
   // +1 shows for a null episode count (it counts as 0) but not for a missing one, as it always has
   const plus = $maybe<HTMLButtonElement>('#plus'); // only there when the entry has progress to add to

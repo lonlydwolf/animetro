@@ -2,6 +2,7 @@
 // Pure logic, no DOM and no network (tests/backend/episodes/fit.test.mjs). What a list action saves is backend/library/progress.ts.
 
 import type { Media } from '../integrations/anilist/types.js';
+import { finalCount } from '../integrations/anilist/media.js';
 import { airedCount } from './rows.js';
 
 export type Show = Pick<Media, 'id' | 'episodes' | 'duration' | 'format' | 'status' | 'nextAiringEpisode' | 'averageScore'>;
@@ -21,15 +22,16 @@ export const fitting = (m: Pick<Media, 'duration' | 'format'>, left: number, tim
 // What's left of a show you're watching: episodes out but unwatched, and whether watching them all finishes it.
 // airedCount() decides what is out. When it can't tell (airing with no schedule on AniList), out is null and nothing
 // counts as ready: the show is neither "all watched" nor "every episode ready", and logging stays open up to the final
-// count. Reaching AniList's final count ends the show whatever the schedule says. `length` is one episode's minutes
-// (epMinutes()), and `estimated` says `minutes` rests on its guess: AniList has no length and something is left.
+// count, and reaching that ends the show. The final count is finalCount(): not a total the show has aired past. `length`
+// is one episode's minutes (epMinutes()), and `estimated` says `minutes` rests on its guess: AniList has no length and
+// something is left.
 export interface Remaining { out: number | null; left: number; airing: boolean; unknown: boolean; last: boolean; more: boolean; minutes: number; length: number; estimated: boolean }
 export function remaining(e: Riding): Remaining {
-  const m = e.media, p = e.progress || 0, total = m.episodes;
+  const m = e.media, p = e.progress || 0, total = finalCount(m);
   let aired: number | null = airedCount(m);
   if (aired == null && total && p >= total) aired = Infinity;
   const unknown = aired == null, airing = aired !== Infinity;
-  const out = aired == null ? null : Math.min(aired, total || (m.format === 'MOVIE' ? 1 : airing ? Infinity : 0));
+  const out = aired == null ? null : Math.min(aired, total ?? (airing ? Infinity : m.format === 'MOVIE' ? 1 : 0));
   const left = out == null ? 0 : Math.max(0, out - p);
   return {
     out, left, airing, unknown,

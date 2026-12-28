@@ -7,7 +7,7 @@ import { ride, type Ride } from './rider-tier.js';
 
 // What My pass asks AniList for: these statistics always come back, as numbers or (possibly empty) lists.
 export type ProfileStats = With<UserAnimeStatistics, 'count' | 'episodesWatched' | 'minutesWatched' | 'statuses' | 'genres'>;
-export type CurrentMedia = Pick<Media, 'id' | 'episodes' | 'isAdult' | 'title' | 'coverImage' | 'nextAiringEpisode'>; // its episode and timeUntilAiring
+export type CurrentMedia = Pick<Media, 'id' | 'status' | 'episodes' | 'isAdult' | 'title' | 'coverImage' | 'nextAiringEpisode'>; // its episode and timeUntilAiring
 export interface Current { progress: number; media: CurrentMedia }
 
 export interface Profile {
@@ -46,7 +46,7 @@ export async function getProfile(): Promise<ProfileResult> {
       genres(limit:30,sort:COUNT_DESC){ genre count } formats{ format count } releaseYears(limit:200){ releaseYear count } lengths{ length count }
       countries{ country count } studios(limit:1,sort:COUNT_DESC){ count } voiceActors(limit:1,sort:COUNT_DESC){ count }
       staff(limit:1,sort:COUNT_DESC){ count } scores{ count } startYears{ startYear count } }} }
-    current: Page(perPage:12){ mediaList(userId:$u,type:ANIME,status:CURRENT,sort:UPDATED_TIME_DESC){ progress media{ id episodes isAdult title{english romaji} coverImage{medium color} nextAiringEpisode{episode timeUntilAiring} } } }
+    current: Page(perPage:12){ mediaList(userId:$u,type:ANIME,status:CURRENT,sort:UPDATED_TIME_DESC){ progress media{ id status episodes isAdult title{english romaji} coverImage{medium color} nextAiringEpisode{episode timeUntilAiring} } } }
   }`, { u: rider.id });
   const stats = d.User.statistics.anime;
   return {

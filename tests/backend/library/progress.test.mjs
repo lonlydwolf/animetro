@@ -52,11 +52,37 @@ test('Watched up to here: sets that episode, and adds a show that is not on your
 
 test('Mark completed keeps the episodes you logged; picking Completed jumps to the final episode', () => {
   assert.deepEqual(markCompleted(entry('CURRENT', 5), twelve), { progress: 5, status: 'COMPLETED' });
-  assert.deepEqual(chooseStatus('COMPLETED', twelve), { status: 'COMPLETED', progress: 12 });
+  assert.deepEqual(chooseStatus(entry('CURRENT', 5), twelve, 'COMPLETED'), { status: 'COMPLETED', progress: 12 });
   assert.deepEqual(markCompleted(entry('CURRENT', 13), twelve), { progress: 12, status: 'COMPLETED' }, 'past the end: brought down to it');
   assert.deepEqual(markCompleted(entry('CURRENT', 7), airing), { progress: 7, status: 'COMPLETED' });
-  assert.deepEqual(chooseStatus('COMPLETED', airing), { status: 'COMPLETED' }, 'no final count: progress left alone');
-  assert.deepEqual(chooseStatus('PAUSED', twelve), { status: 'PAUSED' });
+  assert.deepEqual(chooseStatus(entry('CURRENT', 5), airing, 'COMPLETED'), { status: 'COMPLETED' }, 'no final count: progress left alone');
+  assert.deepEqual(chooseStatus(entry('CURRENT', 5), twelve, 'PAUSED'), { status: 'PAUSED' });
+});
+
+// #98: AniList says 12 episodes, but 15 is next, so 13 and 14 are out and 12 isn't the end
+const past = { status: 'RELEASING', episodes: 12, nextAiringEpisode: { episode: 15 } };
+test('a show on air past its total: nothing completes it but you, and no episode is out of reach', () => {
+  for (const status of ['CURRENT', 'REPEATING', 'PAUSED']) {
+    assert.deepEqual(nextEpisode(entry(status, 11), past), { progress: 12 }, `${status}, +1 to the old total`);
+    assert.deepEqual(nextEpisode(entry(status, 12), past), { progress: 13 }, `${status}, +1 past it`);
+    assert.deepEqual(watchedUpTo(entry(status, 6), past, 14), { progress: 14 }, `${status}, Watched up to here`);
+  }
+  assert.deepEqual(nextEpisode(entry('PLANNING', 11), past), { progress: 12, status: 'CURRENT' });
+  assert.deepEqual(chooseStatus(entry('CURRENT', 14), past, 'COMPLETED'), { status: 'COMPLETED', progress: 14 }, 'sent along, or AniList would make it 12');
+  assert.deepEqual(chooseStatus(entry('CURRENT', 6), past, 'COMPLETED'), { status: 'COMPLETED' });
+  assert.deepEqual(chooseStatus(undefined, past, 'COMPLETED'), { status: 'COMPLETED' }, 'not on the list');
+  assert.deepEqual(chooseStatus(entry('CURRENT', 14), past, 'PAUSED'), { status: 'PAUSED' });
+  assert.deepEqual(markCompleted(entry('CURRENT', 14), past), { progress: 14, status: 'COMPLETED' });
+  assert.deepEqual(nextEpisode(entry('CURRENT', 11), { ...past, status: 'HIATUS' }), { progress: 12 }, 'on a break');
+});
+
+test('a total that is right still completes the show: at its last episode, and once it is over whatever schedule it was left with', () => {
+  assert.deepEqual(nextEpisode(entry('CURRENT', 11), { ...past, nextAiringEpisode: { episode: 12 } }), { progress: 12, status: 'COMPLETED' });
+  for (const status of ['FINISHED', 'CANCELLED']) {
+    assert.deepEqual(nextEpisode(entry('CURRENT', 11), { ...past, status }), { progress: 12, status: 'COMPLETED' }, status);
+    assert.equal(nextEpisode(entry('CURRENT', 12), { ...past, status }), null, status);
+    assert.deepEqual(chooseStatus(entry('CURRENT', 6), { ...past, status }, 'COMPLETED'), { status: 'COMPLETED', progress: 12 }, status);
+  }
 });
 
 // ---- the same changes each screen built inline before -----------------------------------------------------------
@@ -96,7 +122,7 @@ test('every screen gets the change it built before (Home, My pass, the anime pag
       // the anime page's +1 is likewise only there below the final count
       if (!m.episodes || p < m.episodes) same(nextEpisode(entry(s, p), m), before.animePlus(entry(s, p), m), `anime +1, ${s} ${at}`);
       for (const n of [1, 5, 12]) same(watchedUpTo(entry(s, p), m, n), before.animeUpTo(entry(s, p), m, n), `anime up to ${n}, ${s} ${at}`);
-      same(chooseStatus(s, m), before.animeSelect(s, m), `anime picks ${s} for ${JSON.stringify(m)}`);
+      same(chooseStatus(entry(s, p), m, s), before.animeSelect(s, m), `anime picks ${s} for ${JSON.stringify(m)}`);
     }
     for (const n of [1, 5, 12]) same(watchedUpTo(undefined, m, n), before.animeUpTo(undefined, m, n), `anime up to ${n}, not on the list, ${JSON.stringify(m)}`);
   }

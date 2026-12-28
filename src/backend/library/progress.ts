@@ -4,7 +4,8 @@
 //   +1 and "Watched up to here" set an episode, start a Planning show, and complete only at the known final count;
 //   Mark completed (Home) keeps the progress you have; picking Completed (anime page) jumps to the final episode.
 // Pure functions, with no DOM, storage or network (tests/backend/library/progress.test.mjs).
-import type { Media, MediaList, MediaListStatus } from '../integrations/anilist/types.js';
+import type { MediaList, MediaListStatus } from '../integrations/anilist/types.js';
+import { finalCount, type Counted } from '../integrations/anilist/media.js';
 import type { Item } from './checked-save.js';
 
 export type Change = Item['change'];
@@ -12,14 +13,15 @@ export type Change = Item['change'];
 export type Progressed = Change & { progress: number };
 // The entry the screen shows (undefined: not on your list).
 type Seen = Pick<MediaList, 'status' | 'progress'> | null | undefined;
-type Show = Pick<Media, 'episodes'> | null | undefined;
+type Show = Counted | null | undefined;
 
-// Logging this episode completes the show only when AniList knows the final count and you've reached it.
-// (Episodes aired so far is not the end: catching up with an airing show must not mark it Completed.)
-export const finishes = (progress: number, m: Show): boolean => !!m?.episodes && progress >= m.episodes;
+// Logging this episode completes the show only when the final count is known (finalCount()) and you've reached it.
+// (Episodes aired so far is not the end, and neither is a total the show has aired past: catching up with an airing
+// show must not mark it Completed.)
+export const finishes = (progress: number, m: Show): boolean => progress >= (finalCount(m) ?? Infinity);
 
 // The episode a +1 logs: the next one, or null (save nothing) past a known final count.
-export const logged = (progress: number, m: Show): number | null => (progress + 1 > (m?.episodes || Infinity) ? null : progress + 1);
+export const logged = (progress: number, m: Show): number | null => (progress + 1 > (finalCount(m) ?? Infinity) ? null : progress + 1);
 
 // You've watched up to `progress` ("Watched up to here", and every +1): Completed at the known final count; a show
 // on Planning, or not on your list yet, starts (Watching); any other status stays (Paused stays Paused, Rewatching
@@ -37,9 +39,13 @@ export function nextEpisode(seen: Seen, m: Show): Progressed | null {
 
 // Mark completed (Home): Completed, keeping the episodes you've logged, brought down to the final count if past it.
 export const markCompleted = (seen: Seen, m: Show): Progressed =>
-  ({ progress: Math.min(seen?.progress ?? 0, m?.episodes || Infinity), status: 'COMPLETED' });
+  ({ progress: Math.min(seen?.progress ?? 0, finalCount(m) ?? Infinity), status: 'COMPLETED' });
 
-// Picking a status (the anime page's list): Completed with a known final count also sets progress to it;
-// anything else leaves progress as it is.
-export const chooseStatus = (status: MediaListStatus, m: Show): Change =>
-  (status === 'COMPLETED' && m?.episodes ? { status, progress: m.episodes } : { status });
+// Picking a status (the anime page's list): Completed with a known final count also sets progress to it; anything else
+// leaves progress as it is. For that, a progress past AniList's out-of-date total goes along with Completed: left out,
+// AniList would fill in its total and take back the episodes after it.
+export function chooseStatus(seen: Seen, m: Show, status: MediaListStatus): Change {
+  if (status !== 'COMPLETED') return { status };
+  const final = finalCount(m), progress = seen?.progress ?? 0;
+  return final ? { status, progress: final } : m?.episodes && progress > m.episodes ? { status, progress } : { status };
+}
