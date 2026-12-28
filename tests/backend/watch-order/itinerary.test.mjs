@@ -366,12 +366,14 @@ test('rewatching part-way still counts the whole show as ridden; progress past t
   assert.equal(episodesSeen(undefined, 7), 0);
 });
 
-test('airing: the episodes out so far without a total, the total when AniList has one (unaired ones included)', () => {
+test('airing: the episodes out so far without a total, the total when AniList has one its schedule hasn\'t passed (unaired ones included)', () => {
   const noTotal = stop({ status: 'RELEASING', episodes: null, nextAiringEpisode: { episode: 6, timeUntilAiring: 3600 } });
   const withTotal = stop({ status: 'RELEASING', episodes: 12, nextAiringEpisode: { episode: 6, timeUntilAiring: 3600 } });
+  const passed = stop({ status: 'RELEASING', episodes: 4, nextAiringEpisode: { episode: 6, timeUntilAiring: 3600 } });
   const premiere = stop({ status: 'RELEASING', episodes: null, nextAiringEpisode: { episode: 1, timeUntilAiring: 3600 } });
   assert.deepEqual(episodeCount(noTotal), { count: 5, from: 'aired' });
   assert.deepEqual(episodeCount(withTotal), { count: 12, from: 'anilist' });
+  assert.deepEqual(episodeCount(passed), { count: 5, from: 'aired' }, 'a total its schedule has passed is no total');
   assert.deepEqual(episodeCount(premiere), { count: 0, from: 'aired' });
   const caughtUp = plain([noTotal, withTotal, premiere], new Map([[noTotal.id, { status: 'CURRENT', progress: 5 }], [withTotal.id, { status: 'CURRENT', progress: 5 }]]));
   assert.deepEqual(caughtUp.stops.map(s => [s.seen, s.ridden, s.here, s.aired]), [[5, true, false, null], [5, false, true, 5], [0, false, false, null]]);
@@ -574,13 +576,59 @@ test('two stops still airing: each adds what is out and what is still to air, an
   }
 });
 
-test('airing without a usable schedule: no total, no next episode, or one past the total, and everything counted is out', () => {
+test('airing without a usable schedule: no next episode, or a show that is over, and everything AniList counts is out', () => {
   const noNext = stop({ status: 'RELEASING', episodes: 12, nextAiringEpisode: null });
-  const stale = stop({ status: 'RELEASING', episodes: 12, nextAiringEpisode: { episode: 14, timeUntilAiring: 3600 } });
   const finished = stop({ status: 'FINISHED', episodes: 12, nextAiringEpisode: { episode: 6, timeUntilAiring: 3600 } });
-  const it = plain([noNext, stale, finished]);
-  assert.deepEqual(it.stops.map(s => s.aired), [null, null, null]);
-  assert.deepEqual([it.left.episodes, it.left.out, it.toAir.episodes], [36, 36, 0]);
+  const it = plain([noNext, finished]);
+  assert.deepEqual(it.stops.map(s => s.aired), [null, null]);
+  assert.deepEqual([it.left.episodes, it.left.out, it.toAir.episodes, it.airsOn], [24, 24, 0, 0]);
+});
+
+// #90: one stop on air, 24 minutes an episode, at 3 a day. AniList's total, its next episode, how many the rider has
+// seen; then what the stop counts, what is left, how much of that is out, what is still to air within the total, whether
+// more is coming than it counts, and the days to see what is out.
+for (const [total, next, seen, want] of [
+  // the issue's table
+  [12, 15, 12, { episodes: 14, left: 2, out: 2, toAir: 0, airsOn: 1, days: 1 }],
+  [12, 15, 6, { episodes: 14, left: 8, out: 8, toAir: 0, airsOn: 1, days: 3 }],
+  [null, 15, 6, { episodes: 14, left: 8, out: 8, toAir: 0, airsOn: 1, days: 3 }],
+  [24, 15, 6, { episodes: 24, left: 18, out: 8, toAir: 10, airsOn: 0, days: 3 }],
+  // around it: the schedule reaches the total, passes it by one and by two; and the rider has seen all that is out
+  [12, 12, 6, { episodes: 12, left: 6, out: 5, toAir: 1, airsOn: 0, days: 2 }],
+  [12, 13, 6, { episodes: 12, left: 6, out: 6, toAir: 0, airsOn: 1, days: 2 }],
+  [12, 14, 6, { episodes: 13, left: 7, out: 7, toAir: 0, airsOn: 1, days: 3 }],
+  [12, 15, 14, { episodes: 14, left: 0, out: 0, toAir: 0, airsOn: 1, days: 0 }],
+  [12, 15, 20, { episodes: 14, left: 0, out: 0, toAir: 0, airsOn: 1, days: 0 }],
+  [0, 15, 6, { episodes: 14, left: 8, out: 8, toAir: 0, airsOn: 1, days: 3 }],
+]) {
+  test(`on air, AniList's total ${total ?? 'missing'}, next episode ${next}, ${seen} seen: ${want.left} left, ${want.out} of them out`, () => {
+    const m = stop({ status: 'RELEASING', episodes: total, nextAiringEpisode: { episode: next, timeUntilAiring: 3600 } });
+    const it = plain([m], new Map([[m.id, { status: 'CURRENT', progress: seen }]])), ridden = want.episodes - want.left;
+    assert.deepEqual({ episodes: it.episodes, left: it.left.episodes, out: it.left.out, toAir: it.toAir.episodes, airsOn: it.airsOn, days: it.arrival.days }, want);
+    assert.deepEqual([it.minutes, it.left.minutes, it.ridden.minutes], [want.episodes * 24, want.left * 24, ridden * 24]);
+    assert.equal(it.progress, Math.min(99, Math.round(ridden / want.episodes * 100)));
+    assert.deepEqual([it.stops[0].here, it.stops[0].card, it.complete], want.left ? [true, 'here', false] : [false, 'done', false]);
+  });
+}
+
+test('a schedule past the total: a show on a break counts what is out too; one that is over, not out yet or finished by the rider doesn\'t go on', () => {
+  const at = (over, entry) => {
+    const m = stop({ status: 'RELEASING', episodes: 12, nextAiringEpisode: { episode: 15, timeUntilAiring: 3600 }, ...over });
+    const it = plain([m], entry && new Map([[m.id, entry]]));
+    return [it.stops[0].episodesFrom, it.episodes, it.left.episodes, it.airsOn];
+  };
+  assert.deepEqual(at({}), ['aired', 14, 14, 1], 'a guest');
+  assert.deepEqual(at({ status: 'HIATUS' }), ['aired', 14, 14, 1]);
+  for (const status of ['FINISHED', 'CANCELLED']) assert.deepEqual(at({ status }), ['anilist', 12, 12, 0], status);
+  for (const status of ['FINISHED', 'CANCELLED']) for (const episodes of [null, 0]) {
+    assert.deepEqual(at({ status, episodes }), ['aired', 14, 14, 0], `${status}, total ${episodes}: a schedule left behind gives the count, and promises nothing`);
+    const m = stop({ status, episodes, nextAiringEpisode: { episode: 15, timeUntilAiring: 3600 } });
+    const it = plain([m], new Map([[m.id, { status: 'CURRENT', progress: 14 }]]));
+    assert.deepEqual([it.complete, it.progress], [true, 100], `${status}, total ${episodes}: every episode seen is its end`);
+  }
+  assert.deepEqual(at({ status: 'NOT_YET_RELEASED' }), ['unreleased', 0, 0, 0]);
+  for (const status of ['COMPLETED', 'REPEATING']) assert.deepEqual(at({}, { status, progress: 12 }), ['aired', 14, 0, 0], status);
+  assert.deepEqual(at({ episodes: null, nextAiringEpisode: null }), ['unknown', 0, 0, 1], 'on air, and AniList has neither');
 });
 
 test('no stop on this service: nothing shown, everything omitted, no years', () => {

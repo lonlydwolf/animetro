@@ -43,7 +43,7 @@ export interface ItineraryInput {
 
 /**
  * Where a stop's episode count comes from. Only `anilist` is AniList's own total; the rest are what the line assumes.
- *   aired: still airing without a total, so the episodes out so far (the next one's number less one)
+ *   aired: AniList has no total, or one its schedule has passed, so the episodes out so far (the next one's number less one)
  *   movie: a movie without a total counts as one
  *   unreleased: not out yet, so nothing to watch (even if AniList has a planned total)
  *   unknown: no total and nothing to go on, so 0
@@ -139,8 +139,10 @@ export interface Itinerary {
   partial: boolean;
   /** What is left to ride, and how many of those episodes are out now (the rest are still to air). */
   left: { episodes: number; minutes: number; out: number };
-  /** Of the episodes left, the ones still to air, and on how many stops. */
+  /** Of the episodes left, the ones still to air, and on how many stops. A floor while any stop airs on (`airsOn`). */
   toAir: { episodes: number; stops: number };
+  /** Counted stops with more episodes coming than they count, how many isn't known. None the rider finished. */
+  airsOn: number;
   /** Minutes ridden, and whether any of them rest on an assumed length. */
   ridden: { minutes: number; estimated: boolean };
   /**
@@ -151,7 +153,7 @@ export interface Itinerary {
   progress: number | null;
   /**
    * At `perDay` episodes a day: how many days the episodes left that are out take, and the moment they'd be seen. With
-   * none still to air that is the end of the line; otherwise it is when the rider is caught up.
+   * none still to air and no stop airing on, that is the end of the line; otherwise it is when the rider is caught up.
    */
   arrival: { perDay: number; days: number; at: number };
   /** Shows Add all to Planning would ask about: counted (shown and out already), not on the list and not uncertain. */
@@ -167,11 +169,15 @@ const DAY = 864e5;
 // a movie AniList gives no length for is assumed to run 100 minutes, an episode of anything else 24
 const MOVIE_MINUTES = 100, EPISODE_MINUTES = 24;
 
+// finished or cancelled: nothing more is coming, whatever schedule it was left with
+const isOver = (m: Pick<Stop, 'status'>): boolean => m.status === 'FINISHED' || m.status === 'CANCELLED';
+
 /** The episodes a show counts for on a line, and where that number comes from. */
 export function episodeCount(m: Pick<Stop, 'status' | 'episodes' | 'nextAiringEpisode' | 'format'>): { count: number; from: EpisodeBasis } {
   if (m.status === 'NOT_YET_RELEASED') return { count: 0, from: 'unreleased' };
-  // a total of 0 is no total (as `||` always read it)
-  if (m.episodes) return { count: m.episodes, from: 'anilist' };
+  // a total the schedule has passed is out of date, so it is no total, unless the show is over. A total of 0 is no total
+  // either (as `||` always read it)
+  if (m.episodes && (isOver(m) || (m.nextAiringEpisode?.episode ?? 0) <= m.episodes)) return { count: m.episodes, from: 'anilist' };
   if (m.nextAiringEpisode) return { count: m.nextAiringEpisode.episode - 1, from: 'aired' };
   if (m.format === 'MOVIE') return { count: 1, from: 'movie' };
   return { count: 0, from: 'unknown' };
@@ -250,7 +256,7 @@ export function buildItinerary(input: ItineraryInput): Itinerary {
     const { count: episodes, from: episodesFrom } = episodeCount(m);
     const { minutes: length, from: lengthFrom } = episodeLength(m);
     const seen = episodesSeen(entry, episodes);
-    // still airing with a total: the episodes out so far (a schedule past the total means the total is out of date)
+    // still airing with a total: the episodes out so far (episodeCount() takes no total its schedule has passed)
     const out = m.status === 'RELEASING' && episodesFrom === 'anilist' && m.nextAiringEpisode ? Math.max(0, m.nextAiringEpisode.episode - 1) : episodes;
     const aired = out < episodes ? out : null;
     // a stop shown counts once it is out, a recap like any other (the Express and Rapid only show one added back)
@@ -263,10 +269,10 @@ export function buildItinerary(input: ItineraryInput): Itinerary {
   // of a stop's episodes left, the ones out now and the ones still to air: an episode seen is out, whatever the schedule says
   const outLeft = (r: Row) => Math.max(0, (r.aired ?? r.episodes) - r.seen);
   const toAirLeft = (r: Row) => r.episodes - Math.max(r.aired ?? r.episodes, r.seen);
-  // more episodes are coming than the stop counts: AniList has no total, or one that is out of date (its next episode is
-  // past it). Not once the show is over, or the rider's own list says they finished it
-  const airsOn = ({ m, entry, episodes, episodesFrom }: Row) => entry?.status !== 'COMPLETED' && entry?.status !== 'REPEATING'
-    && (episodesFrom === 'aired' || (m.status !== 'FINISHED' && m.status !== 'CANCELLED' && (m.nextAiringEpisode?.episode ?? 0) > episodes));
+  // more episodes are coming than the stop counts: it counts the ones out so far, or it is on air and AniList has neither
+  // a total nor a schedule. Not once the show is over, or the rider's own list says they finished it
+  const airsOn = ({ m, entry, episodesFrom }: Row) => !isOver(m) && entry?.status !== 'COMPLETED' && entry?.status !== 'REPEATING'
+    && (episodesFrom === 'aired' || (episodesFrom === 'unknown' && m.status === 'RELEASING'));
   const counted = rows.filter(r => r.counted);
   const sum = (f: (r: Row) => number) => counted.reduce((s, r) => s + f(r), 0);
   const episodes = sum(r => r.episodes), minutes = sum(r => r.episodes * r.length);
@@ -297,7 +303,7 @@ export function buildItinerary(input: ItineraryInput): Itinerary {
     order, service, stops, omitted, skipped, added: stops.filter(s => s.added).map(s => s.stop.id), here, history,
     years: years.length ? { first: Math.min(...years), last: Math.max(...years) } : null,
     count: { stops: counted.length, coming: rows.length - counted.length },
-    episodes, minutes, estimated, unknown, partial, left, toAir,
+    episodes, minutes, estimated, unknown, partial, left, toAir, airsOn: counted.filter(airsOn).length,
     ridden: { minutes: ridden, estimated: counted.some(r => r.guessed === 'length' && r.seen > 0) },
     progress: history && minutes && !partial ? Math.min(complete ? 100 : 99, Math.round((ridden / minutes) * 100)) : null,
     arrival: { perDay, days, at: now + days * DAY },
