@@ -68,7 +68,7 @@ test('a show on air past its total: nothing completes it but you, and no episode
     assert.deepEqual(watchedUpTo(entry(status, 6), past, 14), { progress: 14 }, `${status}, Watched up to here`);
   }
   assert.deepEqual(nextEpisode(entry('PLANNING', 11), past), { progress: 12, status: 'CURRENT' });
-  assert.deepEqual(chooseStatus(entry('CURRENT', 14), past, 'COMPLETED'), { status: 'COMPLETED', progress: 14 }, 'sent along, or AniList would make it 12');
+  assert.deepEqual(chooseStatus(entry('CURRENT', 14), past, 'COMPLETED'), { status: 'COMPLETED', progress: 14 }, 'sent along, in case AniList fills in its 12');
   assert.deepEqual(chooseStatus(entry('CURRENT', 6), past, 'COMPLETED'), { status: 'COMPLETED' });
   assert.deepEqual(chooseStatus(undefined, past, 'COMPLETED'), { status: 'COMPLETED' }, 'not on the list');
   assert.deepEqual(chooseStatus(entry('CURRENT', 14), past, 'PAUSED'), { status: 'PAUSED' });

@@ -42,8 +42,9 @@ export const markCompleted = (seen: Seen, m: Show): Progressed =>
   ({ progress: Math.min(seen?.progress ?? 0, finalCount(m) ?? Infinity), status: 'COMPLETED' });
 
 // Picking a status (the anime page's list): Completed with a known final count also sets progress to it; anything else
-// leaves progress as it is. For that, a progress past AniList's out-of-date total goes along with Completed: left out,
-// AniList would fill in its total and take back the episodes after it.
+// leaves progress out. A progress past AniList's out-of-date total goes along with Completed, though: AniList's documents
+// don't say what it does with one left out, and if it fills in its total (as the tests' stand-in does), that would take
+// back the episodes after it.
 export function chooseStatus(seen: Seen, m: Show, status: MediaListStatus): Change {
   if (status !== 'COMPLETED') return { status };
   const final = finalCount(m), progress = seen?.progress ?? 0;
