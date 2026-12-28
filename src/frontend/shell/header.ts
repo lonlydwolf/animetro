@@ -8,6 +8,7 @@ import { $, $maybe } from './dom.js';
 import { safeUrl } from './escape.js';
 import { toast } from './messages.js';
 import { searchBox } from './search-box.js';
+import { forgetSimkl } from './simkl-leftover.js';
 import { mode, setMode, tellApp } from './themes.js';
 import { knownPack, packFile } from '../brand/kodama.js';
 
@@ -26,6 +27,7 @@ const SUN = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
 const MOON = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M20.5 14.6A8.5 8.5 0 0 1 9.4 3.5a8.5 8.5 0 1 0 11.1 11.1z" fill="currentColor"/></svg>';
 
 export function header(): void {
+  forgetSimkl();
   knownPack();
   const page = location.pathname.split('/').pop() || 'index.html';
   const el = document.createElement('header');
