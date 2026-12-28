@@ -23,7 +23,7 @@ const CLEAR = n => [`${n}: ["a]", "s3cret"]`, `${n}: {"v": "s3cret"}`, `${n}: s3
 const colored = (text, start = '\x1b[32m', end = '\x1b[39m') => text.replace(/[\w-]+|\\*["'`]+|[:=>]+/g, part => `${start}${part}${end}`);
 
 test('a secret is hidden to its very end, however text gives it', () => {
-  for (const name of ['access_token', 'accessToken', 'refresh_token', 'token', 'session_token', 'client_id', 'clientSecret', 'device_code', 'user_code', 'api_key', 'simkl-api-key', 'password', 'email', 'authorization', 'Cookie', 'pin', 'code', 'state', 'key']) {
+  for (const name of ['access_token', 'accessToken', 'refresh_token', 'token', 'session_token', 'client_id', 'clientSecret', 'device_code', 'user_code', 'api_key', 'kitsu-api-key', 'password', 'email', 'authorization', 'Cookie', 'pin', 'code', 'state', 'key']) {
     for (const said of [...WAYS(name), ...(/^(code|state|key)$/.test(name) ? [] : CLEAR(name))]) {
       const clean = redactText(`before ${said}`);
       assert.doesNotMatch(clean, /s3cret/, said);
@@ -41,7 +41,7 @@ test('nor does one get by in text inside text inside text', () => {
   const INSIDE = [s => s, s => j({ query: s }), s => j([s, s]), s => encodeURIComponent(s), s => encodeURI(s), s => `error: ${s} at x`, s => inspect({ s }), s => inspect({ s }, { colors: true })];
   for (let i = 0; i < 20_000; i++) {
     const value = `${pick(PARTS)}${pick(PARTS)}${pick(PARTS)}${pick(PARTS)}S3CRET${pick(PARTS)}`;
-    const text = [1, 2, 3].reduce(s => pick(INSIDE)(s), pick(GIVES)(pick(['token', 'simkl-api-key', 'client_id', 'code', 'Authorization']), value));
+    const text = [1, 2, 3].reduce(s => pick(INSIDE)(s), pick(GIVES)(pick(['token', 'kitsu-api-key', 'client_id', 'code', 'Authorization']), value));
     assert.doesNotMatch(redactText(text), /S3CRET/, text);
   }
 });

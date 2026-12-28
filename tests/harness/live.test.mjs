@@ -136,7 +136,7 @@ test('when the agent whose turn it is gets killed, the others go on one at a tim
 test('the command insists on a service and a budget, and refuses CI', async t => {
   const d = await double(t, [{}]);
   const run = async (args, env = {}) => { const out = []; const code = await live(args, { env, client: d.options, print: s => out.push(s) }); return [code, out.join('\n')]; };
-  for (const args of [[], ['--service', 'anilist'], ['--budget', '3'], ['--service', 'anilist', '--budget', '0'], ['--service', 'anilist', '--budget', String(MAX_BUDGET + 1)], ['--service', 'anilist', '--budget', '2.5'], ['--service', 'anilist', '--budget', 'Infinity'], ['--service', 'simkl', '--budget', '3'], ['--service', 'anilist', '--budget', '3', '--token', 'x']]) {
+  for (const args of [[], ['--service', 'anilist'], ['--budget', '3'], ['--service', 'anilist', '--budget', '0'], ['--service', 'anilist', '--budget', String(MAX_BUDGET + 1)], ['--service', 'anilist', '--budget', '2.5'], ['--service', 'anilist', '--budget', 'Infinity'], ['--service', 'youtube', '--budget', '3'], ['--service', 'anilist', '--budget', '3', '--token', 'x']]) {
     const [code, out] = await run(args);
     assert.equal(code, 2, args.join(' '));
     assert.match(out, /Usage/);

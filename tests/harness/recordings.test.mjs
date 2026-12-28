@@ -25,7 +25,7 @@ test('an imported answer is used for its own question, and only in a world that 
 });
 test('a recording about a person, or of a write, is refused', () => {
   for (const query of ['{ Page { users { id name } } }', '{ Page { activities(userId: 1) { ... on ListActivity { id } } } }', '{ Viewer { name } }', '{ User(name: "a") { id } }', '{ MediaListCollection(userId: 1) { lists { name } } }', 'mutation { SaveMediaListEntry(mediaId: 1) { id } }']) assert.throws(() => importAnswer({ ...anilist, query, body: {} }), /Not recorded/, query);
-  assert.throws(() => importAnswer({ service: 'simkl', url: 'https://api.simkl.com/sync/all-items', body: {} }), /Not recorded: simkl's answers are somebody's/);
+  assert.throws(() => importAnswer({ service: 'anilist-site', url: 'https://anilist.co/user/somebody', body: {} }), /Not recorded: anilist-site's answers are somebody's/);
 });
 test('only addresses known to be public are kept from Kitsu, and only from Kitsu itself', () => {
   const kitsu = url => importAnswer({ service: 'kitsu', url, body: { data: [] } });
