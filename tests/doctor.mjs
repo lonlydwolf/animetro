@@ -7,12 +7,22 @@ import { join } from 'node:path';
 import { listRuns, prune, repo } from './support/runs.mjs';
 
 const version = (cmd, args) => { try { return execFileSync(cmd, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).split('\n')[0].trim(); } catch { return null; } };
+/** Whether a Node version is in a range written as engines is in package.json: "^20.19.0 || >=24". Not npm's own code for it, which may not be installed yet. */
+export function inRange(version, range) {
+  const has = version.split('.').map(n => parseInt(n));
+  return range.split('||').some(part => {
+    const [, how, ...from] = part.match(/^\s*(\^|>=)\s*(\d+)(?:\.(\d+))?(?:\.(\d+))?\s*$/) ?? [];
+    if (!how) throw new Error(`the doctor can't read "${part.trim()}" in "${range}"`);
+    const least = from.map(n => Number(n ?? 0)), i = has.findIndex((n, i) => n !== least[i]);
+    return (how === '>=' || has[0] === least[0]) && (i < 0 || has[i] > least[i]);
+  });
+}
 export async function doctor() {
   let ready = true;
   const line = (ok, what, fix = '') => { if (ok === false) ready = false; console.log(`  ${ok === true ? 'ok  ' : ok === false ? 'FAIL' : 'note'}  ${what}${ok === true || !fix ? '' : `\n        ${fix}`}`); };
   console.log(`Animetro test doctor, ${repo}`);
-  const [major] = process.versions.node.split('.').map(Number), wanted = JSON.parse(readFileSync(join(repo, 'package.json'), 'utf8'));
-  line(major >= 20, `Node ${process.version}`, 'Animetro needs Node 20 or newer.');
+  const wanted = JSON.parse(readFileSync(join(repo, 'package.json'), 'utf8'));
+  line(inRange(process.versions.node, wanted.engines.node), `Node ${process.version}`, `The tools need Node ${wanted.engines.node} (engines in package.json).`);
 
   const pinned = ['@playwright/test', 'graphql', '@fontsource/dela-gothic-one', '@fontsource/dotgothic16', '@fontsource/zen-kaku-gothic-new'];
   const wrong = pinned.filter(p => { try { return JSON.parse(readFileSync(join(repo, 'node_modules', p, 'package.json'), 'utf8')).version !== wanted.devDependencies[p]; } catch { return true; } });

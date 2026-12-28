@@ -9,7 +9,7 @@ cd "$(dirname "$0")/.."
 APP=build/Animetro.app
 # The app's scripts are TypeScript in src/: compile them into web/js/ first (type errors stop the build).
 if [ ! -x node_modules/.bin/tsc ]; then
-  echo "TypeScript isn't installed: run \`npm ci\` first (Node 20 or later)." >&2
+  echo "TypeScript isn't installed: run \`npm ci\` first (Node 20 from 20.19, 22 from 22.13, or 24 or later)." >&2
   exit 1
 fi
 STAMP=$(node macos/release.mjs version) # checked before anything is removed

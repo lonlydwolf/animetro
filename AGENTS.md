@@ -12,7 +12,7 @@ npm run test:setup    # the pinned Chromium and WebKit, into .playwright/ here (
 npm run test:doctor   # is everything there? what to do if not
 ```
 
-After that, no test needs the network. Needs Node 20 or later and `openssl`; the Mac tests need macOS 14 and the Command Line Tools.
+After that, no test needs the network. Needs Node 20 (from 20.19), 22 (from 22.13), or 24 or later, and `openssl`; the Mac tests need macOS 14 and the Command Line Tools.
 
 ## Check your work
 
