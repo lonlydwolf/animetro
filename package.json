@@ -7,7 +7,7 @@
   "type": "module",
   "repository": "github:lonlydwolf/animetro",
   "engines": {
-    "node": ">=20"
+    "node": "^20.19.0 || ^22.13.0 || >=24"
   },
   "scripts": {
     "build": "node -e \"require('fs').rmSync('web/js', { recursive: true, force: true })\" && tsc -p .",

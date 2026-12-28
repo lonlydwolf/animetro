@@ -4,7 +4,7 @@ Thanks for wanting to help. This page has the workflow and the code's rules; [do
 
 ## Setup
 
-You need Node 20 or later. For the Mac app, Xcode or the Command Line Tools (`xcode-select --install`).
+You need Node 20 (from 20.19), 22 (from 22.13), or 24 or later. For the Mac app, Xcode or the Command Line Tools (`xcode-select --install`).
 
 ```sh
 git clone https://github.com/lonlydwolf/animetro.git

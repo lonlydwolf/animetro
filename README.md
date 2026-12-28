@@ -109,7 +109,7 @@ If you installed it from the `.dmg`, replace the app in Applications to update i
 
 ### Run locally in a browser
 
-You need [Node](https://nodejs.org) 20 or later and Python 3:
+You need [Node](https://nodejs.org) 20 (from 20.19), 22 (from 22.13), or 24 or later, and Python 3:
 
 ```sh
 git clone https://github.com/lonlydwolf/animetro.git
