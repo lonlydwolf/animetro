@@ -7,8 +7,7 @@ import { repo } from '../support/runs.mjs';
 
 export default class Reporter {
   #tests = { passed: 0, failed: 0, skipped: 0 }; #failures = []; #skips = []; #network = {}; #errors = []; #known = [];
-  /** name: the step's, for its results file. command: the one that runs a test of it again. */
-  constructor({ name = 'e2e', command = name } = {}) { this.name = name; this.command = command; }
+  constructor({ name = 'e2e' } = {}) { this.name = name; }
   printsToStdio() { return false; }
   onTestEnd(test, result) {
     const title = `[${test.parent.project().name}] ${test.titlePath().slice(3).join(' › ')}`;
@@ -20,13 +19,13 @@ export default class Reporter {
     const plain = s => s?.replace(/\u001b\[[\d;]*m/g, ''); // eslint-disable-line no-control-regex
     this.#failures.push({
       title, file: `${relative(repo, test.location.file)}:${test.location.line}`, error: plain(result.errors.map(e => e.message ?? e.value).join('\n')) || result.status,
-      reproduce: `npm run test:${this.command} -- ${basename(test.location.file)}:${test.location.line} --project=${test.parent.project().name}`,
+      reproduce: `npm run test:${this.name} -- ${basename(test.location.file)}:${test.location.line} --project=${test.parent.project().name}`,
       artifacts: result.attachments.filter(a => a.path).map(a => relative(repo, a.path)),
     });
   }
   onError(error) { this.#errors.push(error.message ?? String(error.value)); }
   onEnd() {
-    const failures = [...this.#failures, ...this.#errors.map(e => ({ title: 'outside any test', error: e, reproduce: `npm run test:${this.command}` }))];
+    const failures = [...this.#failures, ...this.#errors.map(e => ({ title: 'outside any test', error: e, reproduce: `npm run test:${this.name}` }))];
     writeFileSync(`${process.env.ANIMETRO_TEST_RESULTS}/${this.name}.json`, JSON.stringify(redactJson({ tests: this.#tests, failures, skips: this.#skips, knownBugs: this.#known, network: this.#network }), null, 1));
   }
 }

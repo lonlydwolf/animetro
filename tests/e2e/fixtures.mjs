@@ -1,15 +1,13 @@
 // What every browser test starts from: `test` with the app served by a guard of its own, a fresh world of fixtures, a
 // fresh browser context and a fixed clock. A test fails if its pages asked for anything the fixtures don't cover, threw
 // an error or broke their Content-Security-Policy, whatever else it checked.
-import { readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { writeFileSync } from 'node:fs';
 import { test as base, expect } from '@playwright/test';
 import { startGuard } from '../support/guard.mjs';
 import { World } from '../support/world.mjs';
 import { pageShims, REFUSED } from '../support/page-shims.mjs';
 import { NOW } from '../support/catalog.mjs';
 import { redactJson, redactText, redactUrl } from '../support/redact.mjs';
-import { SWITCH, on } from '../support/backup-sync.mjs';
 
 const web = process.env.ANIMETRO_TEST_WEB;
 if (!web) throw new Error('Run the browser tests through npm (npm run test:e2e): they need a build of their own.');
@@ -47,17 +45,11 @@ export const test = base.extend({
   },
   /** Patterns of refused requests and page errors a test provokes on purpose. */
   expected: async ({}, use) => { await use({ blocked: [], errors: [] }); }, // eslint-disable-line no-empty-pattern
-  /** Backup sync is paused in the app. `test.use({ backupSync: true })` runs it switched on (support/backup-sync.mjs). */
-  backupSync: [false, { option: true }],
 
-  context: async ({ context, guard, world, expected, browserName, backupSync }, use, info) => {
+  context: async ({ context, guard, world, expected, browserName }, use, info) => {
     const problems = [], console_ = [], off = [];
     await context.clock.install({ time: NOW });
     await context.addInitScript(pageShims());
-    if (backupSync) {
-      const source = on(readFileSync(join(web, 'js/backend/sync/switch.js'), 'utf8')); // this run's own build
-      await context.route(url => SWITCH.test(url.pathname), route => route.fulfill({ contentType: 'text/javascript', body: source }));
-    }
     if (browserName === 'webkit') {
       const stopped = url => off.push({ kind: 'blocked', service: 'unknown', url: redactUrl(url), reason: 'a server on this machine' });
       await context.route(THIS_MACHINE, route => { stopped(route.request().url()); return route.abort(); });
@@ -79,7 +71,7 @@ export const test = base.extend({
     const count = {};
     for (const e of log) { (count[e.service] ??= { mocked: 0, blocked: 0, live: 0 }); if (e.kind !== 'app') count[e.service][e.kind]++; else delete count.app; }
     info.annotations.push({ type: 'network', description: JSON.stringify(count) });
-    const asked = backupSync ? [] : log.filter(e => e.kind === 'mocked' && e.service === 'simkl'); // paused: not one request, whatever the test is about
+    const asked = log.filter(e => e.kind === 'mocked' && e.service === 'simkl'); // paused: not one request, whatever the test is about
     const wrong = [...surprises.map(e => `blocked ${e.method ?? ''} ${e.url}: ${e.reason}`), ...asked.map(e => `asked Simkl while backup sync is paused: ${e.method} ${e.url}`), ...problems.filter(p => !ok(expected.errors, p))];
     if (wrong.length || info.status !== info.expectedStatus) {
       for (const [name, what] of [['network.json', log], ['console.json', console_]]) {
