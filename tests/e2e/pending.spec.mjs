@@ -38,10 +38,14 @@ const signInElsewhere = async (context, token) => {
 
 test.describe('My pass', () => {
   test('nothing unconfirmed: no section, and nothing asked for it', async ({ signIn, guard }) => {
-    const page = await pass(await signIn('rider'));
+    const page = await signIn('rider'), sent = [];
+    // a check or a lookup of names as it leaves (both are for shows by id): the guard notes it once it's answered
+    page.on('request', r => { if (r.method() === 'POST' && r.postData()?.includes('"ids":')) sent.push(r.postData()); });
+    await pass(page);
     await page.clock.fastForward(SETTLE); // when it would check one by itself
-    await page.waitForTimeout(200); // and for a request to get there
+    await page.waitForTimeout(200);
     await expect(page.locator('#pending')).toBeHidden();
+    expect(sent).toEqual([]);
     expect(guard.requests('anilist', checks)).toHaveLength(0);
     expect(guard.requests('anilist', names)).toHaveLength(0);
   });

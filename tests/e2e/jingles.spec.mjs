@@ -6,7 +6,8 @@ const show = `/anime.html?id=${ID.lantern}`;
 const asked = guard => guard.requests('animethemes').length + guard.requests('media').length;
 
 test('off: no page asks AnimeThemes for anything', async ({ signIn, guard }) => {
-  const page = await signIn('rider');
+  const page = await signIn('rider'), sent = [];
+  page.on('request', r => { if (/(^|\.)animethemes\.moe$/.test(new URL(r.url()).hostname)) sent.push(r.url()); }); // as it leaves: the guard notes it once it's answered
   // each page has got as far as asking, had it been going to
   for (const [path, there] of [[show, '[data-jingles="on"]'], ['/quiz.html', '[data-quiz="on"]'], ['/index.html', '.ride']]) {
     await page.goto(path);
@@ -14,6 +15,7 @@ test('off: no page asks AnimeThemes for anything', async ({ signIn, guard }) => 
     await expect(page.locator(there).first()).toBeVisible();
     await page.waitForTimeout(200);
   }
+  expect(sent).toEqual([]);
   expect(asked(guard)).toBe(0);
 });
 
