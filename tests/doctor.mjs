@@ -7,12 +7,22 @@ import { join } from 'node:path';
 import { listRuns, prune, repo } from './support/runs.mjs';
 
 const version = (cmd, args) => { try { return execFileSync(cmd, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).split('\n')[0].trim(); } catch { return null; } };
+/** Whether a Node version is in a range written as engines is in package.json: "^20.19.0 || >=24". Not npm's own code for it, which may not be installed yet. */
+export function inRange(version, range) {
+  const has = version.split('.').map(n => parseInt(n));
+  return range.split('||').some(part => {
+    const [, how, ...from] = part.match(/^\s*(\^|>=)\s*(\d+)(?:\.(\d+))?(?:\.(\d+))?\s*$/) ?? [];
+    if (!how) throw new Error(`the doctor can't read "${part.trim()}" in "${range}"`);
+    const least = from.map(n => Number(n ?? 0)), i = has.findIndex((n, i) => n !== least[i]);
+    return (how === '>=' || has[0] === least[0]) && (i < 0 || has[i] > least[i]);
+  });
+}
 export async function doctor() {
   let ready = true;
   const line = (ok, what, fix = '') => { if (ok === false) ready = false; console.log(`  ${ok === true ? 'ok  ' : ok === false ? 'FAIL' : 'note'}  ${what}${ok === true || !fix ? '' : `\n        ${fix}`}`); };
   console.log(`Animetro test doctor, ${repo}`);
-  const [major] = process.versions.node.split('.').map(Number), wanted = JSON.parse(readFileSync(join(repo, 'package.json'), 'utf8'));
-  line(major >= 20, `Node ${process.version}`, 'Animetro needs Node 20 or newer.');
+  const wanted = JSON.parse(readFileSync(join(repo, 'package.json'), 'utf8'));
+  line(inRange(process.versions.node, wanted.engines.node), `Node ${process.version}`, `The tools need Node ${wanted.engines.node} (engines in package.json).`);
 
   const pinned = ['@playwright/test', 'graphql', '@fontsource/dela-gothic-one', '@fontsource/dotgothic16', '@fontsource/zen-kaku-gothic-new'];
   const wrong = pinned.filter(p => { try { return JSON.parse(readFileSync(join(repo, 'node_modules', p, 'package.json'), 'utf8')).version !== wanted.devDependencies[p]; } catch { return true; } });
@@ -35,9 +45,11 @@ export async function doctor() {
   const shots = existsSync(join(repo, 'tests/e2e/baselines', process.platform));
   line(shots || null, `${shots ? '' : 'no '}visual baselines for ${process.platform}`, 'test:visual is skipped here; see "Pictures" in AGENTS.md.');
 
-  const stale = prune(), live = listRuns();
-  if (stale.length) line(null, `cleared ${stale.length} run(s) that had been killed`);
-  line(live.length ? null : true, live.length ? `${live.length} other run(s) going now: ${live.map(r => `${r.command} in ${r.repo}`).join(', ')}` : 'no other test run going', 'Nothing is shared with them; this one will use one browser at a time.');
+  try {
+    const stale = prune(), live = listRuns();
+    if (stale.length) line(null, `cleared ${stale.length} run(s) that had been killed`);
+    line(live.length ? null : true, live.length ? `${live.length} other run(s) going now: ${live.map(r => `${r.command} in ${r.repo}`).join(', ')}` : 'no other test run going', 'Nothing is shared with them; this one will use one browser at a time.');
+  } catch (e) { line(false, "can't tell which test runs are going", e.message); }
   const gb = n => (n / 2 ** 30).toFixed(1);
   line(totalmem() >= 7 * 2 ** 30 || null, `${gb(totalmem())} GB memory, ${gb(freemem())} free`, 'Expect the browser tests to be slow.');
   console.log(ready ? '\nReady. Start with: npm run test:fast' : '\nNot ready yet: see FAIL above.');

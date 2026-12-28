@@ -16,7 +16,7 @@ Open http://localhost:5180. The app's scripts are written in TypeScript (`src/`)
 
 ### As a Mac app
 
-Build it yourself (needs Xcode or the Command Line Tools, `xcode-select --install`, and Node 20 or later):
+Build it yourself (needs Xcode or the Command Line Tools, `xcode-select --install`, and Node 20 from 20.19, 22 from 22.13, or 24 or later):
 
 ```sh
 cd animetro
@@ -30,7 +30,7 @@ npm ci                       # TypeScript, which compiles the app's scripts
 - Browser: run `npm run watch` (recompiles `src/` on every save) next to the server above, and reload.
 - Mac app: `./macos/dev.sh` compiles and watches `src/`, then runs the app against the files in `web/`, so an edit only needs **⌘R** in the app. Right-click › **Inspect Element** opens Safari's Web Inspector. Only changes to `macos/Animetro.swift` need a rebuild (the script does it for you).
 
-Run the checks (Node 20 or later, after `npm ci`):
+Run the checks (with the same Node versions, after `npm ci`):
 
 ```sh
 npm run typecheck   # TypeScript, strict

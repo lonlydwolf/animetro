@@ -15,7 +15,9 @@ export default defineConfig({
   workers: Math.min(2, Number(process.env.ANIMETRO_TEST_WORKERS) || 2), // two browsers at a time is what an 8 GB laptop has room for
   retries: 0, // a test that needs a second try is a failing test
   forbidOnly: !!process.env.CI,
-  timeout: 30_000, globalTimeout: 15 * 60_000, expect: { timeout: 7_000 },
+  // the whole suite takes 11 to 15 minutes on GitHub's runners. It ends itself before the runner would end it (step() in
+  // ../support/runs.mjs), and that before CI's 25 minutes for the job, so a stuck run still leaves its results
+  timeout: 30_000, globalTimeout: 20 * 60_000, expect: { timeout: 7_000 },
   reporter: [['list'], ['./reporter.mjs', simkl ? { name: 'simkl-e2e', command: 'e2e' } : {}]],
   use: {
     ...shared, contextOptions: { reducedMotion: 'reduce' }, ignoreHTTPSErrors: true, serviceWorkers: 'block', acceptDownloads: true,

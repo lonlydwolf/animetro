@@ -2,16 +2,25 @@
 // it started. Two runs at once (two agents, say) share nothing they write to, and ending a run, however it ends, takes
 // its processes and its folder with it.
 import { execFileSync, spawn } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync, createWriteStream } from 'node:fs';
+import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync, createWriteStream } from 'node:fs';
 import { randomBytes } from 'node:crypto';
-import { tmpdir } from 'node:os';
 import { dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { serviceFor } from './hosts.mjs';
 import { redactJson, redactText } from './redact.mjs';
 
 export const repo = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
-const stages = () => join(realpathSync(process.env.ANIMETRO_TEST_TMP ?? tmpdir()), 'animetro-tests');
+/**
+ * The folder that holds every run of this user on this computer. Not in TMPDIR, which differs between terminals and tools:
+ * runs that don't see each other can't make room for each other, nor clear away what one of them left. ANIMETRO_TEST_TMP
+ * keeps the runs of the harness's own tests apart from real ones.
+ */
+export function stages() {
+  const own = process.env.ANIMETRO_TEST_TMP, dir = own ? join(realpathSync(own), 'animetro-tests') : join(realpathSync('/tmp'), `animetro-tests-${process.getuid()}`);
+  const is = lstatSync(dir, { throwIfNoEntry: false }); // /tmp is everyone's, and what the runs in here say gets processes stopped
+  if (is && !(is.isDirectory() && is.uid === process.getuid() && !(is.mode & 0o022))) throw new Error(`${dir} is where your test runs go, but it isn't a folder that only you can write to. Look at what is in it, then remove it, or have whoever made it do so.`);
+  return dir;
+}
 const resultsRoot = join(repo, 'build', 'test-results');
 const KEEP = 12; // results of older runs are cleared away
 
@@ -28,7 +37,7 @@ export function listRuns() {
   if (!existsSync(stages())) return [];
   return readdirSync(stages()).map(id => {
     const dir = join(stages(), id);
-    try { const owner = JSON.parse(readFileSync(join(dir, 'owner.json'), 'utf8')); return { id, dir, ...owner, live: alive(owner.pid) }; } catch { return null; } // being made right now
+    try { const owner = JSON.parse(readFileSync(join(dir, 'owner.json'), 'utf8')); return { ...owner, id, dir, live: alive(owner.pid) }; } catch { return null; } // being made right now
   }).filter(Boolean);
 }
 /** Clears away what a killed run left: its processes (see stop) and its folder. */
@@ -94,6 +103,7 @@ export class Run {
     this.args = args;
     this.started = t.getTime();
     this.busy = listRuns().length > 0; // someone else is testing: use less of the machine
+    mkdirSync(stages(), { recursive: true, mode: 0o700 });
     this.dir = join(stages(), this.id);
     this.app = join(this.dir, 'app');
     this.results = join(resultsRoot, this.id);
@@ -123,9 +133,10 @@ export class Run {
 
   /**
    * Runs a command to its end, keeping its output in the results folder. Adds what it wrote to <name>.json there (see
-   * the two reporters) to the summary.
+   * the two reporters) to the summary. The usual time is a minute more than the browser tests give themselves
+   * (e2e/playwright.config.mjs), for one that doesn't end by itself.
    */
-  async step(name, command, args, { cwd = repo, env = this.env, timeout = 15 * 60_000, quiet = false, reproduce } = {}) {
+  async step(name, command, args, { cwd = repo, env = this.env, timeout = 21 * 60_000, quiet = false, reproduce } = {}) {
     if (this.#ended) return { ok: false };
     const at = Date.now(), log = createWriteStream(join(this.results, `${name}.log`));
     if (!quiet) console.log(`\n── ${name} ──`);

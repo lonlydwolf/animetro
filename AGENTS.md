@@ -12,7 +12,7 @@ npm run test:setup    # the pinned Chromium and WebKit, into .playwright/ here (
 npm run test:doctor   # is everything there? what to do if not
 ```
 
-After that, no test needs the network. Needs Node 20 or later and `openssl`; the Mac tests need macOS 14 and the Command Line Tools.
+After that, no test needs the network. Needs Node 20 (from 20.19), 22 (from 22.13), or 24 or later, and `openssl`; the Mac tests need macOS 14 and the Command Line Tools.
 
 ## Check your work
 
@@ -32,7 +32,7 @@ Narrow a run down while you work: `npm run test:fast -- tests/backend/sync/plan.
 
 `npm start` and `npm test` (the unit tests of `test:fast`) write to `web/js/`, so run one at a time; the `test:*` commands don't share it.
 
-**Every run is its own.** It copies the app's sources as they are at that moment, builds the copy in a temporary folder, uses ports of its own, and removes it all when it ends, is interrupted or times out. (The browser and Mac tests themselves are read from the checkout, so don't edit those while they run.) Two agents can test the same checkout at once; a run that sees another one uses one browser at a time instead of two. What a killed run left behind is cleared by the next: its folder, and the processes that were written down, still have its `ANIMETRO_TEST_RUN` in their environment, or were started by one of those. So never start a detached process with an emptied environment: nothing could tell whose it is.
+**Every run is its own.** It copies the app's sources as they are at that moment, builds the copy in a temporary folder, uses ports of its own, and removes it all when it ends, is interrupted or times out. (The browser and Mac tests themselves are read from the checkout, so don't edit those while they run.) Two agents can test the same checkout at once; a run that sees another one uses one browser at a time instead of two. It sees every run of yours on this computer, from any checkout and with any `TMPDIR`: they are all in `/tmp/animetro-tests-<your user's number>/`. What a killed run left behind is cleared by the next: its folder, and the processes that were written down, still have its `ANIMETRO_TEST_RUN` in their environment, or were started by one of those. So never start a detached process with an emptied environment: nothing could tell whose it is.
 
 **What a run leaves** is in `build/test-results/<run>/` (ignored, the last 12 are kept):
 
