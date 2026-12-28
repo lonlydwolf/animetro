@@ -51,7 +51,7 @@ src/            the app's scripts, in TypeScript: screens, the data and rules be
                 frontend/map/mymap.ts My map and frontend/map/draw.ts its SVG, frontend/discovery/ For you,
                 Search, Explore and the gacha, frontend/history/ History and Ticket stubs,
                 frontend/episodes/ the departures board and the recap panel, frontend/jingles/quiz.ts the
-                quiz, frontend/sync/sync.ts Backup sync, frontend/about/about.ts the About page,
+                quiz, frontend/about/about.ts the About page,
                 frontend/library/plan.ts says what a list save did,
                 frontend/sharing/share.ts gathers what a share card says and shows its dialog;
                 frontend/brand/ Kodama's packs: which one is on (kodama.ts), and each one's share cards
@@ -67,7 +67,6 @@ src/            the app's scripts, in TypeScript: screens, the data and rules be
                 timeline, streaks, Year on the rails, ticket stubs and the activity they're read from;
                 backend/episodes: episode lists with Kitsu's titles, what fits your time, recaps and what airs
                 when; backend/jingles: themes from AnimeThemes, the Opening jingles setting and the quiz;
-                backend/sync: backup sync's switch (paused), the Simkl login, what a backup would change, and sending it one write a second;
                 backend/library: the lists Home and the anime page read, every status and progress write to
                 your AniList list, checked first, what each list action saves, Rapid rating's buttons and
                 scores, and your chance of finishing a show; backend/account: who is riding, logging in and out;
@@ -103,8 +102,6 @@ tests/          node:test unit tests in the same folders as src/, plus checks ac
 | `npm run test:startup` | Open the packaged Mac app with its network closed and check that it starts. Only runs on GitHub's Mac, in CI |
 | `npm run test:visual` | Compare a few pages with their approved pictures |
 | `npm run test:review` | `test:fast`, `test:e2e`, `test:visual` and `test:mac`, one after the other |
-| `npm run test:simkl` | The tests the commands above leave out: Simkl backup sync switched on, which it isn't in the app ([why](../AGENTS.md#backup-syncs-tests)) |
-| `npm run test:all` | `test:review`, then `test:simkl`: every test, each once |
 | `npm run test:doctor` | Check that this computer is ready for them |
 | `npm run test:live -- --service anilist --budget 5` | The only test command that uses the network: a few fixed read-only questions, counted |
 | `npm run -s mac:driver` | Drive the Mac app's pages step by step, as JSON lines, without a window |
@@ -119,7 +116,7 @@ tests/          node:test unit tests in the same folders as src/, plus checks ac
 
 ## Releases
 
-Every push to `main` and every pull request runs [CI](../.github/workflows/ci.yml): lint, unit and browser tests, the tests of the paused Simkl backup (a pull request that can't affect them skips these), a gitleaks secret scan over the whole history, and a macOS job that tests the Mac app's code and packages it, all without asking AniList or any other service. A last job compares a few pages with their approved pictures, for information only. Pushing a tag like `v1.2.0` runs the [release workflow](../.github/workflows/release.yml): the full CI first, then it builds the universal app with that version, opens it once to check that it starts and reaches AniList, packs it as a `.dmg` and a `.zip`, checks both, and publishes a GitHub release with them, their SHA-256 checksums and that version's CHANGELOG section as the notes. The same workflow started by hand is a dry run: it does all of that except publishing, and keeps the files with the run ([how](../CONTRIBUTING.md#rehearse-it)).
+Every push to `main` and every pull request runs [CI](../.github/workflows/ci.yml): lint, unit and browser tests, a gitleaks secret scan over the whole history, and a macOS job that tests the Mac app's code and packages it, all without asking AniList or any other service. A last job compares a few pages with their approved pictures, for information only. Pushing a tag like `v1.2.0` runs the [release workflow](../.github/workflows/release.yml): the full CI first, then it builds the universal app with that version, opens it once to check that it starts and reaches AniList, packs it as a `.dmg` and a `.zip`, checks both, and publishes a GitHub release with them, their SHA-256 checksums and that version's CHANGELOG section as the notes. The same workflow started by hand is a dry run: it does all of that except publishing, and keeps the files with the run ([how](../CONTRIBUTING.md#rehearse-it)).
 
 ## Brand
 

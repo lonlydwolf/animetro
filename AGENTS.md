@@ -23,12 +23,10 @@ After that, no test needs the network. Needs Node 20 (from 20.19), 22 (from 22.1
 | `npm run test:mac` | The Mac app's Swift code around a real web view, what `macos/build.sh` packages, and the `.dmg` and `.zip` of a release | 2 min |
 | `npm run test:visual` | Twelve pictures of pages whose layout breaks easily | 10 s |
 | `npm run test:review` | All of these. One that can't run here is listed as skipped, with the reason | 5 min |
-| `npm run test:simkl` | Only what the others leave out: Simkl backup sync as it is when it's on. See ["Backup sync's tests"](#backup-syncs-tests) | 20 s |
-| `npm run test:all` | `test:review`, then `test:simkl`: every test there is, each once | 5 min |
 
 One check isn't among them because it opens the app: `npm run test:startup`, which runs on GitHub's Mac and refuses to start anywhere else. See ["The packaged app, opened"](#the-packaged-app-opened).
 
-Narrow a run down while you work: `npm run test:fast -- tests/backend/sync/plan.test.mjs`, `npm run test:e2e -- home.spec.mjs --project=webkit`, `npm run test:e2e -- rate.spec.mjs:13`, `npm run test:mac -- app.spec.mjs --test-name-pattern="share card"`.
+Narrow a run down while you work: `npm run test:fast -- tests/backend/map/lines.test.mjs`, `npm run test:e2e -- home.spec.mjs --project=webkit`, `npm run test:e2e -- rate.spec.mjs:13`, `npm run test:mac -- app.spec.mjs --test-name-pattern="share card"`.
 
 `npm start` and `npm test` (the unit tests of `test:fast`) write to `web/js/`, so run one at a time; the `test:*` commands don't share it.
 
@@ -42,24 +40,9 @@ Narrow a run down while you work: `npm run test:fast -- tests/backend/sync/plan.
 
 **Evidence.** When you report work, give the command, the `summary.json` verdict and the counts, and name what was skipped. Say which kind of check it was: a fixture saying yes is not AniList saying yes, and the driver is not the app on a screen (see "What isn't covered").
 
-## Backup sync's tests
-
-Backup sync to Simkl is paused by one switch, `src/backend/sync/switch.ts`. Its tests are in two suites ([tests/support/suites.mjs](tests/support/suites.mjs)):
-
-- **Everyday** (`npm test`, `test:fast`, `test:e2e`, `test:review`): that the pause holds. No login, renewal, read or write reaches Simkl, what is stored is only removed when you ask, and AniList stays signed in (`paused.test.mjs`, `simkl-paused.spec.mjs`). Besides, any browser or Mac app test whose page asks Simkl for anything fails, whatever it is about.
-- **Dormant** (`test:simkl`, and with the rest in `test:all`): backup sync switched on in the tests' own copy, against the made-up Simkl. What a backup would send, the login and its renewal, one write a second, rate limits, and a backup that stops partway.
-
-Run `test:simkl` when you change backup sync or something it uses. A dormant file you name runs in the ordinary commands too: `npm run test:fast -- tests/backend/sync/simkl.test.mjs`, `npm run test:e2e -- simkl.spec.mjs:42`. A new test that switches backup sync on goes in the `DORMANT` list in `suites.mjs`; `tests/harness/suites.test.mjs` fails if it isn't there.
-
-In CI, the dormant tests have a job of their own. Only a pull request can skip it, and only if every file it changes is known not to matter to backup sync. `main` and releases always run it.
-
-**Before backup sync is switched back on**, `npm run test:all` has to pass with it on. In the same change: set the switch, empty `DORMANT` so that these tests run every time again, take out the swap (`tests/support/backup-sync*.mjs` and what uses it), and replace the tests of the pause. `suites.test.mjs` fails while the switch is on and tests are still dormant.
-
-First find out whether writes can reach Simkl less than a second apart. The app spaces them by when it sends them, and a delayed first write can close the gap: with only the first one stalled for 150 ms, the guard logged two writes 952 to 959 ms apart, though the app had sent them at least 1099 ms apart. That is a risk, not proof of what Simkl would see, since the guard logs a request only once it has read its body and has the answer. So test delayed writes, a delayed first one among them, with the time each was sent and the time it was received recorded separately, and fix any spacing that turns out too short.
-
 ## No real requests
 
-The tests' browsers, and the Mac driver, have one way out: the *guard* ([tests/support/guard.mjs](tests/support/guard.mjs)), a server on this machine that is their proxy. It answers as AniList, Simkl, Kitsu, AnimeThemes, the picture and sound servers and YouTube from [tests/support/](tests/support/), and refuses everything else. It contains no code that opens a connection, so a missing fixture can't become a real request. A test whose page was refused anything fails, whatever else it checked, even if the page swallowed the error. The tests' own Node code, Playwright's included, runs with sockets and name lookups closed ([no-network.mjs](tests/support/no-network.mjs)); trying one fails the run too.
+The tests' browsers, and the Mac driver, have one way out: the *guard* ([tests/support/guard.mjs](tests/support/guard.mjs)), a server on this machine that is their proxy. It answers as AniList, Kitsu, AnimeThemes, the picture and sound servers and YouTube from [tests/support/](tests/support/), and refuses everything else. It contains no code that opens a connection, so a missing fixture can't become a real request. A test whose page was refused anything fails, whatever else it checked, even if the page swallowed the error. The tests' own Node code, Playwright's included, runs with sockets and name lookups closed ([no-network.mjs](tests/support/no-network.mjs)); trying one fails the run too.
 
 `blocked … missing fixture` means your change asks for something new. Add it to the fixture, not around it:
 
@@ -69,7 +52,7 @@ The tests' browsers, and the Mac driver, have one way out: the *guard* ([tests/s
 
 **Data is invented.** The shows and accounts are in [catalog.mjs](tests/support/catalog.mjs): `guest`, `rider` (can write), `other` (a second one), `reader` (a username, read only), `empty`, `large`, `private`. Never put a real profile, token or client ID in a fixture. It is always 12 May 2026, 10:00 UTC.
 
-**Things going wrong** are a call on the test's `world` ([world.mjs](tests/support/world.mjs)): `offline('anilist')`, `rateLimit('anilist', { seconds: 2 })`, `fail('simkl', { status: 500, match })`, `expired.add(token)`, `hold('anilist', { match })`, which keeps an answer back until you `release()` it, and `lose('anilist', { match })`, which lets the service do its part (a save is saved) and then cuts its answer off halfway, so the page can't read it. Use `hold` for races; never sleep and hope. `world.writes` has every save that went through.
+**Things going wrong** are a call on the test's `world` ([world.mjs](tests/support/world.mjs)): `offline('anilist')`, `rateLimit('anilist', { seconds: 2 })`, `fail('kitsu', { status: 500, match })`, `expired.add(token)`, `hold('anilist', { match })`, which keeps an answer back until you `release()` it, and `lose('anilist', { match })`, which lets the service do its part (a save is saved) and then cuts its answer off halfway, so the page can't read it. Use `hold` for races; never sleep and hope. `world.writes` has every save that went through.
 
 **Secrets are hidden** in everything a run writes: its output, reports, logs and recordings ([redact.mjs](tests/support/redact.mjs)). `[redacted]` in a failure stands for whatever followed a name like `token`, `client_id` or `code`, and it hides too much rather than too little. Playwright's own files for a failed test (trace, pictures, the page as text) hold the made-up logins as they are; a real one has no way in.
 
@@ -81,7 +64,7 @@ The tests' browsers, and the Mac driver, have one way out: the *guard* ([tests/s
 npm run test:live -- --service anilist --budget 5
 ```
 
-Only when a person asked for it, or a fixture's shape is in doubt. It sends a few fixed, public, read-only questions ([probes.mjs](tests/live/probes.mjs)); the first checks that AniList still has every field the fixtures use. The budget (at most 20) counts every request, redirects and retries too. All agents on the computer share one queue, a pause between requests, 60 an hour per service, and any break the service asked for. If the record of earlier requests is damaged it sends nothing and says which file to look at. It parses each query and refuses writes and anything the fixtures' schemas don't show to be about shows rather than people, has no way to carry a login, only talks to listed hosts, and refuses to run in CI. Simkl isn't offered: everything it answers is somebody's.
+Only when a person asked for it, or a fixture's shape is in doubt. It sends a few fixed, public, read-only questions ([probes.mjs](tests/live/probes.mjs)); the first checks that AniList still has every field the fixtures use. The budget (at most 20) counts every request, redirects and retries too. All agents on the computer share one queue, a pause between requests, 60 an hour per service, and any break the service asked for. If the record of earlier requests is damaged it sends nothing and says which file to look at. It parses each query and refuses writes and anything the fixtures' schemas don't show to be about shows rather than people, has no way to carry a login, only talks to listed hosts, and refuses to run in CI.
 
 `--record <folder>` keeps the answers as fixtures, cleaned of secrets ([recordings.mjs](tests/support/recordings.mjs)); `importAnswer()` does the same for JSON you already have. Only questions known to be public are kept: AniList and AnimeThemes fields about shows, and Kitsu's mappings and episode lists. A test uses them only if it says `world.recordings = load(folder)`. Read one before you commit it.
 
