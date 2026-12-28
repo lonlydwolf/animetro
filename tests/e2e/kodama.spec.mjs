@@ -485,7 +485,6 @@ const NEVER = [
   ['signed out: For you asks you to connect', 'guest', 'foryou.html', null],
   ['signed out: History asks you to connect', 'guest', 'history.html', null],
   ['signed out: the quiz asks you to connect', 'guest', 'quiz.html', null],
-  ['the backup sync account page', 'rider', 'sync.html', null],
   ['a private list on My map', 'private', 'map.html', null],
   ['AniList down: Home', 'rider', 'index.html', 'offline'],
   ['AniList down: My pass', 'rider', 'pass.html', 'offline'],
@@ -513,7 +512,7 @@ for (const [what, account, path, trouble] of NEVER) {
     }
     await expect(page.getByRole('link', { name: 'Animetro home' })).toBeVisible();
     // she may be there while a page loads that then turns out to be an error; a sign-in screen never asks for her
-    if (account === 'guest' && !path.startsWith('line.html') || /pass|sync/.test(path)) expect(files(guard, /pose-/)).toEqual([]);
+    if (account === 'guest' && !path.startsWith('line.html') || path.startsWith('pass')) expect(files(guard, /pose-/)).toEqual([]);
   });
 }
 

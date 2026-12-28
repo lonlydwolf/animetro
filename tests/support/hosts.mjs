@@ -10,7 +10,6 @@ const HOSTS = {
   'media.kitsu.io': 'images',
   'i.ytimg.com': 'images',
   'kitsu.io': 'kitsu',
-  'api.simkl.com': 'simkl',
   'graphql.animethemes.moe': 'animethemes',
   'a.animethemes.moe': 'media',
   'v.animethemes.moe': 'media',
