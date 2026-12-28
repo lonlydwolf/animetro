@@ -4,9 +4,15 @@ All notable changes to Animetro. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+### Removed
+- **Backup sync to Simkl**, paused since 1.4.0, is gone for good, with its page and its card on My pass. If you used it, Animetro removes the Simkl client ID and login it kept in this browser the next time you open it. Nothing is sent to Simkl and what's already there stays, so the login itself stays valid at Simkl until it runs out.
+
 ### Fixed
 - Watch order: a show still airing past AniList's episode total now counts every episode that is out, in the episodes left, ride time, progress, **You are here** and the share card. Before, the line could say you were caught up with episodes still to see.
 - Watch order: while a show goes on past the episodes AniList knows of, the line says when you'll be caught up, and that more is still to come, instead of when you "arrive".
+
+### Security
+- Pages may no longer connect to Simkl: it's out of the Content-Security-Policy.
 
 ## [1.4.0] - 2026-12-27
 
