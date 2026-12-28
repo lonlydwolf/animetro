@@ -15,7 +15,7 @@ export function answer(world, { method, url }) {
     const n = from + i + 1;
     return { id: `${show.id}${n}`, type: 'episodes', attributes: {
       number: n, canonicalTitle: `Stop number ${n}`, titles: { en_us: `Stop number ${n}` }, airdate: new Date(first + (n - 1) * 7 * 864e5).toISOString().slice(0, 10), length: show.duration,
-      thumbnail: { original: `https://media.kitsu.app/episodes/thumbnails/${show.id}-${n}.png` }, description: `Invented summary ${n}: the lantern flickers and the train leaves on time.`,
+      thumbnail: { original: `https://media.kitsu.app/episodes/thumbnails/test-${show.id}-${n}.png` }, description: `Invented summary ${n}: the lantern flickers and the train leaves on time.`,
     } };
   });
   return { headers: TYPE, body: JSON.stringify({ data, meta: { count } }) };
