@@ -16,6 +16,13 @@ test('finish chance rises for what you usually finish and falls for what you dro
   assert.ok(long.reasons.some(r => /You leave 75% of shows over 52 episodes unfinished/.test(r)), long.reasons.join(' | '));
 });
 
+test('a show on air past its total is as long as the episodes out', () => {
+  const onAir = (episodes, episode) => ({ status: 'RELEASING', episodes, nextAiringEpisode: { episode }, genres: ['Action'], format: 'TV' });
+  const long = finishOdds(history, onAir(12, 101)); // 100 episodes out: with the long shows, not the 12-episode ones
+  assert.deepEqual(long, finishOdds(history, onAir(null, 101)));
+  assert.ok(long.reasons.some(r => /shows over 52 episodes/.test(r)), long.reasons.join(' | '));
+});
+
 test('quiet drops: a finished show left on Watching for months counts as given up', () => {
   const NOW = 2e9, old = NOW - 200 * 86400, recent = NOW - 86400;
   assert.equal(outcome({ status: 'CURRENT', updatedAt: old, media: { status: 'FINISHED' } }, NOW), 0);

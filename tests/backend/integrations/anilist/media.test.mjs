@@ -2,7 +2,7 @@
 // names a show must not need the browser or the login's start-up.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { title, relations } from '../../../../web/js/backend/integrations/anilist/media.js';
+import { title, relations, isOver, finalCount, episodesKnown } from '../../../../web/js/backend/integrations/anilist/media.js';
 
 test('runs without the browser stand-ins', () => {
   for (const name of ['location', 'document', 'window']) assert.equal(name in globalThis, false, name);
@@ -19,4 +19,30 @@ test('relations: only those that say both what they lead to and how', () => {
   const sequel = { relationType: 'SEQUEL', node: { id: 2 } };
   assert.deepEqual(relations({ relations: { edges: [sequel, null, { relationType: null, node: { id: 3 } }, { relationType: 'PREQUEL', node: null }] } }), [sequel]);
   assert.deepEqual([relations(null), relations({}), relations({ relations: null })], [[], [], []]);
+});
+
+// [what, the show, its final count, the episodes known of]
+for (const [what, m, final, known] of [
+  ['finished', { status: 'FINISHED', episodes: 12, nextAiringEpisode: null }, 12, 12],
+  ['on air, not at its total yet', { status: 'RELEASING', episodes: 12, nextAiringEpisode: { episode: 6 } }, 12, 12],
+  ['on air, its last episode next', { status: 'RELEASING', episodes: 12, nextAiringEpisode: { episode: 12 } }, 12, 12],
+  ['on air, one past its total', { status: 'RELEASING', episodes: 12, nextAiringEpisode: { episode: 13 } }, null, 12],
+  ['on air, well past its total', { status: 'RELEASING', episodes: 12, nextAiringEpisode: { episode: 15 } }, null, 14],
+  ['on a break, past its total', { status: 'HIATUS', episodes: 12, nextAiringEpisode: { episode: 15 } }, null, 14],
+  ['finished, with a schedule left over', { status: 'FINISHED', episodes: 12, nextAiringEpisode: { episode: 15 } }, 12, 12],
+  ['cancelled, with a schedule left over', { status: 'CANCELLED', episodes: 12, nextAiringEpisode: { episode: 15 } }, 12, 12],
+  ['on air without a schedule', { status: 'RELEASING', episodes: 12, nextAiringEpisode: null }, 12, 12],
+  ['on air without a total', { status: 'RELEASING', episodes: null, nextAiringEpisode: { episode: 15 } }, null, 14],
+  ['a total of 0, which is none', { status: 'RELEASING', episodes: 0, nextAiringEpisode: { episode: 15 } }, null, 14],
+  ['not out yet, with a planned total', { status: 'NOT_YET_RELEASED', episodes: 12, nextAiringEpisode: { episode: 1 } }, 12, 12],
+  ['not out yet, with a schedule past its total', { status: 'NOT_YET_RELEASED', episodes: 12, nextAiringEpisode: { episode: 15 } }, 12, 12],
+  ['nothing to go on', { status: 'RELEASING' }, null, 0],
+  ['no show', null, null, 0],
+]) test(`a show's final count and the episodes known of: ${what}`, () => {
+  assert.equal(finalCount(m), final);
+  assert.equal(episodesKnown(m), known);
+});
+
+test('over: finished or cancelled, nothing else', () => {
+  assert.deepEqual(['FINISHED', 'CANCELLED', 'RELEASING', 'HIATUS', 'NOT_YET_RELEASED', undefined].map(status => isOver({ status })), [true, true, false, false, false, false]);
 });

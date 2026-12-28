@@ -68,6 +68,20 @@ test('an airing show with a schedule: what has aired is out, capped at the final
   assert.equal(remaining({ progress: 0, media: show(10, { format: 'MOVIE', episodes: null }) }).left, 1, 'a finished movie with no count is one sitting');
 });
 
+test('a show on air past its total: every episode out is ready, and it is never the last one', () => {
+  const past = extra => show(17, { status: 'RELEASING', nextAiringEpisode: { episode: 15 }, ...extra }); // AniList says 12, 14 are out
+  const at = (progress, m = past()) => { const { out, left, airing, last, more } = remaining({ progress, media: m }); return [out, left, airing, last, more]; };
+  assert.deepEqual(at(6), [14, 8, true, false, true]);
+  assert.deepEqual(at(11), [14, 3, true, false, true]);
+  assert.deepEqual(at(12), [14, 2, true, false, true]);
+  assert.deepEqual(at(14), [14, 0, true, false, false], 'caught up');
+  assert.deepEqual(at(12, past({ status: 'HIATUS' })), [14, 2, true, false, true], 'on a break');
+  assert.deepEqual(at(1, past({ format: 'MOVIE', episodes: 2, nextAiringEpisode: { episode: 4 } })), [3, 2, true, false, true], 'a movie in parts');
+  for (const status of ['FINISHED', 'CANCELLED']) assert.equal(at(6, past({ status }))[0], 12, `${status}: its total stands`);
+  const f = fit(120, [{ progress: 12, media: past() }], []);
+  assert.deepEqual(f.picks.map(x => [x.from, x.to, x.finishes]), [[13, 14, false]]);
+});
+
 test('a length AniList doesn\'t have: the same guess (24 minutes, 100 for a movie), and the plan says which picks rest on it', () => {
   const noLength = { progress: 11, media: show(11, { duration: null }) }, movie = { progress: 0, media: show(12, { format: 'MOVIE', episodes: 1, duration: null, averageScore: 95 }) };
   const f = fit(180, [noLength, { progress: 10, media: show(3) }], [movie]);

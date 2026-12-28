@@ -30,7 +30,7 @@ const twelve = { episodes: 12 };
 test('a stale screen cannot overwrite newer progress: no rule writes over what AniList has at the click', async () => {
   // the screen loaded at episode 3; you have since watched to 8 on your phone
   const shown = { status: 'CURRENT', progress: 3 };
-  for (const change of [nextEpisode(shown, twelve), watchedUpTo(shown, twelve, 5), markCompleted(shown, twelve), chooseStatus('PAUSED', twelve)]) {
+  for (const change of [nextEpisode(shown, twelve), watchedUpTo(shown, twelve, 5), markCompleted(shown), chooseStatus(shown, twelve, 'PAUSED')]) {
     const list = { A: new Map([[7, { mediaId: 7, status: 'CURRENT', progress: 8 }]]) };
     const s = anilist(list);
     const r = await saveChecked([{ id: 7, seen: shown, change }], s.deps);

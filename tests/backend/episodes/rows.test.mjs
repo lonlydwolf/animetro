@@ -43,6 +43,14 @@ test('list length: the final count when known, else what has aired or is schedul
   assert.equal(episodeTotal({ airingSchedule: { nodes: [] } }, 26), 26);
 });
 
+test('a show on air past its total: the list goes on to the last episode out or scheduled', () => {
+  const past = { status: 'RELEASING', episodes: 12, nextAiringEpisode: { episode: 15 } };
+  assert.equal(episodeTotal({ ...past, airingSchedule: { nodes: [] } }), 14);
+  assert.equal(episodeTotal({ ...past, airingSchedule: { nodes: [{ episode: 15 }, { episode: 16 }] } }, 12), 16);
+  assert.equal(episodeTotal({ ...past, status: 'FINISHED', airingSchedule: { nodes: [{ episode: 15 }] } }), 12, 'over: its total stands');
+  assert.equal(episodeTotal({ ...past, nextAiringEpisode: { episode: 12 }, airingSchedule: { nodes: [{ episode: 12 }] } }), 12);
+});
+
 test('episodes that have not aired yet are upcoming, even without an air date', () => {
   assert.equal(airedCount({ status: 'NOT_YET_RELEASED', episodes: 7 }), 0);
   assert.equal(airedCount({ status: 'RELEASING', nextAiringEpisode: { episode: 5 } }), 4);

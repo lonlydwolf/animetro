@@ -6,6 +6,7 @@
 // format and genres. Each group's rate is pulled toward your overall rate until it has enough titles
 // (so 3 dropped OVAs don't swing everything), and genres share one vote between them.
 import type { Media, MediaList } from '../integrations/anilist/types.js';
+import { episodesKnown } from '../integrations/anilist/media.js';
 
 type Show = Pick<Media, 'episodes' | 'format' | 'genres' | 'status' | 'nextAiringEpisode'>;
 /** A list entry as finishOdds reads it. */
@@ -14,9 +15,8 @@ export interface Past { status?: MediaList['status']; updatedAt?: number | null;
 const LENGTH: readonly (readonly [from: number, to: number, label: string])[] = [[1, 1, 'single-episode titles'], [2, 6, 'shows of 2 to 6 episodes'], [7, 13, '12-episode-ish shows'],
   [14, 26, 'two-cour shows (14 to 26 episodes)'], [27, 52, 'shows of 27 to 52 episodes'], [53, Infinity, 'shows over 52 episodes']];
 const FORMAT: Partial<Record<string, string>> = { TV: 'TV shows', TV_SHORT: 'short TV shows', MOVIE: 'movies', OVA: 'OVAs', ONA: 'web series (ONAs)', SPECIAL: 'specials' };
-// still-airing shows have no total yet, so count what's aired
-const count = (m: Show): number => m.episodes || (m.nextAiringEpisode ? m.nextAiringEpisode.episode - 1 : 0);
-const lengthOf = (m: Show) => count(m) > 0 && LENGTH.find(([a, b]) => count(m) >= a && count(m) <= b);
+// a show still airing without a final count is as long as what has aired
+const lengthOf = (m: Show) => LENGTH.find(([a, b]) => episodesKnown(m) >= a && episodesKnown(m) <= b);
 
 const SMOOTH = 6, MIN = 3, MIN_HISTORY = 10;
 const logit = (p: number) => Math.log(p / (1 - p));

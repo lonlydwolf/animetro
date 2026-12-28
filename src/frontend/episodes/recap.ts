@@ -2,6 +2,7 @@
 // stops (Kitsu's episode summaries, opened one at a time). Paused shows always get it; shows you're watching
 // get it on request, or always if you opt in (home page: Recaps on). Which and what is backend/episodes/recap.ts.
 import { store } from '../../platform/storage.js';
+import { finalCount } from '../../backend/integrations/anilist/media.js';
 import { esc, safeUrl } from '../shell/escape.js';
 import { ago, epTitle, kitsuId, lastStops, stopsFromKitsu, type FindKitsu, type KitsuEpisode, type RecapEntry, type RecapMedia } from '../../backend/episodes/index.js';
 
@@ -12,10 +13,10 @@ export const setRecap = (on: boolean): void => store.set(KEY, on ? '1' : null);
 // Each panel's latest call, so an older one that finishes later doesn't draw over it.
 const latest = new WeakMap<Element, number>();
 
-// Fills `el` with the panel for `entry` on `media` (its total and next airing episode come from AniList).
+// Fills `el` with the panel for `entry` on `media` (its final count and next airing episode come from AniList).
 // Pass a remembering `kitsuId` to skip the Kitsu id lookup on every redraw.
 export async function recapPanel(el: HTMLElement, media: RecapMedia, entry: RecapEntry, { kitsuId: findKitsu = kitsuId }: { kitsuId?: FindKitsu } = {}): Promise<void> {
-  const p = entry.progress ?? 0, total = media.episodes, gen = (latest.get(el) ?? 0) + 1; // a newer call wins
+  const p = entry.progress ?? 0, total = finalCount(media), gen = (latest.get(el) ?? 0) + 1; // a newer call wins
   latest.set(el, gen);
   const when = entry.status === 'PAUSED' ? `paused ${ago(entry.updatedAt)}` : `last logged ${ago(entry.updatedAt)}`;
   el.hidden = false;

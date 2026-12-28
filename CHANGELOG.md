@@ -10,6 +10,8 @@ All notable changes to Animetro. The format follows [Keep a Changelog](https://k
 ### Fixed
 - Watch order: a show still airing past AniList's episode total now counts every episode that is out, in the episodes left, ride time, progress, **You are here** and the share card. Before, the line could say you were caught up with episodes still to see.
 - Watch order: while a show goes on past the episodes AniList knows of, the line says when you'll be caught up, and that more is still to come, instead of when you "arrive".
+- **+1** no longer marks a show Completed while it's still airing past AniList's episode total. On Home, My pass and the show's page, the episodes out after that total now count as ready and can be logged, and the show's page lists them.
+- Marking a show Completed never lowers your progress any more, on Home or on the show's page. A progress above AniList's episode total used to be brought down to it, which could take back episodes of a show whose total is out of date.
 
 ### Security
 - Pages may no longer connect to Simkl: it's out of the Content-Security-Policy.
