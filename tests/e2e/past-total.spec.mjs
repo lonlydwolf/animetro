@@ -107,6 +107,24 @@ for (const status of ['RELEASING', 'FINISHED']) for (const [name, complete, said
   if (name !== 'Home') await expect(page.locator(at)).toContainText('Ep 14');
 });
 
+// AniList changes the show's total after the page has read it: Completed still keeps what the rider has logged
+for (const [what, name, seen, show, total] of [
+  ['12 seen of an out-of-date 12, which becomes 10', 'the show\'s page', 12, {}, 10],
+  ['8 seen with no total, which becomes 5', 'the show\'s page', 8, { episodes: null, airing: [] }, 5],
+  ['14 seen of 12 and no schedule, which becomes 10', 'Home', 14, { airing: [] }, 10],
+]) test(`${name}: ${what} while the page is open: Completed doesn't lower the progress`, async ({ signIn, world }) => {
+  onAir(world, seen, show);
+  const page = await signIn('rider'), [path, at] = PLACES[name];
+  await page.goto(path);
+  await settled(page);
+  world.shows.get(id).episodes = total;
+  if (name === 'Home') await page.locator(`${at} [data-complete]`).click();
+  else await page.locator('#status').selectOption('COMPLETED');
+  await expect(page.getByRole('status').filter({ hasText: /completed/i })).toBeVisible();
+  expect(world.accounts.rider.entries.get(id)).toMatchObject({ status: 'COMPLETED', progress: seen });
+  expect(world.writes).toEqual([{ account: 'test_rider', mediaId: id, status: 'COMPLETED', progress: seen }]);
+});
+
 test('the show\'s page: picking Completed keeps the 14 episodes you logged', async ({ signIn, world }) => {
   onAir(world, 14);
   const page = await signIn('rider');

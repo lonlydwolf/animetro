@@ -54,7 +54,7 @@ test('Mark completed keeps the episodes you logged; picking Completed jumps to t
   assert.deepEqual(markCompleted(entry('CURRENT', 5)), { progress: 5, status: 'COMPLETED' });
   assert.deepEqual(chooseStatus(entry('CURRENT', 5), twelve, 'COMPLETED'), { status: 'COMPLETED', progress: 12 });
   assert.deepEqual(markCompleted(entry('CURRENT', 7)), { progress: 7, status: 'COMPLETED' });
-  assert.deepEqual(chooseStatus(entry('CURRENT', 5), airing, 'COMPLETED'), { status: 'COMPLETED' }, 'no final count: progress left alone');
+  assert.deepEqual(chooseStatus(entry('CURRENT', 5), airing, 'COMPLETED'), { status: 'COMPLETED', progress: 5 }, 'no total: the progress you have');
   assert.deepEqual(chooseStatus(entry('CURRENT', 5), twelve, 'PAUSED'), { status: 'PAUSED' });
 });
 
@@ -67,9 +67,7 @@ test('a show on air past its total: nothing completes it but you, and no episode
     assert.deepEqual(watchedUpTo(entry(status, 6), past, 14), { progress: 14 }, `${status}, Watched up to here`);
   }
   assert.deepEqual(nextEpisode(entry('PLANNING', 11), past), { progress: 12, status: 'CURRENT' });
-  assert.deepEqual(chooseStatus(entry('CURRENT', 14), past, 'COMPLETED'), { status: 'COMPLETED', progress: 14 }, 'sent along, in case AniList fills in its 12');
-  assert.deepEqual(chooseStatus(entry('CURRENT', 6), past, 'COMPLETED'), { status: 'COMPLETED' });
-  assert.deepEqual(chooseStatus(undefined, past, 'COMPLETED'), { status: 'COMPLETED' }, 'not on the list');
+  assert.deepEqual(chooseStatus(entry('CURRENT', 14), past, 'COMPLETED'), { status: 'COMPLETED', progress: 14 });
   assert.deepEqual(chooseStatus(entry('CURRENT', 14), past, 'PAUSED'), { status: 'PAUSED' });
   assert.deepEqual(nextEpisode(entry('CURRENT', 11), { ...past, status: 'HIATUS' }), { progress: 12 }, 'on a break');
 });
@@ -84,6 +82,17 @@ test('Completed never lowers your progress, also once the schedule that took you
   }
   assert.deepEqual(chooseStatus(entry('CURRENT', 13), twelve, 'COMPLETED'), { status: 'COMPLETED', progress: 13 }, 'nor a progress too high by mistake');
   assert.deepEqual(chooseStatus(undefined, twelve, 'COMPLETED'), { status: 'COMPLETED', progress: 12 }, 'not on the list: the final episode');
+});
+
+// AniList may have another total by the time it saves than the page has, and may fill it in if no progress is sent
+test('Completed always says which progress it means: the higher of the total and yours, unless there is none', () => {
+  const none = { status: 'RELEASING', episodes: null, nextAiringEpisode: null };
+  for (const [m, seen, sent] of [[past, 6, 12], [past, 12, 12], [past, 14, 14], [twelve, 0, 12], [twelve, 12, 12], [twelve, 14, 14], [none, 8, 8], [{ ...none, episodes: 0 }, 8, 8], [airing, 5, 5]]) {
+    assert.deepEqual(chooseStatus(entry('CURRENT', seen), m, 'COMPLETED'), { status: 'COMPLETED', progress: sent }, `${seen} seen, ${JSON.stringify(m)}`);
+    assert.deepEqual(markCompleted(entry('CURRENT', seen)), { status: 'COMPLETED', progress: seen }, `Mark completed, ${seen} seen`);
+  }
+  assert.deepEqual(chooseStatus(undefined, past, 'COMPLETED'), { status: 'COMPLETED', progress: 12 }, 'not on the list');
+  for (const seen of [undefined, entry('PLANNING', 0), entry('CURRENT', null)]) assert.deepEqual(chooseStatus(seen, none, 'COMPLETED'), { status: 'COMPLETED' }, 'nothing logged and no total: left to AniList');
 });
 
 test('a total that is right still completes the show: at its last episode, and once it is over whatever schedule it was left with', () => {
@@ -133,7 +142,8 @@ test('every screen gets the change it built before (Home, My pass, the anime pag
       // the anime page's +1 is likewise only there below the final count
       if (!m.episodes || p < m.episodes) same(nextEpisode(entry(s, p), m), before.animePlus(entry(s, p), m), `anime +1, ${s} ${at}`);
       for (const n of [1, 5, 12]) same(watchedUpTo(entry(s, p), m, n), before.animeUpTo(entry(s, p), m, n), `anime up to ${n}, ${s} ${at}`);
-      if (!m.episodes || !(p > m.episodes)) same(chooseStatus(entry(s, p), m, s), before.animeSelect(s, m), `anime picks ${s}, ${s} ${at}`);
+      // and picking it now always sends the progress you have when that is more than the total, or there is none
+      if (s !== 'COMPLETED' || !(p > (m.episodes || 0))) same(chooseStatus(entry(s, p), m, s), before.animeSelect(s, m), `anime picks ${s}, ${s} ${at}`);
     }
     for (const n of [1, 5, 12]) same(watchedUpTo(undefined, m, n), before.animeUpTo(undefined, m, n), `anime up to ${n}, not on the list, ${JSON.stringify(m)}`);
   }
