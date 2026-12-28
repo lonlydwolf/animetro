@@ -35,9 +35,11 @@ export async function doctor() {
   const shots = existsSync(join(repo, 'tests/e2e/baselines', process.platform));
   line(shots || null, `${shots ? '' : 'no '}visual baselines for ${process.platform}`, 'test:visual is skipped here; see "Pictures" in AGENTS.md.');
 
-  const stale = prune(), live = listRuns();
-  if (stale.length) line(null, `cleared ${stale.length} run(s) that had been killed`);
-  line(live.length ? null : true, live.length ? `${live.length} other run(s) going now: ${live.map(r => `${r.command} in ${r.repo}`).join(', ')}` : 'no other test run going', 'Nothing is shared with them; this one will use one browser at a time.');
+  try {
+    const stale = prune(), live = listRuns();
+    if (stale.length) line(null, `cleared ${stale.length} run(s) that had been killed`);
+    line(live.length ? null : true, live.length ? `${live.length} other run(s) going now: ${live.map(r => `${r.command} in ${r.repo}`).join(', ')}` : 'no other test run going', 'Nothing is shared with them; this one will use one browser at a time.');
+  } catch (e) { line(false, "can't tell which test runs are going", e.message); }
   const gb = n => (n / 2 ** 30).toFixed(1);
   line(totalmem() >= 7 * 2 ** 30 || null, `${gb(totalmem())} GB memory, ${gb(freemem())} free`, 'Expect the browser tests to be slow.');
   console.log(ready ? '\nReady. Start with: npm run test:fast' : '\nNot ready yet: see FAIL above.');

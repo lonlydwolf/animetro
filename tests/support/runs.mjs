@@ -2,16 +2,25 @@
 // it started. Two runs at once (two agents, say) share nothing they write to, and ending a run, however it ends, takes
 // its processes and its folder with it.
 import { execFileSync, spawn } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync, createWriteStream } from 'node:fs';
+import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync, createWriteStream } from 'node:fs';
 import { randomBytes } from 'node:crypto';
-import { tmpdir } from 'node:os';
 import { dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { serviceFor } from './hosts.mjs';
 import { redactJson, redactText } from './redact.mjs';
 
 export const repo = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
-const stages = () => join(realpathSync(process.env.ANIMETRO_TEST_TMP ?? tmpdir()), 'animetro-tests');
+/**
+ * The folder that holds every run of this user on this computer. Not in TMPDIR, which differs between terminals and tools:
+ * runs that don't see each other can't make room for each other, nor clear away what one of them left. ANIMETRO_TEST_TMP
+ * keeps the runs of the harness's own tests apart from real ones.
+ */
+export function stages() {
+  const own = process.env.ANIMETRO_TEST_TMP, dir = own ? join(realpathSync(own), 'animetro-tests') : join(realpathSync('/tmp'), `animetro-tests-${process.getuid()}`);
+  const is = lstatSync(dir, { throwIfNoEntry: false }); // /tmp is everyone's, and what the runs in here say gets processes stopped
+  if (is && !(is.isDirectory() && is.uid === process.getuid())) throw new Error(`${dir} is where your test runs go, but it isn't a folder of yours. Remove it, or have whoever made it do so.`);
+  return dir;
+}
 const resultsRoot = join(repo, 'build', 'test-results');
 const KEEP = 12; // results of older runs are cleared away
 
@@ -94,6 +103,7 @@ export class Run {
     this.args = args;
     this.started = t.getTime();
     this.busy = listRuns().length > 0; // someone else is testing: use less of the machine
+    mkdirSync(stages(), { recursive: true, mode: 0o700 });
     this.dir = join(stages(), this.id);
     this.app = join(this.dir, 'app');
     this.results = join(resultsRoot, this.id);
