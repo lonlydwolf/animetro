@@ -104,7 +104,9 @@ const TRANSFERS = '1 other version and 1 spin-off branch off this line. Look for
 // Opens the share card, reads what is on it (cards.mjs), and closes its preview again.
 async function shareCard(page) {
   await page.locator('#card').click();
-  await expect(page.locator('.share-dialog img[alt="Share card preview"]')).toBeVisible();
+  // Chromium makes the card's PNG while the page is idle. When it isn't, as after stops were added and removed, that can
+  // take 6.7 seconds (#102)
+  await expect(page.locator('.share-dialog img[alt="Share card preview"]')).toBeVisible({ timeout: 15_000 });
   const { data, texts } = await lastCard(page);
   await page.locator('.share-dialog button[value="close"]').click();
   await expect(page.locator('.share-dialog')).toHaveCount(0);

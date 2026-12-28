@@ -409,7 +409,9 @@ test('Journey complete: under the last stop of a line ridden to its end, with it
     }).toPass({ timeout: 3000 });
   }
   await done.getByRole('button', { name: 'Share card' }).click();
-  await expect(page.locator('.share-dialog [data-save]')).toBeVisible();
+  // Chromium makes the card's PNG while the page is idle. When it isn't, as after all these widths, that can take 6.7
+  // seconds (#102)
+  await expect(page.locator('.share-dialog [data-save]')).toBeVisible({ timeout: 15_000 });
 });
 
 test('Journey complete at a width that is a fraction of a pixel, as zooming the page makes it', async ({ signIn, world, browserName }) => {
