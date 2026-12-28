@@ -7,7 +7,13 @@ const asked = guard => guard.requests('animethemes').length + guard.requests('me
 
 test('off: no page asks AnimeThemes for anything', async ({ signIn, guard }) => {
   const page = await signIn('rider');
-  for (const path of [show, '/quiz.html', '/index.html']) { await page.goto(path); await settled(page); }
+  // each page has got as far as asking, had it been going to
+  for (const [path, there] of [[show, '[data-jingles="on"]'], ['/quiz.html', '[data-quiz="on"]'], ['/index.html', '.ride']]) {
+    await page.goto(path);
+    await settled(page);
+    await expect(page.locator(there).first()).toBeVisible();
+    await page.waitForTimeout(200);
+  }
   expect(asked(guard)).toBe(0);
 });
 

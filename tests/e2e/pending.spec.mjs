@@ -39,6 +39,8 @@ const signInElsewhere = async (context, token) => {
 test.describe('My pass', () => {
   test('nothing unconfirmed: no section, and nothing asked for it', async ({ signIn, guard }) => {
     const page = await pass(await signIn('rider'));
+    await page.clock.fastForward(SETTLE); // when it would check one by itself
+    await page.waitForTimeout(200); // and for a request to get there
     await expect(page.locator('#pending')).toBeHidden();
     expect(guard.requests('anilist', checks)).toHaveLength(0);
     expect(guard.requests('anilist', names)).toHaveLength(0);
@@ -113,7 +115,7 @@ test.describe('My pass', () => {
     for (const { media } of many) world.accounts.rider.entries.delete(media);
     const page = await pass(await signIn('rider', left(many)));
     await expect(section(page).getByRole('heading')).toHaveText('Pending changes 60');
-    expect(guard.requests('anilist', names).map(r => r.variables.ids.length)).toEqual([50, 10]);
+    await expect.poll(() => guard.requests('anilist', names).map(r => r.variables.ids.length)).toEqual([50, 10]); // the second leaves once the first is answered
     world.fail('anilist', { ...FAILED, match: checks, times: 1 }); // the first 50
     await section(page).getByRole('button', { name: 'Check all' }).click();
     await expect(said(page)).toHaveText("Checked: 10 weren't saved. 50 still couldn't be checked, so they may or may not be saved. Try again in a moment.");
