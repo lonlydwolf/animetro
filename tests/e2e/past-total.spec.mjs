@@ -52,6 +52,17 @@ for (const [name, [path, at, plus, says]] of Object.entries(PLACES)) {
   });
 }
 
+for (const [name, [path, at, plus]] of Object.entries(PLACES)) {
+  test(`${name}: a show that isn't out yet has no episode 13 to log, whatever its schedule says`, async ({ signIn, world }) => {
+    onAir(world, 12, { status: 'NOT_YET_RELEASED' });
+    const page = await signIn('rider');
+    await page.goto(path);
+    await settled(page);
+    await expect(page.locator(at)).toContainText(/12/);
+    await expect(page.locator(`${at} ${plus}`)).toHaveCount(0);
+  });
+}
+
 test('the show\'s page: the episode list has 13 and 14, "Watched up to here" on 14 keeps the show on Watching, and 15 is still to come', async ({ signIn, world }) => {
   onAir(world, 12);
   const page = await signIn('rider');

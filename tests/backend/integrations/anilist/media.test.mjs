@@ -35,6 +35,7 @@ for (const [what, m, final, known] of [
   ['on air without a total', { status: 'RELEASING', episodes: null, nextAiringEpisode: { episode: 15 } }, null, 14],
   ['a total of 0, which is none', { status: 'RELEASING', episodes: 0, nextAiringEpisode: { episode: 15 } }, null, 14],
   ['not out yet, with a planned total', { status: 'NOT_YET_RELEASED', episodes: 12, nextAiringEpisode: { episode: 1 } }, 12, 12],
+  ['not out yet, with a schedule past its total', { status: 'NOT_YET_RELEASED', episodes: 12, nextAiringEpisode: { episode: 15 } }, 12, 12],
   ['nothing to go on', { status: 'RELEASING' }, null, 0],
   ['no show', null, null, 0],
 ]) test(`a show's final count and the episodes known of: ${what}`, () => {

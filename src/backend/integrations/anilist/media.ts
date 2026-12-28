@@ -18,10 +18,11 @@ export const isOver = (m: Pick<Media, 'status'>): boolean => m.status === 'FINIS
 
 /**
  * How many episodes a show ends with, or null while that isn't known: AniList has no total (or 0), or it has one that
- * the show has aired past, so it's out of date (12, with episode 15 next). A show that is over keeps its total.
+ * the show has aired past, so it's out of date (12, with episode 15 next). A show that is over, or not out yet, keeps
+ * its total: whatever its schedule says, it isn't airing past it.
  */
 export const finalCount = (m: Counted | null | undefined): number | null =>
-  (m?.episodes && (isOver(m) || (m.nextAiringEpisode?.episode ?? 0) <= m.episodes) ? m.episodes : null);
+  (m?.episodes && (isOver(m) || m.status === 'NOT_YET_RELEASED' || (m.nextAiringEpisode?.episode ?? 0) <= m.episodes) ? m.episodes : null);
 
 /** The episodes known of: the final count, or while there is none the ones out so far (0 if that isn't known either). */
 export const episodesKnown = (m: Counted | null | undefined): number =>
