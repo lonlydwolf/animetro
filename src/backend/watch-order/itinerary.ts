@@ -5,6 +5,7 @@
 // totals, its share card and its Add all from one result, so they can't disagree. Wording, number formats and dates
 // in words stay with the page.
 import type { MediaList } from '../integrations/anilist/types.js';
+import { finalCount, isOver } from '../integrations/anilist/media.js';
 import type { LineStop } from './line.js';
 import { storyOrder, byDate, junctions, MAX_STOPS, type Junction, type Level, type Stop } from './order.js';
 
@@ -169,15 +170,11 @@ const DAY = 864e5;
 // a movie AniList gives no length for is assumed to run 100 minutes, an episode of anything else 24
 const MOVIE_MINUTES = 100, EPISODE_MINUTES = 24;
 
-// finished or cancelled: nothing more is coming, whatever schedule it was left with
-const isOver = (m: Pick<Stop, 'status'>): boolean => m.status === 'FINISHED' || m.status === 'CANCELLED';
-
 /** The episodes a show counts for on a line, and where that number comes from. */
 export function episodeCount(m: Pick<Stop, 'status' | 'episodes' | 'nextAiringEpisode' | 'format'>): { count: number; from: EpisodeBasis } {
   if (m.status === 'NOT_YET_RELEASED') return { count: 0, from: 'unreleased' };
-  // a total the schedule has passed is out of date, so it is no total, unless the show is over. A total of 0 is no total
-  // either (as `||` always read it)
-  if (m.episodes && (isOver(m) || (m.nextAiringEpisode?.episode ?? 0) <= m.episodes)) return { count: m.episodes, from: 'anilist' };
+  const final = finalCount(m); // not a total the show has aired past
+  if (final) return { count: final, from: 'anilist' };
   if (m.nextAiringEpisode) return { count: m.nextAiringEpisode.episode - 1, from: 'aired' };
   if (m.format === 'MOVIE') return { count: 1, from: 'movie' };
   return { count: 0, from: 'unknown' };
