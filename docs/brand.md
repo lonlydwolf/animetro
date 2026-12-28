@@ -27,7 +27,7 @@ screen layouts, artwork or names in the art.
 - She never covers or replaces content. Her picture is decoration beside real text that says the same, so it has `alt=""`,
   and a page makes sense if it doesn't load.
 - **She never appears on an error, account or sign-in screen.** That is My pass while signed out, every "Connect
-  AniList" prompt, Backup sync, a private list, AniList failing or unreachable, a series that can't be found. There the
+  AniList" prompt, a private list, AniList failing or unreachable, a series that can't be found. There the
   header keeps only the name: a page calls `textOnly()` (`src/frontend/brand/kodama.ts`) as it becomes one of those, and
   every `fail()` does.
 - The drawings have a few small details for people who look closely. The app, the changelog and the release notes never

@@ -5,20 +5,18 @@ import { makeAccounts, makeShows, NOW } from './catalog.mjs';
 import { MissingFixture } from './guard.mjs';
 import * as anilist from './services/anilist.mjs';
 import * as kitsu from './services/kitsu.mjs';
-import * as simkl from './services/simkl.mjs';
 import * as animethemes from './services/animethemes.mjs';
 import * as assets from './services/assets.mjs';
 
 const READ = { anilist: anilist.read };
-const ANSWER = { anilist: anilist.answer, kitsu: kitsu.answer, simkl: simkl.answer, animethemes: animethemes.answer, images: assets.image, media: assets.media, youtube: assets.youtube, 'anilist-site': assets.anilistSite };
+const ANSWER = { anilist: anilist.answer, kitsu: kitsu.answer, animethemes: animethemes.answer, images: assets.image, media: assets.media, youtube: assets.youtube, 'anilist-site': assets.anilistSite };
 // The response headers each service lets a page read: AniList doesn't expose Retry-After (see rate-limit.ts).
-const EXPOSED = { anilist: 'X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Reset', simkl: 'Retry-After', animethemes: 'X-RateLimit-Remaining' };
+const EXPOSED = { anilist: 'X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Reset', animethemes: 'X-RateLimit-Remaining' };
 
 export class World {
   shows = makeShows();
   accounts = makeAccounts(this.shows);
   writes = []; // AniList saves that went through, oldest first
-  simkl = simkl.simkl();
   expired = new Set(); // AniList tokens that no longer work
   approves = 'rider'; // who AniList's login page logs in (an account's name here), or null to leave it waiting
   loginState; // the state that login answers with, if not the one it was given
@@ -36,7 +34,7 @@ export class World {
   fail(service, { status = 500, headers = {}, body = '{}', times = Infinity, match } = {}) { return this.#rule({ service, reply: { status, headers: { 'Content-Type': 'application/json', ...headers }, body }, times, match }); }
   /** `service` does its part (a save is saved), then its answer is cut off on the way back: the page can't read it. */
   lose(service, { times = Infinity, match } = {}) { return this.#rule({ service, lose: true, times, match }); }
-  /** AniList or Simkl turns requests away for `seconds`. */
+  /** `service` turns requests away for `seconds`. */
   rateLimit(service, { seconds = 2, times = 1, match } = {}) {
     return this.fail(service, { status: 429, times, match, headers: { 'Retry-After': String(seconds), 'X-RateLimit-Limit': '90', 'X-RateLimit-Remaining': '0', 'X-RateLimit-Reset': String(Math.ceil(this.now() / 1000) + seconds) }, body: '{"errors":[{"message":"Too Many Requests.","status":429}],"data":null}' });
   }

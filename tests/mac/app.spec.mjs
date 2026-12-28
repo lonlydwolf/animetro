@@ -164,7 +164,7 @@ test('links elsewhere go to the browser, which here only means they are written 
 test('every page opens in the app', async t => {
   const d = await session(t);
   let as = 'rider';
-  for (const page of ['index.html', 'search.html?q=lantern', 'explore.html', 'foryou.html', 'map.html', 'history.html', 'rate.html', 'departures.html', 'gacha.html', 'quiz.html', 'tickets.html', 'pass.html', 'sync.html', 'about.html', `line.html?id=${ID.lantern}`, `anime.html?id=${ID.lantern}`]) {
+  for (const page of ['index.html', 'search.html?q=lantern', 'explore.html', 'foryou.html', 'map.html', 'history.html', 'rate.html', 'departures.html', 'gacha.html', 'quiz.html', 'tickets.html', 'pass.html', 'about.html', `line.html?id=${ID.lantern}`, `anime.html?id=${ID.lantern}`]) {
     const { text } = await d.open(page, as ? { as } : {});
     as = undefined; // stays logged in from page to page
     assert.ok(text.length > 40, `${page}: ${text}`);

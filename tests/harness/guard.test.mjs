@@ -47,7 +47,7 @@ test('known services are answered over TLS, anything else is refused', async t =
 });
 test('a missing fixture is refused with what was asked', async t => {
   const { guard } = await setup(t);
-  for (const url of ['https://kitsu.io/api/edge/manga/1', 'https://v.animethemes.moe/x.webm', 'https://www.youtube-nocookie.com/embed/abc', 'https://s4.anilist.co/real/cover.jpg', 'https://api.simkl.com/users/settings', 'https://anilist.co/user/somebody']) {
+  for (const url of ['https://kitsu.io/api/edge/manga/1', 'https://v.animethemes.moe/x.webm', 'https://www.youtube-nocookie.com/embed/abc', 'https://s4.anilist.co/real/cover.jpg', 'https://graphql.animethemes.moe/api/settings', 'https://anilist.co/user/somebody']) {
     assert.equal((await viaProxy(guard, url)).status, 501, url);
   }
   assert.ok(guard.blocked.every(e => /^missing fixture: /.test(e.reason)), JSON.stringify(guard.blocked));
