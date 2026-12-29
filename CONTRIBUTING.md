@@ -40,7 +40,7 @@ None of these asks a real service anything, opens a window or touches your accou
 To see for yourself, after a change to how the Mac app starts: `./macos/build.sh && ./macos/selftest.sh` opens the built app on your screen and asks the real AniList. Releases run it.
 
 - A bug fix comes with a test that fails without it. A new request, or a new field in one, needs an answer in `tests/support/services/`: until it has one, every test that sends it fails and names what is missing.
-- A number in front of a word goes through `count()` or `plural()` (`frontend/shell/labels.ts`), so that one is "1 episode". `tests/plurals.test.mjs` finds the ones that don't.
+- A number in front of a word goes through `count()` or `plural()` (`frontend/shell/labels.ts`), so that one is "1 episode". `tests/plurals.test.mjs` finds the ones that don't, and `tests/contrast.test.mjs` finds text too pale for the background its own rule gives it, in any livery.
 - A picture that changed on purpose: `npm run test:visual -- --update`, look at each one, and commit it with the change that caused it.
 - A change people can see is shown in the pull request, before and after, as [Pictures in a pull request](#pictures-in-a-pull-request) describes.
 
