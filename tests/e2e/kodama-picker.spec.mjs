@@ -33,6 +33,17 @@ test('four looks above the liveries, and a choice counts at once and stays', asy
   await expect.poll(() => now(page)).toEqual({ look: 'shadow-play', livery: 'nord', saved: [null, 'nord'] });
 });
 
+test('a username alone gets the four looks too, and a choice stays', async ({ signIn }) => {
+  const page = await signIn('reader');
+  await page.goto('/pass.html');
+  await settled(page);
+  await look(page, /Signal/).click();
+  await page.reload();
+  await settled(page);
+  await expect(look(page, /Signal/)).toHaveAttribute('aria-pressed', 'true');
+  expect((await now(page)).look).toBe('signal');
+});
+
 for (const [what, who] of [['signed out', 'guest'], ['AniList can\'t be reached', 'rider']]) {
   test(`${what}: My pass has the liveries but not her`, async ({ signIn, world }) => {
     const page = await signIn(who);
