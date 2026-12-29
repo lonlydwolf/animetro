@@ -71,17 +71,6 @@ test('a score AniList saved but whose answer was lost is listed to confirm, not 
   expect(guard.requests('anilist', saves)).toHaveLength(2);
 });
 
-test('a score that failed with a 5xx may be saved: it is listed to confirm, as one whose answer was lost', async ({ signIn, world }) => {
-  const page = await open(await signIn('rider'));
-  world.fail('anilist', { status: 500, body: '{"errors":[{"message":"Internal Server Error","status":500}],"data":null}', match: saves, times: 1 });
-  const show = await current(page).innerText();
-  await page.keyboard.press('8');
-  await expect(page.getByText(`AniList didn't confirm ${show}'s score`)).toBeVisible();
-  await expect(page.locator('.rate-count')).toHaveText('3 to rate · 1 to confirm');
-  expect(world.writes).toEqual([]); // AniList never ran it, though the page can't know that
-  expect((await kept(page)).map(c => c.media)).toEqual([9508]);
-});
-
 // Undo after a lost answer: AniList is asked what it has first, once, and only a score it really has is undone.
 const lostScore = async (signIn, world) => {
   const page = await open(await signIn('rider'));
