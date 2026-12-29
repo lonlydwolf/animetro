@@ -224,6 +224,11 @@ const unchanged = async page => {
   await expect(plan.locator('[data-fit]')).toHaveCount(5);
   await expect(plan.locator('#fit-min')).toBeVisible();
 };
+test('no watch history: Home as it was, chips in Got some time?', async ({ signIn }) => {
+  const page = await open(await signIn('empty'));
+  await expect(page.locator('main')).toContainText('Nothing on your Watching list yet.');
+  await unchanged(page);
+});
 test('nothing out to watch: Home as it was', async ({ signIn, world }) => {
   world.accounts.other.entries.get(ID.harbor).progress = 12; // every episode seen, still on Watching
   const page = await open(await signIn('other'));
