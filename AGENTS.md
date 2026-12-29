@@ -40,6 +40,8 @@ Narrow a run down while you work: `npm run test:fast -- tests/backend/map/lines.
 
 **Evidence.** When you report work, give the command, the `summary.json` verdict and the counts, and name what was skipped. Say which kind of check it was: a fixture saying yes is not AniList saying yes, and the driver is not the app on a screen (see "What isn't covered").
 
+CI splits the browser tests over four runners. On a pull request WebKit runs only the specs in [ci-plan.mjs](tests/support/ci-plan.mjs), so run the others in WebKit here if your change could matter to them: `npm run test:e2e -- rate.spec.mjs --project=webkit`. If you rename or remove a spec on that list, change the list too.
+
 ## No real requests
 
 The tests' browsers, and the Mac driver, have one way out: the *guard* ([tests/support/guard.mjs](tests/support/guard.mjs)), a server on this machine that is their proxy. It answers as AniList, Kitsu, AnimeThemes, the picture and sound servers and YouTube from [tests/support/](tests/support/), and refuses everything else. It contains no code that opens a connection, so a missing fixture can't become a real request. A test whose page was refused anything fails, whatever else it checked, even if the page swallowed the error. The tests' own Node code, Playwright's included, runs with sockets and name lookups closed ([no-network.mjs](tests/support/no-network.mjs)); trying one fails the run too.
@@ -95,7 +97,7 @@ Three checks look at the Mac app, and each sees something the others can't:
 | | Where | Opens the app | Network |
 |---|---|---|---|
 | `npm run test:mac` | Anywhere with macOS, and CI | No: its code in the driver, and the package's contents, on its own and in a release's files | The guard, with fixtures |
-| `npm run test:startup` | Only GitHub's Mac, in the Mac job of every CI run | Yes: the program people get, its window and its own files | Closed. Everything is refused |
+| `npm run test:startup` | Only GitHub's Mac, in CI's Mac job, which a change to documents alone skips | Yes: the program people get, its window and its own files | Closed. Everything is refused |
 | `macos/selftest.sh` | Only the release workflow (in a dry run, unless it's unticked), or a person who wants it | Yes | The real AniList |
 
 `test:startup` ([startup.mjs](tests/mac/startup.mjs)) starts the packaged program with `ANIMETRO_SELFTEST=offline:<port>`. Before there is a page, the app points the page's requests and its own at that port of the same computer, where they are refused and written down. It loads home logged out, prints one line about it and quits; it takes no commands. The check fails if the app crashes, hangs or prints anything else, if home or the window isn't there, or if it asked for a server that starting up doesn't need. A peer connection or a link to the browser wouldn't come by that port, so the app stops those itself and reports them, which fails the check too. It also fails if the requests that are always made didn't arrive, because then they went somewhere else. A start-up that should ask for something new needs it in the list in that file.
