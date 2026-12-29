@@ -1,7 +1,9 @@
 // The line page (line.html) as it draws a watch order today, on Signal Tower (tests/support/watch-order.mjs): a franchise
 // whose release and story orders differ and whose Express, Rapid and Local lines each have stops of their own. It pins
 // what the page shows now, ahead of moving its arithmetic out of the page, and is not a wish list: a number here that
-// looks odd is what the page says, and the notes say so. Every number is worked out by hand from the fixture's table:
+// looks odd is what the page says, and the notes say so. The other views, wordings and numbers are checked without a
+// browser, in tests/backend/watch-order/itinerary.test.mjs and tests/frontend/watch-order/words.test.mjs. Every number is
+// worked out by hand from the fixture's table:
 //
 //   stop (not out yet: never counted)   eps  min each  minutes   on the rider's list (riderHistory)   ridden
 //   Signal Tower                        12   24        288       Completed                            288
@@ -25,7 +27,6 @@
 //   Local   10 stops +2 coming  38 eps  1021 min = 17h 1m    ridden 456 = 7h 36m, 45%   19 eps left (Tower Recap counts)
 import { test, expect, settled } from './fixtures.mjs';
 import { addSignalTower, addNightFerry, addHugeFranchise, airSignalTower, riderHistory, putEntries, TOWER, HUB, HUB_SIDE } from '../support/watch-order.mjs';
-import { ID } from '../support/catalog.mjs';
 import { lastCard, watchCards } from './cards.mjs';
 
 const T = {
@@ -59,43 +60,38 @@ const NOTE = {
 // the stops counted, and those not out yet as a note beside them ("+1 coming"), which the share card puts in brackets
 const SUMMARY = { express: ['3 stops +1 coming', '25 episodes', 'about 11h 16m ride time'], rapid: ['5 stops +2 coming', '28 episodes', 'about 13h 26m ride time'], local: ['10 stops +2 coming', '38 episodes', 'about 17h 1m ride time'] };
 // the note under the totals: what they rest on guesses about
-const GUESSES = { express: "2 stops' lengths are estimated", rapid: "2 stops' lengths are estimated", local: "3 stops' lengths are estimated" };
+const GUESSES = { rapid: "2 stops' lengths are estimated", local: "3 stops' lengths are estimated" };
 const facts = (summary, order) => [summary[0].replace(/ \+(\d+) coming$/, ' (+$1 coming)'), ...summary.slice(1), `${order} order`].join('  ·  ');
-const SKIPPED = { express: '8 stops skipped', rapid: '5 stops skipped', local: null }; // the count that opens the list of them
+const SKIPPED = { rapid: '5 stops skipped', local: null }; // the count that opens the list of them
 const RIDDEN = {
   express: { progress: 'test_rider: about 60% of the line ridden (about 6h 48m).', card: 'test_rider has ridden about 60% of the line', arrive: '8 episodes left. At 3 a day you arrive on May 15, 2026, 3 days from now.' },
   rapid: { progress: 'test_rider: about 51% of the line ridden (about 6h 48m).', card: 'test_rider has ridden about 51% of the line', arrive: '11 episodes left. At 3 a day you arrive on May 16, 2026, 4 days from now.' },
   local: { progress: 'test_rider: about 45% of the line ridden (about 7h 36m).', card: 'test_rider has ridden about 45% of the line', arrive: '19 episodes left. At 3 a day you arrive on May 19, 2026, 7 days from now.' },
 };
 
-// Each order and service, for the rider with riderHistory(): the rows of the line (stops and junctions, top to bottom),
-// "You are here", what the share card shows for each stop (here, done = ridden, soon = not out yet, todo), what
-// + Planning is offered on (every unlisted stop), and how many Add all asks about (only those out already).
+// Each view a test draws, for the rider with riderHistory(): the rows of the line (stops and junctions, top to bottom)
+// and what the share card shows for each stop (here, done = ridden, soon = not out yet, todo). For the two drawn in
+// full: "You are here", what + Planning is offered on (every unlisted stop), and how many Add all asks about (only those
+// out already).
 const LINES = {
   'release express': {
     rows: [T.tower, ALT_LISTED, T.tower2, SPIN, T.zero, T.tower3],
-    here: T.tower2, card: 'done here todo soon', plan: [T.zero, T.tower3], all: 1,
+    card: 'done here todo soon',
   },
   'release rapid': {
     rows: [T.tower, ALT_LISTED, T.nightShift, T.tower2, SPIN, T.zero, T.fresh, T.upcoming, T.tower3],
-    here: T.nightShift, card: 'done here todo todo todo soon soon', plan: [T.zero, T.fresh, T.upcoming, T.tower3], all: 2,
   },
   'release local': {
     rows: [T.tower, ALT_LISTED, T.staticSpecial, T.nightShift, T.recap, T.tower2, T.digest, T.shorts, SPIN, T.zero, T.archive, T.fresh, T.upcoming, T.tower3],
     here: T.nightShift, card: 'done done here done todo todo todo todo todo todo soon soon', plan: [T.digest, T.shorts, T.zero, T.archive, T.fresh, T.upcoming, T.tower3], all: 5,
   },
   // story order: the prequel film first, so it is where the rider is; extras follow the season they belong to
-  'story express': {
-    rows: [T.zero, T.tower, ALT_LISTED, T.tower2, SPIN, T.tower3],
-    here: T.zero, card: 'here done todo soon', plan: [T.zero, T.tower3], all: 1,
-  },
   'story rapid': {
     rows: [T.zero, T.tower, ALT_LISTED, T.tower2, T.nightShift, SPIN, T.fresh, T.upcoming, T.tower3],
     here: T.zero, card: 'here done todo todo todo soon soon', plan: [T.zero, T.fresh, T.upcoming, T.tower3], all: 2,
   },
   'story local': {
     rows: [T.zero, T.tower, ALT_LISTED, T.staticSpecial, T.recap, T.tower2, T.nightShift, T.digest, T.shorts, SPIN, T.archive, T.fresh, T.upcoming, T.tower3],
-    here: T.zero, card: 'here done done done todo todo todo todo todo todo soon soon', plan: [T.zero, T.digest, T.shorts, T.archive, T.fresh, T.upcoming, T.tower3], all: 5,
   },
 };
 const DONE = [T.tower, T.staticSpecial, T.recap]; // ridden in full, where shown (Rewatching counts in full)
@@ -166,8 +162,8 @@ async function open(signIn, world, account, query, { history = false } = {}) {
 // Looking, switching and sharing never touch the list: nothing saved, and no save even asked for.
 const nothingWritten = (world, guard) => { expect(world.writes).toEqual([]); expect(guard.requests('anilist', saves)).toEqual([]); };
 
-for (const [view, line] of Object.entries(LINES)) {
-  const [order, service] = view.split(' ');
+for (const view of ['release local', 'story rapid']) {
+  const line = LINES[view], [order, service] = view.split(' ');
   test(`${order} order on the ${service[0].toUpperCase() + service.slice(1)}: stops, reasons, junctions, progress, Planning and the share card agree`, async ({ signIn, world, guard }) => {
     const page = await open(signIn, world, 'rider', `id=${TOWER.tower}&order=${order}&stops=${service}`, { history: true });
     const stops = titles(line.rows);
@@ -203,28 +199,6 @@ for (const [view, line] of Object.entries(LINES)) {
   });
 }
 
-test('an empty history: no progress or "You are here", every stop offered, Add all with the recap and without what isn\'t out', async ({ signIn, world, guard }) => {
-  const page = await open(signIn, world, 'empty', `id=${TOWER.tower}&order=release&stops=local`);
-  const rows = [T.tower, ALT, T.staticSpecial, T.nightShift, T.recap, T.tower2, T.digest, T.shorts, SPIN, T.zero, T.archive, T.fresh, T.upcoming, T.tower3];
-  const got = await read(page);
-  expect(got.rows).toEqual(rows);
-  expect(got.listed).toEqual({});
-  expect(got.here).toEqual([]);
-  expect(got.you).toBe(0);
-  expect(got.done).toEqual([]);
-  expect(got.summary).toEqual(SUMMARY.local);
-  expect(got.guesses).toBe(GUESSES.local);
-  expect(got.progress).toBeNull();
-  expect(got.arrive).toBe('At 3 a day you arrive on May 25, 2026, 13 days from now.'); // 38 episodes
-  expect(got.plan).toEqual(titles(rows)); // Tower Recap, Signal Tower III and Relay Point too
-  expect(got.planAll).toBe('Add 10 unwatched to Planning'); // Tower Recap, not Signal Tower III or Relay Point
-  const card = await shareCard(page);
-  expect(card.facts).toBe(facts(SUMMARY.local, 'release'));
-  expect(card.states).toBe('todo todo todo todo todo todo todo todo todo todo soon soon');
-  expect(card.progress).toBeNull();
-  nothingWritten(world, guard);
-});
-
 test('a guest: the same line and totals, no progress and nothing to add', async ({ signIn, world, guard }) => {
   const page = await open(signIn, world, 'guest', `id=${TOWER.tower}&order=story&stops=express`);
   const got = await read(page);
@@ -239,18 +213,6 @@ test('a guest: the same line and totals, no progress and nothing to add', async 
   expect(card.states).toBe('todo todo todo soon');
   expect(card.progress).toBeNull();
   nothingWritten(world, guard);
-});
-
-test('missing runtimes: assumed lengths are counted (see the totals), and each stop says its length is a guess', async ({ signIn, world }) => {
-  const page = await open(signIn, world, 'guest', `id=${TOWER.tower}&order=release&stops=local`);
-  const meta = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll('#stops > li.stop')].map(li =>
-    [li.querySelector('.stop-link b').textContent, li.querySelector('.meta').innerHTML.split('<i></i>')])));
-  expect(meta[T.tower2]).toEqual(['TV', 'Winter 2020', '12 episodes', 'length unknown, assumed 24 min']); // no duration
-  expect(meta[T.archive]).toEqual(['OVA', 'Winter 2023', '1 episode', 'length unknown, assumed 24 min']); // the same for an OVA
-  expect(meta[T.zero]).toEqual(['Movie', 'Summer 2022', 'length unknown, assumed 100 min']); // no episodes or duration: one sitting of 100 minutes
-  expect(meta[T.digest]).toEqual(['Movie', 'Spring 2021', '95 min']);
-  expect(meta[T.tower3]).toEqual(['TV', 'Winter 2027']); // not out yet: nothing counted, so nothing guessed
-  expect(meta[T.shorts]).toEqual(['ONA', 'Fall 2021', '6 × 8m']);
 });
 
 test('the line is the same from any stop, and switching order, service and pace only redraws it: nothing is written', async ({ signIn, world, guard }) => {
@@ -329,28 +291,6 @@ test('a franchise too big to map stops at 120 stops, says so, and never asks for
   expect((await read(page)).skips).toBe('119 stops skipped');
 });
 
-test('a huge franchise with lengths missing: a floor of 120+ stops, the guesses noted, and no share of the line ridden', async ({ signIn, world, guard }) => {
-  const hub = addHugeFranchise(world.shows, 130);
-  for (const id of [HUB_SIDE, HUB_SIDE + 1]) world.shows.get(id).duration = null; // two platforms with no length
-  putEntries(world.accounts.rider, [[hub, 'COMPLETED', 12]]);
-  const page = await signIn('rider');
-  await watchCards(page);
-  await page.goto(`/line.html?id=${HUB}&stops=local`);
-  await settled(page);
-  const got = await read(page);
-  expect(got.summary).toEqual(['120+ stops', 'at least 131 episodes', 'at least 2d 4h ride time']); // the same 24 minutes guessed
-  expect(got.guesses).toBe("2 stops' lengths are estimated");
-  expect(got.progress).toBe('test_rider: 4h 48m ridden of at least 2d 4h.'); // Grand Junction, whose length is known
-  expect(got.bar).toBe(false);
-  expect(got.arrive).toBe('At least 119 episodes left. At 3 a day you arrive no earlier than Jun 21, 2026, 40 days from now.');
-  const meta = await page.locator('#stops li.stop').filter({ hasText: 'Grand Junction Platform 1' }).first().locator('.meta').innerHTML();
-  expect(meta.split('<i></i>')).toEqual(['OVA', 'Spring 2016', '1 episode', 'length unknown, assumed 24 min']);
-  const card = await shareCard(page);
-  expect(card.facts).toBe('120+ stops  ·  at least 131 episodes  ·  at least 2d 4h ride time  ·  release order');
-  expect(card.progress, 'no share of a line whose end is unknown').toBeNull();
-  nothingWritten(world, guard);
-});
-
 test('an episode count AniList doesn\'t have, beside a stop still airing: the stop says so, and the totals and arrival are a floor', async ({ signIn, world, guard }) => {
   const shows = addSignalTower(world.shows);
   airSignalTower(shows, { out: 7, days: 2 });
@@ -374,37 +314,6 @@ test('an episode count AniList doesn\'t have, beside a stop still airing: the st
   const card = await shareCard(page);
   expect(card.facts).toBe('10 stops (+2 coming)  ·  at least 37 episodes  ·  at least 16h 37m ride time  ·  release order');
   expect(card.progress).toBeNull();
-  nothingWritten(world, guard);
-});
-
-test('a line of one stop says "1 stop"', async ({ signIn, world, guard }) => {
-  const page = await signIn('rider');
-  await watchCards(page);
-  await page.goto(`/line.html?id=${ID.harbor}`);
-  await settled(page);
-  const got = await read(page);
-  expect(got.summary).toEqual(['1 stop', '12 episodes', '4h 48m ride time']);
-  expect(got.guesses).toBeNull();
-  expect(got.progress).toBe('test_rider: 33% of the line ridden (1h 36m).'); // Watching 4 of 12, every length known
-  expect(got.bar).toBe(true);
-  const card = await shareCard(page);
-  expect(card.facts).toBe('1 stop  ·  12 episodes  ·  4h 48m ride time  ·  release order');
-  expect(card.progress).toBe('test_rider has ridden 33% of the line');
-
-  nothingWritten(world, guard);
-});
-
-test('a line with nothing out yet has no ride time, not 0%, and no arrival', async ({ signIn, world, guard }) => {
-  // the show before it is out: on the rider's list, counted for nothing
-  Object.assign(world.shows.get(ID.harbor), { status: 'NOT_YET_RELEASED', endDate: { year: null, month: null, day: null } });
-  const page = await signIn('rider');
-  await page.goto(`/line.html?id=${ID.harbor}`);
-  await settled(page);
-  const got = await read(page);
-  expect(got.summary).toEqual(['0 stops +1 coming', '0 episodes', '0m ride time']);
-  expect(got.progress).toBe('test_rider: no ride time yet.');
-  expect(got.bar).toBe(false);
-  expect(got.arrive, 'nothing out is nothing ridden').toBe('');
   nothingWritten(world, guard);
 });
 
@@ -443,16 +352,9 @@ test('a search link keeps the order and service it draws when the address become
 });
 
 const LINKS = [
-  // [what the link asks, the view drawn, the address it settles on]
-  ['q=Signal%20Tower', 'release rapid', {}], // a link without a view stays one
-  ['q=Signal%20Tower&stops=express', 'release express', { stops: 'express' }], // only what it asked for
-  ['q=Signal%20Tower&order=story', 'story rapid', { order: 'story' }],
-  ['q=Signal%20Tower&stops=all', 'release local', { stops: 'local' }], // old links said all
-  ['q=Signal%20Tower&order=sideways&stops=everything', 'release rapid', { order: 'release', stops: 'rapid' }],
-  ['q=Signal%20Tower&order=Story&stops=LOCAL', 'release rapid', { order: 'release', stops: 'rapid' }], // values are exact
+  // [what the link asks, the view drawn, the address it settles on]; the others are in words.test.mjs
+  ['q=Signal%20Tower&order=story', 'story rapid', { order: 'story' }], // only what it asked for
   [`id=${TOWER.tower}&order=story&stops=nope`, 'story rapid', { order: 'story', stops: 'rapid' }], // the valid one stays
-  [`id=${TOWER.tower}&order=&stops=all`, 'release local', { order: 'release', stops: 'local' }],
-  [`id=${TOWER.tower}&order=1&stops=`, 'release rapid', { order: 'release', stops: 'rapid' }],
 ];
 for (const [link, view, address] of LINKS) {
   test(`line.html?${decodeURIComponent(link)} draws ${view} and keeps it in the address, a reload and Copy link`, async ({ signIn, world, guard }) => {
@@ -669,11 +571,10 @@ test('Add all to Planning offers the stops added back that are out, and still ch
 // Signal Tower II on air (airSignalTower): 7 of 12 out, episode 8 in 2 days, then one a week. Its whole length stays in
 // the totals; the arrival is when the rider has seen what is out, at their pace, and says how many are still to air.
 const live = page => page.locator('#stops li.stop').filter({ hasText: T.tower2 }).locator('.tag.live');
-const airing = async (signIn, world, account, query, { list } = {}) => {
+const airing = async (signIn, world, account, query) => {
   const shows = addSignalTower(world.shows);
   airSignalTower(shows, { out: 7, days: 2 });
   riderHistory(world.accounts.rider, shows);
-  if (list) putEntries(world.accounts.rider, list(shows));
   const page = await signIn(account);
   await watchCards(page);
   await page.goto(`/line.html?${query}`);
@@ -681,60 +582,24 @@ const airing = async (signIn, world, account, query, { list } = {}) => {
   return page;
 };
 
-for (const order of ['release', 'story']) {
-  test(`a stop still airing, ${order} order: how many are out, and arrival when the rider is caught up, with the rest still to air`, async ({ signIn, world, guard }) => {
-    const page = await airing(signIn, world, 'rider', `id=${TOWER.tower}&order=${order}&stops=express`);
-    await expect(live(page)).toHaveText('7 of 12 out · Ep 8 in 2d 0h');
-    const got = await read(page);
-    expect(got.summary).toEqual(SUMMARY.express); // the whole season, the episodes still to air included
-    expect(got.progress).toBe(RIDDEN.express.progress);
-    expect(got.listed[T.tower2]).toBe('Watching 5/12');
-    expect(got.here).toEqual([order === 'story' ? T.zero : T.tower2]);
-    // 8 left: 2 of Signal Tower II's out and Zero, 3 at 3 a day; its last 5 are still to air
-    expect(got.arrive).toBe('8 episodes left. At 3 a day you\'ll be caught up on May 13, 2026, 1 day from now. 5 episodes are still to air, one a week.');
-    const card = await shareCard(page);
-    expect(card.facts).toBe(facts(SUMMARY.express, order));
-    nothingWritten(world, guard);
-  });
-}
-
-test('a stop still airing, for a guest who hasn\'t started: arrival counts the episodes out', async ({ signIn, world }) => {
-  const guest = await airing(signIn, world, 'guest', `id=${TOWER.tower}&stops=express`);
-  await expect(live(guest)).toHaveText('7 of 12 out · Ep 8 in 2d 0h');
-  // 25 episodes: 20 out, 7 days at 3 a day, 5 still to air
-  expect((await read(guest)).arrive).toBe('At 3 a day you\'ll be caught up on May 19, 2026, 7 days from now. 5 episodes are still to air, one a week.');
-});
-
-test('a stop still airing, for a rider caught up with everything out: waiting there for the next episode', async ({ signIn, world }) => {
-  const rider = await airing(signIn, world, 'rider', `id=${TOWER.tower}&stops=express`, { list: s => [[s.tower2, 'CURRENT', 7], [s.zero, 'COMPLETED', 1]] });
-  const got = await read(rider);
-  expect(got.arrive).toBe('You\'re caught up. 5 episodes are still to air, one a week.');
-  expect(got.here, 'waiting at the stop on air').toEqual([T.tower2]);
-  expect(got.listed[T.tower2]).toBe('Watching 7/12');
-  expect(got.progress).toBe('test_rider: about 82% of the line ridden (about 9h 16m).'); // 556 of 676 minutes
-});
-
-test('two stops still airing, with the Local\'s recap: each says how many are out, and arrival counts both', async ({ signIn, world }) => {
-  const shows = addSignalTower(world.shows);
-  airSignalTower(shows, { out: 7, days: 2 });
-  // Tower Shorts on air too: 3 of 6 out, episode 4 in 5 days
-  const sec = Date.UTC(2026, 4, 12, 10) / 1000;
-  Object.assign(shows.shorts, { status: 'RELEASING', airing: [4, 5, 6].map((episode, i) => ({ episode, airingAt: sec + (5 + i * 7) * 86400 })) });
-  const page = await signIn('guest');
-  await page.goto(`/line.html?id=${TOWER.tower}&stops=local`);
-  await settled(page);
+test('a stop still airing: how many are out, and arrival when the rider is caught up, with the rest still to air', async ({ signIn, world, guard }) => {
+  const page = await airing(signIn, world, 'rider', `id=${TOWER.tower}&stops=express`);
   await expect(live(page)).toHaveText('7 of 12 out · Ep 8 in 2d 0h');
-  await expect(page.locator('#stops li.stop').filter({ hasText: T.shorts }).locator('.tag.live')).toHaveText('3 of 6 out · Ep 4 in 5d 0h');
   const got = await read(page);
-  expect(got.summary).toEqual(SUMMARY.local); // Tower Recap counted, both seasons in full
-  // 38 episodes: 5 + 3 still to air, 30 out, 10 days at 3 a day
-  expect(got.arrive).toBe('At 3 a day you\'ll be caught up on May 22, 2026, 10 days from now. 8 episodes are still to air on 2 stops, one a week on each.');
+  expect(got.summary).toEqual(SUMMARY.express); // the whole season, the episodes still to air included
+  expect(got.progress).toBe(RIDDEN.express.progress);
+  expect(got.listed[T.tower2]).toBe('Watching 5/12');
+  expect(got.here).toEqual([T.tower2]);
+  // 8 left: 2 of Signal Tower II's out and Zero, 3 at 3 a day; its last 5 are still to air
+  expect(got.arrive).toBe('8 episodes left. At 3 a day you\'ll be caught up on May 13, 2026, 1 day from now. 5 episodes are still to air, one a week.');
+  const card = await shareCard(page);
+  expect(card.facts).toBe(facts(SUMMARY.express, 'release'));
+  nothingWritten(world, guard);
 });
 
 // Night Ferry on the Express is 12 + 12 + 2 episodes, every one of them out and seen; its finale is where the cases differ.
 // 100%, the sentence, the "Journey complete" panel and the card's 100% go together: all of them, or none.
 for (const [what, finale, entry, ends] of [
-  ['another episode scheduled and no total on AniList', { status: 'RELEASING', episodes: null, airing: 3 }, 'CURRENT', false],
   ['another episode scheduled past AniList\'s total', { status: 'RELEASING', episodes: 2, airing: 3 }, 'CURRENT', false],
   ['the last episode out and seen', {}, 'COMPLETED', true],
 ]) {
@@ -757,65 +622,39 @@ for (const [what, finale, entry, ends] of [
 
 // #90: the finale is on air past AniList's total, or without one: episode 15 in 2 days, so 14 are out. The line counts
 // those: 12 + 12 + 14 episodes, 12 x 24 + 12 x 24 + 14 x 60 = 1416 minutes, and nobody arrives while it goes on.
-for (const [what, total, seen, want] of [
-  ['A: total 12, 12 seen', 12, 12, { left: 2, day: 'May 13, 2026, 1 day', ridden: '92% of the line ridden (21h 36m)', card: '92%' }],
-  ['B: total 12, 6 seen', 12, 6, { left: 8, day: 'May 15, 2026, 3 days', ridden: '66% of the line ridden (15h 36m)', card: '66%' }],
-  ['B: no total, 6 seen', null, 6, { left: 8, day: 'May 15, 2026, 3 days', ridden: '66% of the line ridden (15h 36m)', card: '66%' }],
-]) {
-  test(`episode 15 next, ${what}: every episode out counts, "You are here" is there, and arrival is when the rider is caught up`, async ({ signIn, world, guard }) => {
-    const s = addNightFerry(world.shows);
-    Object.assign(s.finale, { status: 'RELEASING', episodes: total, airing: [{ episode: 15, airingAt: Date.UTC(2026, 4, 14, 10) / 1000 }] });
-    putEntries(world.accounts.rider, [[s.ferry, 'COMPLETED', 12], [s.ferry2, 'COMPLETED', 12], [s.finale, 'CURRENT', seen]]);
-    const page = await signIn('rider');
-    await watchCards(page);
-    await page.goto(`/line.html?id=${s.ferry.id}&stops=express`);
-    await settled(page);
-    const got = await read(page), name = 'Night Ferry: Last Light';
-    expect(got.summary).toEqual(['3 stops', '38 episodes', '23h 36m ride time']);
-    expect(got.arrive).toBe(`${want.left} episodes left. At 3 a day you'll be caught up on ${want.day} from now. More of this line is still to come.`);
-    expect(got.here).toEqual([name]);
-    expect(got.done).not.toContain(name);
-    expect(got.listed[name]).toBe(`Watching ${seen}/14`);
-    await expect(page.locator('#stops li.stop').filter({ hasText: name }).locator('.tag.live')).toHaveText('Ep 15 in 2d 0h');
-    expect(got.progress).toBe(`test_rider: ${want.ridden}.`);
-    await expect(page.getByRole('region', { name: 'Journey complete' })).toHaveCount(0);
-    const card = await shareCard(page);
-    expect(card.facts).toBe('3 stops  ·  38 episodes  ·  23h 36m ride time  ·  release order');
-    expect(card.states).toBe('done done here');
-    expect(card.progress).toBe(`test_rider has ridden ${want.card} of the line`);
-    nothingWritten(world, guard);
-  });
-}
-
-for (const status of ['FINISHED', 'CANCELLED']) {
-  test(`${status}, with no total and an episode still on its schedule: the rider arrives, and nothing more is promised`, async ({ signIn, world }) => {
-    const s = addNightFerry(world.shows);
-    Object.assign(s.finale, { status, episodes: null, airing: [{ episode: 15, airingAt: Date.UTC(2026, 4, 14, 10) / 1000 }] });
-    putEntries(world.accounts.rider, [[s.ferry, 'COMPLETED', 12], [s.ferry2, 'COMPLETED', 12], [s.finale, 'CURRENT', 6]]);
-    const page = await signIn('rider');
-    await page.goto(`/line.html?id=${s.ferry.id}&stops=express`);
-    await settled(page);
-    expect((await read(page)).arrive).toBe('8 episodes left. At 3 a day you arrive on May 15, 2026, 3 days from now.');
-  });
-}
-
-test('a stop with episodes still to air beside one that airs on without a total: at least that many are still to air', async ({ signIn, world }) => {
-  const s = addNightFerry(world.shows), onAir = episode => ({ status: 'RELEASING', airing: [{ episode, airingAt: Date.UTC(2026, 4, 14, 10) / 1000 }] });
-  Object.assign(s.ferry2, onAir(8)); // 7 of 12 out
-  Object.assign(s.finale, onAir(15), { episodes: null });
-  const page = await signIn('guest');
+test('episode 15 next, 6 of AniList\'s 12 seen: every episode out counts, "You are here" is there, and arrival is when the rider is caught up', async ({ signIn, world, guard }) => {
+  const s = addNightFerry(world.shows);
+  Object.assign(s.finale, { status: 'RELEASING', episodes: 12, airing: [{ episode: 15, airingAt: Date.UTC(2026, 4, 14, 10) / 1000 }] });
+  putEntries(world.accounts.rider, [[s.ferry, 'COMPLETED', 12], [s.ferry2, 'COMPLETED', 12], [s.finale, 'CURRENT', 6]]);
+  const page = await signIn('rider');
+  await watchCards(page);
   await page.goto(`/line.html?id=${s.ferry.id}&stops=express`);
   await settled(page);
-  // 38 episodes: 5 of Night Ferry II's still to air, 33 out, 11 days at 3 a day
-  expect((await read(page)).arrive).toBe('At 3 a day you\'ll be caught up on May 23, 2026, 11 days from now. At least 5 episodes are still to air, one a week.');
+  const got = await read(page), name = 'Night Ferry: Last Light';
+  expect(got.summary).toEqual(['3 stops', '38 episodes', '23h 36m ride time']);
+  expect(got.arrive).toBe('8 episodes left. At 3 a day you\'ll be caught up on May 15, 2026, 3 days from now. More of this line is still to come.');
+  expect(got.here).toEqual([name]);
+  expect(got.done).not.toContain(name);
+  expect(got.listed[name]).toBe('Watching 6/14');
+  await expect(page.locator('#stops li.stop').filter({ hasText: name }).locator('.tag.live')).toHaveText('Ep 15 in 2d 0h');
+  expect(got.progress).toBe('test_rider: 66% of the line ridden (15h 36m).');
+  await expect(page.getByRole('region', { name: 'Journey complete' })).toHaveCount(0);
+  const card = await shareCard(page);
+  expect(card.facts).toBe('3 stops  ·  38 episodes  ·  23h 36m ride time  ·  release order');
+  expect(card.states).toBe('done done here');
+  expect(card.progress).toBe('test_rider has ridden 66% of the line');
+  nothingWritten(world, guard);
 });
 
 // Narrow phones: the list open with a stop added still fits, and every control in it can be reached.
-for (const width of [320, 360, 390]) {
-  test(`at ${width} px the list of skipped stops fits the screen, open and with a stop added`, async ({ signIn, world }) => {
-    const page = await open(signIn, world, 'rider', `id=${TOWER.tower}&stops=express&add=${TOWER.nightShift}`, { history: true });
+test('on a phone the list of skipped stops fits the screen, open and with a stop added', async ({ signIn, world }) => {
+  const page = await open(signIn, world, 'rider', `id=${TOWER.tower}&stops=express&add=${TOWER.nightShift}`, { history: true });
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.getByRole('button', { name: '7 stops skipped, 1 added back' }).click();
+  const controls = [page.locator('#skip-list').getByRole('button', { name: `Remove ${T.nightShift} from this route` }), page.getByRole('button', { name: `Add ${T.upcoming} to this route` }),
+    page.getByRole('button', { name: 'Back to plain Express' }), page.locator('#stops').getByRole('button', { name: `Remove ${T.nightShift} from this route` })];
+  for (const width of [320, 360, 390]) {
     await page.setViewportSize({ width, height: 800 });
-    await page.getByRole('button', { name: '7 stops skipped, 1 added back' }).click();
     const overflow = await page.evaluate(() => {
       const wide = el => { const r = el.getBoundingClientRect(); return r.left < 0 || r.right > innerWidth + .5; };
       return {
@@ -823,26 +662,24 @@ for (const width of [320, 360, 390]) {
         out: [...document.querySelectorAll('.planner .skips *, #stops li.stop.added *')].filter(wide).map(el => el.outerHTML.slice(0, 80)),
       };
     });
-    expect(overflow).toEqual({ page: 0, out: [] });
-    const controls = [page.locator('#skip-list').getByRole('button', { name: `Remove ${T.nightShift} from this route` }), page.getByRole('button', { name: `Add ${T.upcoming} to this route` }),
-      page.getByRole('button', { name: 'Back to plain Express' }), page.locator('#stops').getByRole('button', { name: `Remove ${T.nightShift} from this route` })];
+    expect(overflow, `${width} px`).toEqual({ page: 0, out: [] });
     for (const control of controls) {
       await control.scrollIntoViewIfNeeded();
-      await expect(control).toBeInViewport({ ratio: 1 });
+      await expect(control, `${width} px`).toBeInViewport({ ratio: 1 });
     }
-  });
-}
+  }
+});
 
 // A phone at 320 px: every service's line fits without scrolling sideways, even with a stop whose title is one long word
 // and with reason tags as long as Signal Tower's ("Inferred compilation; lists vs main show: 4%").
 const LONG = 'Signal Tower: Übertragungsunterbrechungsprotokoll';
-for (const service of ['rapid', 'local']) {
-  test(`at 320 px the ${service === 'rapid' ? 'Rapid' : 'Local'} line fits, long titles and reasons included`, async ({ signIn, world }) => {
-    const shows = addSignalTower(world.shows);
-    shows.nightShift.title = { ...shows.nightShift.title, english: LONG, romaji: LONG };
-    riderHistory(world.accounts.rider, shows);
-    const page = await signIn('rider');
-    await page.setViewportSize({ width: 320, height: 800 });
+test('at 320 px the Rapid and Local lines fit, long titles and reasons included', async ({ signIn, world }) => {
+  const shows = addSignalTower(world.shows);
+  shows.nightShift.title = { ...shows.nightShift.title, english: LONG, romaji: LONG };
+  riderHistory(world.accounts.rider, shows);
+  const page = await signIn('rider');
+  await page.setViewportSize({ width: 320, height: 800 });
+  for (const service of ['rapid', 'local']) {
     await page.goto(`/line.html?id=${TOWER.tower}&stops=${service}`);
     await settled(page);
     expect((await read(page)).rows).toContain(LONG);
@@ -850,9 +687,9 @@ for (const service of ['rapid', 'local']) {
       page: document.documentElement.scrollWidth - innerWidth,
       out: [...document.querySelectorAll('#stops *')].filter(el => el.getBoundingClientRect().right > innerWidth + .5).map(el => el.textContent.replace(/\s+/g, ' ').trim().slice(0, 50)),
     }));
-    expect(overflow).toEqual({ page: 0, out: [] });
-  });
-}
+    expect(overflow, service).toEqual({ page: 0, out: [] });
+  }
+});
 
 test('the stops are tier chips: one radio group, the arrow keys move along it, and the chosen one is checked', async ({ signIn, world }) => {
   const page = await open(signIn, world, 'guest', `id=${TOWER.tower}&order=release&stops=rapid`);
