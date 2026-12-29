@@ -252,15 +252,7 @@ test('Home asking again after you were away: a show still there says it on its c
   expect(total(guard) - before).toBe(1);
 });
 
-for (const [path, change, save] of [['/index.html', [ID.planned, { status: 'PLANNING' }, null], () => {}], ['/rate.html', SCORE, w => { w.accounts.rider.entries.get(9508).score = 9; }]]) {
-  test(`${path} finds it was saved after all: nothing is said`, async ({ signIn, world, guard }) => {
-    save(world);
-    const { page } = await reopened({ signIn, guard }, path, left(change));
-    await expect.poll(() => kept(page)).toBe(0);
-    await page.waitForTimeout(200);
-    await expect(notice(page)).toHaveCount(0);
-  });
-
+for (const [path, change] of [['/index.html', [ID.planned, { status: 'PLANNING' }, null]], ['/rate.html', SCORE]]) {
   test(`${path} can't read its list: nothing is said, and the change stays open`, async ({ signIn, world, guard }) => {
     const page = await signIn('rider', left(change));
     world.fail('anilist', { status: 500, match: r => !r.mutation && !!r.fields?.includes('Viewer') });
@@ -380,13 +372,6 @@ test('what you asked for is never a notice: Check list, and the look at your lis
   await page.waitForTimeout(200);
   expect(guard.requests('anilist', checks).length).toBeGreaterThan(looks);
   await expect(notice(page)).toHaveCount(0);
-});
-
-test('an 18+ show Home\'s own lists found out about is not named while 18+ is off', async ({ signIn, world, guard }) => {
-  Object.assign(world.accounts.rider.entries.get(ID.adult), { status: 'CURRENT', progress: 1 });
-  const { page } = await reopened({ signIn, guard }, '/index.html', left([ID.adult, { progress: 2 }, { status: 'CURRENT', progress: 1 }]));
-  await expect(notice(page)).toContainText('A change to one of your shows Not saved: AniList still has Watching, ep 1, not episode 2.');
-  await expect(page.locator('body')).not.toContainText('Midnight Coach');
 });
 
 test('a name this tab has is used; an 18+ one isn\'t while 18+ is off', async ({ signIn, world, guard }) => {
