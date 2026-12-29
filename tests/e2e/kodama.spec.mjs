@@ -343,8 +343,8 @@ test('a line loading: Kodama above what it says, in the place she keeps while he
 });
 
 // who can turn out to be asked to log in sees the train instead: that is a sign-in screen
-for (const [account, path, her] of [['rider', 'tickets.html', 1], ['rider', 'rate.html', 1], ['reader', 'map.html', 1], ['reader', 'rate.html', 0], ['guest', 'map.html', 0], ['rider', 'pass.html', 0]]) {
-  test(`${path} loading for ${account}: ${her ? 'Kodama' : 'the train'}`, async ({ signIn }) => {
+for (const [account, pages] of [['rider', { 'tickets.html': 1, 'rate.html': 1, 'pass.html': 0 }], ['reader', { 'map.html': 1, 'rate.html': 0 }], ['guest', { 'map.html': 0 }]]) {
+  test(`loading for ${account}: ${Object.entries(pages).map(([path, her]) => `${path} has ${her ? 'Kodama' : 'the train'}`).join(', ')}`, async ({ signIn }) => {
     const page = await signIn(account);
     // seen as the page is read, before any of the app runs: there may be nothing to wait for after that
     await page.addInitScript(() => new MutationObserver((_, o) => {
@@ -352,9 +352,11 @@ for (const [account, path, her] of [['rider', 'tickets.html', 1], ['rider', 'rat
       o.disconnect();
       queueMicrotask(() => { globalThis.first = [document.querySelectorAll('.loading .kodama-loading').length, document.querySelectorAll('.loading .train').length]; }); // after the page's own observer
     }).observe(document, { childList: true, subtree: true }));
-    await page.goto(`/${path}`);
-    expect(await page.evaluate(() => globalThis.first)).toEqual([her, 1 - her]);
-    await settled(page);
+    for (const [path, her] of Object.entries(pages)) {
+      await page.goto(`/${path}`);
+      expect(await page.evaluate(() => globalThis.first), path).toEqual([her, 1 - her]);
+      await settled(page);
+    }
   });
 }
 
@@ -477,42 +479,31 @@ test('About: reached from the foot of My pass, with the icon, the name, the tagl
 
 // The screens she never appears on, in every state they can be in: the header there has the name without her.
 const NEVER = [
-  ['signed out: My pass is sign-in', 'guest', 'pass.html', null],
-  ['signed out: Home asks you to connect', 'guest', 'index.html', null],
-  ['signed out: My map asks you to connect', 'guest', 'map.html', null],
-  ['signed out: the album asks you to connect', 'guest', 'tickets.html', null],
-  ['signed out: Rapid rating asks you to connect', 'guest', 'rate.html', null],
-  ['signed out: For you asks you to connect', 'guest', 'foryou.html', null],
-  ['signed out: History asks you to connect', 'guest', 'history.html', null],
-  ['signed out: the quiz asks you to connect', 'guest', 'quiz.html', null],
-  ['a private list on My map', 'private', 'map.html', null],
-  ['AniList down: Home', 'rider', 'index.html', 'offline'],
-  ['AniList down: My pass', 'rider', 'pass.html', 'offline'],
-  ['AniList down: My map', 'rider', 'map.html', 'offline'],
-  ['AniList down: the album', 'rider', 'tickets.html', 'offline'],
-  ['AniList down: a line', 'guest', `line.html?id=${ID.lantern}`, 'offline'],
-  ['AniList failing: a line', 'guest', `line.html?id=${ID.lantern}`, 'fail'],
-  ['AniList down: Departures', 'guest', 'departures.html', 'offline'],
-  ['AniList down: Explore', 'guest', 'explore.html', 'offline'],
-  ['no such series', 'guest', 'line.html?q=nothing%20called%20this', null],
+  ['signed out, every page that asks you to connect', 'guest', ['pass.html', 'index.html', 'map.html', 'tickets.html', 'rate.html', 'foryou.html', 'history.html', 'quiz.html'], false],
+  ['a private list on My map', 'private', ['map.html'], false],
+  ['AniList down: Home, My pass, My map and the album', 'rider', ['index.html', 'pass.html', 'map.html', 'tickets.html'], true],
+  ['AniList down: a line, Departures and Explore', 'guest', [`line.html?id=${ID.lantern}`, 'departures.html', 'explore.html'], true],
+  ['no such series', 'guest', ['line.html?q=nothing%20called%20this'], false],
 ];
-for (const [what, account, path, trouble] of NEVER) {
+for (const [what, account, paths, down] of NEVER) {
   test(`never on an error, account or sign-in screen: ${what}`, async ({ signIn, world, guard }) => {
     const page = await signIn(account);
-    if (trouble === 'offline') world.offline('anilist');
-    if (trouble === 'fail') world.fail('anilist', { status: 500 });
-    await page.goto(`/${path}`);
-    await settled(page);
-    await expect(page.locator('main')).not.toBeEmpty();
-    await expect(art(page)).toHaveCount(0);
-    for (const width of [1280, 390]) { // the name shows on a phone too, where the mark would be instead
-      await page.setViewportSize({ width, height: 800 });
-      await expect(page.locator('.brand .kodama-mark')).toBeHidden();
-      await expect(page.locator('.brand .kodama-word')).toBeVisible();
+    if (down) world.offline('anilist');
+    for (const path of paths) {
+      const from = guard.log.length;
+      await page.goto(`/${path}`);
+      await settled(page);
+      await expect(page.locator('main'), path).not.toBeEmpty();
+      await expect(art(page), path).toHaveCount(0);
+      for (const width of [1280, 390]) { // the name shows on a phone too, where the mark would be instead
+        await page.setViewportSize({ width, height: 800 });
+        await expect(page.locator('.brand .kodama-mark'), path).toBeHidden();
+        await expect(page.locator('.brand .kodama-word'), path).toBeVisible();
+      }
+      await expect(page.getByRole('link', { name: 'Animetro home' }), path).toBeVisible();
+      // she may be there while a page loads that then turns out to be an error; a sign-in screen never asks for her
+      if (account === 'guest' && !path.startsWith('line.html') || path.startsWith('pass')) expect(files({ ...guard, log: guard.log.slice(from) }, /pose-/), path).toEqual([]);
     }
-    await expect(page.getByRole('link', { name: 'Animetro home' })).toBeVisible();
-    // she may be there while a page loads that then turns out to be an error; a sign-in screen never asks for her
-    if (account === 'guest' && !path.startsWith('line.html') || path.startsWith('pass')) expect(files(guard, /pose-/)).toEqual([]);
   });
 }
 

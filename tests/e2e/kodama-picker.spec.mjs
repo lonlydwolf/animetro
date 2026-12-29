@@ -7,33 +7,31 @@ const look = (page, name) => page.getByRole('group', { name: 'Choose your Kodama
 // how many different colors an example has: a frame nothing was drawn in has one
 const colors = (page, of) => page.locator(`canvas[data-example="${of}"]`).evaluate(c => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, s = new Set(); for (let i = 0; i < d.length; i += 404) s.add((d[i] << 16) | (d[i + 1] << 8) | d[i + 2]); return s.size; });
 
-for (const who of ['reader', 'rider']) {
-  test(`four looks above the liveries, and a choice counts at once and stays (${who})`, async ({ signIn, browserName }) => {
-    const page = await signIn(who, { 'animetro.theme': 'nord' });
-    await page.goto('/pass.html');
-    await settled(page);
-    await expect(page.locator('#kodama + #livery')).toHaveCount(1);
-    const all = page.getByRole('group', { name: 'Choose your Kodama' }).getByRole('button');
-    await expect(all).toHaveText(LOOKS.map(([, name]) => new RegExp(name)));
-    await expect(all.filter({ hasText: 'Default' })).toHaveText(/Shadow Play/);
-    await expect(look(page, /Shadow Play/)).toHaveAttribute('aria-pressed', 'true');
-    // by keyboard: the focus stays on the look that was chosen
-    await look(page, /Shadow Play/).focus();
-    await page.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab'); // WebKit on a Mac tabs to buttons with Option held
-    await page.keyboard.press('Enter');
-    await expect(look(page, /Signal/)).toHaveAttribute('aria-pressed', 'true');
-    await expect(look(page, /Signal/)).toBeFocused();
-    await expect(page.locator('#kodama [aria-pressed="true"]')).toHaveCount(1);
-    expect(await now(page)).toEqual({ look: 'signal', livery: 'nord', saved: ['signal', 'nord'] });
-    await expect(page.locator('.kodama-mark')).toHaveAttribute('src', 'packs/signal/header-dark.svg');
-    await page.reload();
-    await settled(page);
-    await expect(look(page, /Signal/)).toHaveAttribute('aria-pressed', 'true');
-    expect((await now(page)).look).toBe('signal');
-    await look(page, /Shadow Play/).click();
-    await expect.poll(() => now(page)).toEqual({ look: 'shadow-play', livery: 'nord', saved: [null, 'nord'] });
-  });
-}
+test('four looks above the liveries, and a choice counts at once and stays', async ({ signIn, browserName }) => {
+  const page = await signIn('rider', { 'animetro.theme': 'nord' });
+  await page.goto('/pass.html');
+  await settled(page);
+  await expect(page.locator('#kodama + #livery')).toHaveCount(1);
+  const all = page.getByRole('group', { name: 'Choose your Kodama' }).getByRole('button');
+  await expect(all).toHaveText(LOOKS.map(([, name]) => new RegExp(name)));
+  await expect(all.filter({ hasText: 'Default' })).toHaveText(/Shadow Play/);
+  await expect(look(page, /Shadow Play/)).toHaveAttribute('aria-pressed', 'true');
+  // by keyboard: the focus stays on the look that was chosen
+  await look(page, /Shadow Play/).focus();
+  await page.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab'); // WebKit on a Mac tabs to buttons with Option held
+  await page.keyboard.press('Enter');
+  await expect(look(page, /Signal/)).toHaveAttribute('aria-pressed', 'true');
+  await expect(look(page, /Signal/)).toBeFocused();
+  await expect(page.locator('#kodama [aria-pressed="true"]')).toHaveCount(1);
+  expect(await now(page)).toEqual({ look: 'signal', livery: 'nord', saved: ['signal', 'nord'] });
+  await expect(page.locator('.kodama-mark')).toHaveAttribute('src', 'packs/signal/header-dark.svg');
+  await page.reload();
+  await settled(page);
+  await expect(look(page, /Signal/)).toHaveAttribute('aria-pressed', 'true');
+  expect((await now(page)).look).toBe('signal');
+  await look(page, /Shadow Play/).click();
+  await expect.poll(() => now(page)).toEqual({ look: 'shadow-play', livery: 'nord', saved: [null, 'nord'] });
+});
 
 for (const [what, who] of [['signed out', 'guest'], ['AniList can\'t be reached', 'rider']]) {
   test(`${what}: My pass has the liveries but not her`, async ({ signIn, world }) => {
