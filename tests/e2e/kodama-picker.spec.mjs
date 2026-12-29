@@ -83,6 +83,7 @@ test('the matching livery is a choice of its own, and the livery picker takes it
 // Two tests in one browser, one after the other: what a browser draws for the first time is slow (WebKit without a graphics
 // card took 15 s over a look's two cards, and 2 s once it had drawn some), so each has a time limit of its own.
 test.describe.serial('the examples', () => {
+  const asked = guard => guard.log.filter(e => /\/brand\/cards\/|example-cover/.test(e.url));
   const drawn = new Map(); // what each look drew, kept from the first test for the second
   const draws = async (page, id) => {
     const name = LOOKS.find(l => l[0] === id)[1];
@@ -99,15 +100,16 @@ test.describe.serial('the examples', () => {
     const page = await signIn('rider', { 'animetro.kodama': 'signal' });
     await page.goto('/pass.html');
     await settled(page);
-    expect(guard.log.filter(e => /\/brand\/cards\/|example-cover/.test(e.url))).toEqual([]);
+    expect(asked(guard)).toEqual([]);
     await page.locator('.k-show').scrollIntoViewIfNeeded();
     await draws(page, 'signal');
   });
 
-  test('are every look\'s own, and after quick choices the last one\'s', async ({ signIn }) => {
+  test('are every look\'s own, and after quick choices the last one\'s', async ({ signIn, guard }) => {
     const page = await signIn('rider');
     await page.goto('/pass.html');
     await settled(page);
+    expect(asked(guard), 'the look everybody starts with asks for nothing yet').toEqual([]);
     await page.locator('.k-show').scrollIntoViewIfNeeded();
     const before = drawn.has('signal line'); // not when this test is run by itself
     for (const [id] of LOOKS) if (id !== 'signal' || !before) await draws(page, id);
