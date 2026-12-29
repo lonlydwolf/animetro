@@ -14,6 +14,34 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # A change to documents alone skips the browser, Mac app and picture jobs. tests/support/ci-plan.mjs decides, and has
+  # them run when it can't tell and for every release. Lint, the unit tests and the secret scan always run.
+  changes:
+    name: What changed
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      heavy: ${{ steps.plan.outputs.heavy }}
+      webkit: ${{ steps.plan.outputs.webkit }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2 # a pull request's merge commit and, as its first parent, what it merges into
+      - name: Find the last commit of main that passed
+        id: tested
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        continue-on-error: true # not known, so everything runs
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: tested
+          key: tested-${{ github.sha }}
+          restore-keys: tested-
+          lookup-only: true # its name says it all
+      - id: plan
+        env:
+          TESTED: ${{ steps.tested.outputs.cache-matched-key }}
+        run: node tests/support/ci-plan.mjs >> "$GITHUB_OUTPUT"
+
   lint-and-test:
     name: Lint and test
     runs-on: ubuntu-latest
@@ -25,8 +53,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm run typecheck
-      - run: npm run test:fast # lint and the unit tests, against a build of their own and with the network closed to them
+      - run: npm run test:fast # types, lint and the unit tests, against a build of their own and with the network closed to them
       - name: Keep what a failure left (pictures, traces, logs, summary.json)
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -36,8 +63,16 @@ jobs:
           retention-days: 7
 
   # Chromium and WebKit against the fixtures in tests/support: no service is asked anything (see AGENTS.md).
+  # Four runners share them. On a pull request WebKit gets the specs in tests/support/ci-plan.mjs, otherwise all of them.
   browser-tests:
     name: Browser tests (offline)
+    needs: changes
+    if: needs.changes.outputs.heavy != 'false'
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit]
+        part: [1, 2]
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -47,13 +82,22 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm run test:setup -- --with-deps # the pinned browsers, and the system libraries they need
-      - run: npm run test:e2e
+      - name: Name the pinned browser
+        id: pinned
+        run: |
+          version=$(node -p "require('./package-lock.json').packages['node_modules/@playwright/test'].version")
+          echo "key=playwright-$ImageOS-${{ matrix.browser }}-$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .playwright
+          key: ${{ steps.pinned.outputs.key }}
+      - run: npm run test:setup -- --with-deps ${{ matrix.browser }} # downloads it if it wasn't cached, and installs the system libraries it needs
+      - run: npm run test:e2e -- --project=${{ matrix.browser }} --shard=${{ matrix.part }}/2 ${{ matrix.browser == 'webkit' && needs.changes.outputs.webkit || '' }}
       - name: Keep what a failure left (pictures, traces, logs, summary.json)
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: browser-results
+          name: browser-results-${{ matrix.browser }}-${{ matrix.part }}
           path: build/test-results/
           retention-days: 7
 
@@ -81,6 +125,8 @@ jobs:
   # runner's screen: all offline. That it reaches AniList is checked by the release workflow (macos/selftest.sh).
   mac-app:
     name: Mac app builds and works (offline)
+    needs: changes
+    if: needs.changes.outputs.heavy != 'false'
     runs-on: macos-latest
     timeout-minutes: 20
     steps:
@@ -105,7 +151,8 @@ jobs:
   # looked at: it neither fails CI nor runs for a release.
   pictures:
     name: Pictures (for review)
-    if: github.ref_type != 'tag'
+    needs: changes
+    if: github.ref_type != 'tag' && needs.changes.outputs.heavy != 'false'
     runs-on: macos-latest
     timeout-minutes: 15
     continue-on-error: true
@@ -125,3 +172,18 @@ jobs:
           name: picture-results
           path: build/test-results/
           retention-days: 7
+
+  # Remembers, as the name of a small cache entry, that this commit of main passed: the next push is compared with it.
+  # When a heavy job failed, was cancelled or was skipped, this one doesn't run, and the entry before it still counts.
+  tested:
+    name: Remember that this passed
+    needs: [browser-tests, mac-app]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "$GITHUB_SHA" > tested
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: tested
+          key: tested-${{ github.sha }}
