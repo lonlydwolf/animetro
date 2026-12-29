@@ -21,3 +21,12 @@ test('summaries and pictures for your last two episodes, only the title of the n
   assert.deepEqual(shown(/still-(\d+)\.jpg/g), [6, 7]);
   assert.deepEqual(shown(/Title (\d+)/g), [6, 7, 8]);
 });
+
+test('a show on air past its total: the next stop is the episode after yours, which is out', async () => {
+  const wait = { outerHTML: '' }, el = { hidden: true, innerHTML: '', querySelector: () => wait };
+  const past = { id: 2, episodes: 12, status: 'RELEASING', nextAiringEpisode: { episode: 15 } }; // 13 and 14 are out
+  await recapPanel(el, past, { status: 'CURRENT', progress: 12, updatedAt: 1 }, { kitsuId: async () => '43' });
+  assert.match(el.innerHTML, /You stopped after episode 12, /, 'not "of 12"');
+  assert.match(wait.outerHTML, /Next stop: <b>Episode 13\b/);
+  assert.doesNotMatch(wait.outerHTML, /not aired yet/);
+});

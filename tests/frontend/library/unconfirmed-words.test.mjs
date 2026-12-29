@@ -5,7 +5,7 @@ import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { logout, me } from '../../../web/js/backend/account/index.js';
 import { changes, unconfirmedStore } from '../../../web/js/backend/library/index.js';
-import { alsoFound, checkEntry, foundOut, intended, mayBe, notSaved, overtaken, planBoard } from '../../../web/js/frontend/library/plan.js';
+import { alsoFound, checkEntry, foundOut, intended, mayBe, notSaved, overtaken, pastTotal, planBoard } from '../../../web/js/frontend/library/plan.js';
 import { checkedAll, since, whatYouDid } from '../../../web/js/frontend/profile/pending.js';
 
 const result = o => ({ saved: new Map(), changed: new Map(), unknown: [], unconfirmed: [], refused: [], ...o });
@@ -160,6 +160,11 @@ test('a save held back, or a page that can\'t say yet: what another check found,
   assert.equal(overtaken(other, DROPPED), unheard, 'the same as the page shows says nothing new');
   assert.equal(alsoFound(other), 'Another check of your list found Dropped, ep 2. Check list to see what it has now.');
   assert.equal(alsoFound(settled('not-saved', { status: 'PLANNING' }, null)), 'Another check of your list found not on your list. Check list to see what it has now.');
+});
+
+test('completed past AniList\'s total: the message says which episode was saved', () => {
+  assert.equal(pastTotal({ progress: 14 }, { episodes: 12 }), ' at episode 14');
+  for (const [progress, episodes] of [[12, 12], [5, 12], [14, null], [0, 12]]) assert.equal(pastTotal({ progress }, { episodes }), '');
 });
 
 test('gacha: a refused + Planning says why and can be pressed again; it was never uncertain', async () => {
