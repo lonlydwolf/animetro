@@ -38,6 +38,7 @@ test('a username alone gets the four looks too, and a choice stays', async ({ si
   await page.goto('/pass.html');
   await settled(page);
   await look(page, /Signal/).click();
+  await expect(look(page, /Signal/)).toHaveAttribute('aria-pressed', 'true'); // kept once its styles are there
   await page.reload();
   await settled(page);
   await expect(look(page, /Signal/)).toHaveAttribute('aria-pressed', 'true');
