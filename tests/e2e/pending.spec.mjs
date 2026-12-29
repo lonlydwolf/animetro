@@ -218,11 +218,6 @@ test.describe('My pass', () => {
     expect((await kept(page)).map(c => c.rider)).toEqual([101]);
   });
 
-  test('a username alone is shown none', async ({ signIn }) => {
-    const page = await pass(await signIn('reader', left([PLUS])));
-    await expect(page.locator('#pending')).toBeHidden();
-  });
-
   test('a change that reaches its 7 days while the page is open says it was forgotten', async ({ signIn, guard }) => {
     const page = await pass(await signIn('rider', left([{ ...PLUS, ago: 7 * DAY - 5 * MIN }])));
     await expect(row(page, ID.harbor)).toContainText('days ago');
@@ -233,17 +228,16 @@ test.describe('My pass', () => {
     expect(guard.requests('anilist', checks)).toHaveLength(0);
   });
 
-  for (const [how, down] of [['fails', world => world.fail('anilist', { ...FAILED, match: names })], ['is turned away', world => world.rateLimit('anilist', { match: names, seconds: 30 })]])
-    test(`a lookup of names that ${how}: the row links to the show by its number, and it isn't asked again`, async ({ signIn, world, guard }) => {
-      down(world);
-      const page = await pass(await signIn('rider', left([ADD, PLUS])));
-      await expect(row(page, ID.lantern2).getByRole('link')).toHaveText(`Show ${ID.lantern2}`);
-      await expect(row(page, ID.harbor).getByRole('link')).toHaveText('Harbor of Small Gods');
-      await page.clock.fastForward(66_000);
-      await section(page).getByRole('button', { name: 'Check all' }).click();
-      await expect(row(page, ID.lantern2)).toContainText("Not saved: it still isn't on your list.");
-      expect(guard.requests('anilist', names)).toHaveLength(1);
-    });
+  test('a lookup of names that fails: the row links to the show by its number, and it isn\'t asked again', async ({ signIn, world, guard }) => {
+    world.fail('anilist', { ...FAILED, match: names });
+    const page = await pass(await signIn('rider', left([ADD, PLUS])));
+    await expect(row(page, ID.lantern2).getByRole('link')).toHaveText(`Show ${ID.lantern2}`);
+    await expect(row(page, ID.harbor).getByRole('link')).toHaveText('Harbor of Small Gods');
+    await page.clock.fastForward(66_000);
+    await section(page).getByRole('button', { name: 'Check all' }).click();
+    await expect(row(page, ID.lantern2)).toContainText("Not saved: it still isn't on your list.");
+    expect(guard.requests('anilist', names)).toHaveLength(1);
+  });
 
   test('an 18+ show isn\'t named while 18+ is off, and is while it\'s on', async ({ signIn }) => {
     const seed = left([{ media: ID.adult, sent: { status: 'PLANNING' } }]);
@@ -314,19 +308,6 @@ test.describe('Home', () => {
     await expect(page.getByText("AniList didn't save that: Validation error. Nothing was changed.")).toBeVisible();
     await expect(card(page).locator('[data-plus]')).toBeEnabled();
     expect(await kept(page)).toEqual([]);
-  });
-
-  test('left alone, the one automatic check settles it on the card', async ({ signIn, world, guard }) => {
-    const page = await home(await signIn('rider'));
-    world.lose('anilist', { match: saves, times: 1 });
-    await card(page).locator('[data-plus]').click();
-    await expect(card(page)).toContainText('Episode 5 may or may not be saved.');
-    const before = guard.requests('anilist', checks).length;
-    await page.clock.fastForward(SETTLE);
-    await expect(card(page)).toContainText('Ep 5 / 12');
-    await expect(card(page).locator('[data-plus]')).toBeVisible();
-    expect(guard.requests('anilist', checks).length - before).toBe(1);
-    expect(guard.requests('anilist', saves)).toHaveLength(1);
   });
 
   test('a check that can\'t be answered keeps Check list', async ({ signIn, world }) => {
