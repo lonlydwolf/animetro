@@ -110,6 +110,8 @@ Don't try to get around the refusal to check your work here. Push, and read the 
 
 When one differs, look at `expected`, `actual` and `diff` in the results first. Only if the change is meant: `npm run test:visual -- --update`, look at every changed file, commit it with the change that caused it, and say so. Nothing updates them by itself, and CI can't.
 
+To show a change in a pull request, `npm run pr:compare` makes the before and after pictures ([CONTRIBUTING.md](CONTRIBUTING.md#pictures-in-a-pull-request)).
+
 Systems draw text differently, so each has its own pictures and only macOS has any so far. Elsewhere `test:visual` fails and `test:review` lists it as skipped. In CI the comparison is for information: the runner's macOS may differ from the one they were made on.
 
 ## What isn't covered
