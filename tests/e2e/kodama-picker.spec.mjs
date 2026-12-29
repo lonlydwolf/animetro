@@ -79,29 +79,44 @@ test('the matching livery is a choice of its own, and the livery picker takes it
   expect(await now(page)).toEqual({ look: 'paper-lantern', livery: 'last-train', saved: ['paper-lantern', null] });
 });
 
-test('the examples wait until they can be seen, then every look draws its own', async ({ signIn, guard }) => {
-  const page = await signIn('rider');
-  await page.goto('/pass.html');
-  await settled(page);
-  const asked = () => guard.log.filter(e => /\/brand\/cards\/|example-cover/.test(e.url)).length;
-  expect(asked()).toBe(0);
-  await page.locator('.k-show').scrollIntoViewIfNeeded();
-  const seen = new Set();
-  for (const [id, name] of LOOKS) {
+// Two tests in one browser, one after the other: what a browser draws for the first time is slow (WebKit without a graphics
+// card took 15 s over a look's two cards, and 2 s once it had drawn some), so each has a time limit of its own.
+test.describe.serial('the examples', () => {
+  const drawn = new Map(); // what each look drew, kept from the first test for the second
+  const draws = async (page, id) => {
+    const name = LOOKS.find(l => l[0] === id)[1];
     await look(page, new RegExp(name)).click();
     for (const of of ['ticket', 'line']) {
       const example = page.locator(`canvas[data-example="${of}"]`);
       await expect(example).toHaveAttribute('aria-label', `An example ${of === 'line' ? 'watch order' : 'ticket'}, drawn in ${name}`);
       expect(await colors(page, of), `${id} ${of}`).toBeGreaterThan(40);
-      seen.add(await example.evaluate(c => c.toDataURL()));
+      drawn.set(`${id} ${of}`, await example.evaluate(c => c.toDataURL()));
     }
-  }
-  expect(seen.size).toBe(8);
-  // quick choices: the examples are the last one's
-  await page.evaluate(() => { for (const id of ['signal', 'night-network', 'shadow-play', 'signal', 'signal']) document.querySelector(`[data-look="${id}"]`).click(); });
-  await expect(page.locator('canvas[data-example="line"]')).toHaveAttribute('aria-label', /drawn in Signal$/);
-  expect((await now(page)).saved[0]).toBe('signal');
-  await expect(page.getByRole('status').filter({ hasText: "Couldn't load" })).toHaveCount(0); // giving up an earlier choice isn't a failure
+  };
+
+  test('wait until they can be seen, and then the look that is on draws them', async ({ signIn, guard }) => {
+    const page = await signIn('rider', { 'animetro.kodama': 'signal' });
+    await page.goto('/pass.html');
+    await settled(page);
+    expect(guard.log.filter(e => /\/brand\/cards\/|example-cover/.test(e.url))).toEqual([]);
+    await page.locator('.k-show').scrollIntoViewIfNeeded();
+    await draws(page, 'signal');
+  });
+
+  test('are every look\'s own, and after quick choices the last one\'s', async ({ signIn }) => {
+    const page = await signIn('rider');
+    await page.goto('/pass.html');
+    await settled(page);
+    await page.locator('.k-show').scrollIntoViewIfNeeded();
+    const before = drawn.has('signal line'); // not when this test is run by itself
+    for (const [id] of LOOKS) if (id !== 'signal' || !before) await draws(page, id);
+    expect([...drawn.keys()]).toHaveLength(8);
+    expect(new Set(drawn.values()).size).toBe(8);
+    await page.evaluate(() => { for (const id of ['signal', 'night-network', 'shadow-play', 'signal', 'signal']) document.querySelector(`[data-look="${id}"]`).click(); });
+    await expect(page.locator('canvas[data-example="line"]')).toHaveAttribute('aria-label', /drawn in Signal$/);
+    expect((await now(page)).saved[0]).toBe('signal');
+    await expect(page.getByRole('status').filter({ hasText: "Couldn't load" })).toHaveCount(0); // giving up an earlier choice isn't a failure
+  });
 });
 
 test('examples that can\'t be loaded leave no other look\'s cards behind, and choosing the look again tries again', async ({ signIn, context }) => {
