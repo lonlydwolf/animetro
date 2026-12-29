@@ -95,14 +95,27 @@ for (const [name, complete, said] of [
 });
 
 // AniList changes the show's total after the page has read it: Completed still keeps what the rider has logged
-test('the show\'s page: 12 seen of an out-of-date 12, which becomes 10 while the page is open: Completed doesn\'t lower the progress', async ({ signIn, world }) => {
-  onAir(world, 12);
+for (const [what, seen, show, total] of [
+  ['12 seen of an out-of-date 12, which becomes 10', 12, {}, 10],
+  ['8 seen with no total, which becomes 5', 8, { episodes: null, airing: [] }, 5],
+]) test(`the show's page: ${what} while the page is open: Completed doesn't lower the progress`, async ({ signIn, world }) => {
+  onAir(world, seen, show);
   const page = await signIn('rider');
   await page.goto(`/anime.html?id=${id}`);
   await settled(page);
-  world.shows.get(id).episodes = 10;
+  world.shows.get(id).episodes = total;
   await page.locator('#status').selectOption('COMPLETED');
   await expect(page.getByRole('status').filter({ hasText: /completed/i })).toBeVisible();
-  expect(world.accounts.rider.entries.get(id)).toMatchObject({ status: 'COMPLETED', progress: 12 });
-  expect(world.writes).toEqual([{ account: 'test_rider', mediaId: id, status: 'COMPLETED', progress: 12 }]);
+  expect(world.accounts.rider.entries.get(id)).toMatchObject({ status: 'COMPLETED', progress: seen });
+  expect(world.writes).toEqual([{ account: 'test_rider', mediaId: id, status: 'COMPLETED', progress: seen }]);
+});
+
+test('the show\'s page: a recap link opens the recap, whose next stop is episode 13', async ({ signIn, world }) => {
+  onAir(world, 12);
+  const page = await signIn('rider');
+  await page.goto(`/anime.html?id=${id}&recap=1`);
+  await settled(page);
+  await expect(page.locator('#recap')).toContainText('You stopped after episode 12, last logged');
+  await expect(page.locator('.recap-next')).toContainText('Next stop: Episode 13');
+  await expect(page.locator('.recap-next')).not.toContainText('not aired yet');
 });
