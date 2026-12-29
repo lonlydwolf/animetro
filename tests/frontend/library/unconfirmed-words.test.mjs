@@ -4,8 +4,8 @@ import '../../setup.mjs';
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { logout, me } from '../../../web/js/backend/account/index.js';
-import { changes } from '../../../web/js/backend/library/index.js';
-import { checkEntry, foundOut, intended, mayBe, notSaved, planBoard } from '../../../web/js/frontend/library/plan.js';
+import { changes, unconfirmedStore } from '../../../web/js/backend/library/index.js';
+import { alsoFound, checkEntry, foundOut, intended, mayBe, notSaved, overtaken, planBoard } from '../../../web/js/frontend/library/plan.js';
 import { checkedAll, since, whatYouDid } from '../../../web/js/frontend/profile/pending.js';
 
 const result = o => ({ saved: new Map(), changed: new Map(), unknown: [], unconfirmed: [], refused: [], ...o });
@@ -66,18 +66,19 @@ test('My pass: what you did and what it was before, when, and what a Check all d
 });
 
 // Check list for one show, against a stand-in AniList
-let list, down, sent;
+let list, down, sent, meanwhile; // meanwhile(): what happens elsewhere once AniList has answered a read, before the page has it
 beforeEach(async () => {
   logout();
   localStorage.setItem('animetro.token', 'account-A');
   for (const k of Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i))) if (k.startsWith('animetro.unconfirmed')) localStorage.removeItem(k);
-  list = new Map(); down = false; sent = [];
+  list = new Map(); down = false; sent = []; meanwhile = () => {};
   globalThis.fetch = async (_, o) => {
     const { query, variables } = JSON.parse(o.body);
     if (/^\{Viewer\{/.test(query)) return new Response(JSON.stringify({ data: { Viewer: { id: 42, name: 'Audit', avatar: null, bannerImage: null, siteUrl: null, options: null } } }));
     if (query.startsWith('mutation')) { sent.push(query); return new Response(JSON.stringify({ data: null, errors: [{ message: 'Validation error.', status: 400 }] })); }
-    if (down) return new Response('{}', { status: 500 });
-    return new Response(JSON.stringify({ data: { Viewer: { id: 42 }, p0: { mediaList: variables.ids.filter(id => list.has(id)).map(id => ({ mediaId: id, score: 0, updatedAt: 1, ...list.get(id) })) } } }));
+    const answer = down ? new Response('{}', { status: 500 }) : new Response(JSON.stringify({ data: { Viewer: { id: 42 }, p0: { mediaList: variables.ids.filter(id => list.has(id)).map(id => ({ mediaId: id, score: 0, updatedAt: 1, ...list.get(id) })) } } }));
+    await meanwhile();
+    return answer;
   };
   await me();
 });
@@ -103,6 +104,62 @@ test('checkEntry: a check that gets no answer, or can\'t read the entry, leaves 
   list.set(7, { status: 'SOMETHING_NEW', progress: null });
   assert.deepEqual(await checkEntry(7), { said: "Checked, but AniList didn't say what it is on your list. Check again in a moment." });
   assert.equal(changes.list().length, 1);
+});
+
+// Another tab, over the same storage: it reads the list while this page's own read, which left before, is on its way.
+const DROPPED = { status: 'DROPPED', progress: 2 }, WATCHING = { status: 'CURRENT', progress: 4 };
+function anotherTab(now) {
+  let heard;
+  const tab = unconfirmedStore({ storage: () => localStorage, locks: null, tabs: null });
+  meanwhile = async () => {
+    meanwhile = () => {};
+    await new Promise(r => setTimeout(r, 5)); // asked once this page's read had left
+    [heard] = tab.observe(42, Date.now(), new Map([[7, { score: 0, ...now }]]), []);
+    assert.equal(heard.change.media, 7);
+  };
+  return () => heard;
+}
+
+test('checkEntry: another tab read the list meanwhile and found something else: neither is taken for what it has, until asked again', async () => {
+  for (const [hears, said] of [
+    [true, 'Two checks of your list just now disagree: Watching, ep 4, or Dropped, ep 2. Check list again to see which it is.'],
+    [false, "Another tab changed or checked this show during that check, so it can't say what your list has now. Check list again."],
+  ]) {
+    open(7, { progress: 5 }, WATCHING);
+    list.set(7, WATCHING);
+    await new Promise(r => setTimeout(r, 5));
+    const heard = anotherTab(DROPPED);
+    assert.deepEqual(await checkEntry(7, () => (hears ? heard() : undefined)), { said, again: true }); // no entry: nothing learned
+    list.set(7, DROPPED);
+    const next = await checkEntry(7); // asked after the other was over: it can tell
+    assert.deepEqual([next.said, next.entry.status, next.again], ['Checked: AniList has Dropped, ep 2.', 'DROPPED', undefined]);
+  }
+  assert.deepEqual(sent, []);
+});
+
+test('checkEntry: what another tab found stands in for an answer that never came, and agrees with one that says the same', async () => {
+  for (const [what, own, elsewhere, said] of [
+    ['no answer', null, DROPPED, 'AniList has Dropped, ep 2 now, not your episode 5. It was left as it is.'],
+    ['no answer', null, WATCHING, 'Not saved: AniList still has Watching, ep 4, not episode 5.'],
+    ['an entry that can\'t be read', { status: 'SOMETHING_NEW', progress: null }, DROPPED, 'AniList has Dropped, ep 2 now, not your episode 5. It was left as it is.'],
+    ['the same', DROPPED, DROPPED, 'AniList has Dropped, ep 2 now, not your episode 5. It was left as it is.'],
+  ]) {
+    open(7, { progress: 5 }, WATCHING);
+    down = !own;
+    list.set(7, own ?? WATCHING);
+    await new Promise(r => setTimeout(r, 5));
+    const r = await checkEntry(7, anotherTab(elsewhere));
+    assert.deepEqual([r.said, r.entry.status, r.entry.progress, r.again], [said, elsewhere.status, elsewhere.progress, undefined], what);
+  }
+});
+
+test('a save held back, or a page that can\'t say yet: what another check found, if this page heard and it isn\'t what it shows', () => {
+  const other = settled('differs', { progress: 5 }, DROPPED), unheard = 'Another tab changed or checked this show just now, so nothing was saved. Check list to see what it has now.';
+  assert.equal(overtaken(other, WATCHING), 'Another check of your list found Dropped, ep 2, so nothing was saved. Check list to see what it has now.');
+  assert.equal(overtaken(undefined, WATCHING), unheard);
+  assert.equal(overtaken(other, DROPPED), unheard, 'the same as the page shows says nothing new');
+  assert.equal(alsoFound(other), 'Another check of your list found Dropped, ep 2. Check list to see what it has now.');
+  assert.equal(alsoFound(settled('not-saved', { status: 'PLANNING' }, null)), 'Another check of your list found not on your list. Check list to see what it has now.');
 });
 
 test('gacha: a refused + Planning says why and can be pressed again; it was never uncertain', async () => {

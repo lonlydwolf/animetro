@@ -479,7 +479,11 @@ test.describe('two reads of the list that disagree', () => {
     'a show\'s page': [`/anime.html?id=${ID.harbor}`, page => page.locator('#list-ctl'), '#check', '#plus'],
     'My pass\'s card': ['/pass.html', page => page.locator(`.journey[data-id="${ID.harbor}"]`), '[data-check]', '[data-plus]'],
   };
+  // Every page: what each one wires itself. The rest is one rule for all of them (saveChecked(), checkEntry()), so it runs
+  // on Home; tests/backend/library/unconfirmed-saves.test.mjs and tests/frontend/library/unconfirmed-words.test.mjs have
+  // it without a browser
   for (const [name, [path, at, check, plus]] of Object.entries(places)) {
+    const home = name === 'Home';
     test(`${name}: Check list says they disagree, and asks again only when pressed`, async ({ signIn, context, world, guard }) => {
       const page = await signIn('rider'), show = at(page);
       await page.goto(path);
@@ -507,7 +511,7 @@ test.describe('two reads of the list that disagree', () => {
       expect(guard.requests('anilist', saves)).toHaveLength(1);
     });
 
-    for (const unanswered of [false, true]) test(`${name}: a +1 whose own look ${unanswered ? 'gets no answer' : 'still has the old entry'} isn't sent over what another tab found`, async ({ signIn, context, world, guard }) => {
+    for (const unanswered of home ? [false, true] : [false]) test(`${name}: a +1 whose own look ${unanswered ? 'gets no answer' : 'still has the old entry'} isn't sent over what another tab found`, async ({ signIn, context, world, guard }) => {
       const page = await signIn('rider'), show = at(page);
       await page.goto(path);
       await settled(page);
@@ -525,7 +529,7 @@ test.describe('two reads of the list that disagree', () => {
       expect(world.accounts.rider.entries.get(ID.harbor)).toMatchObject({ status: 'DROPPED', progress: 2 });
     });
 
-    test(`${name}: a +1 isn't sent over a change another tab saved during its look, which leaves no record`, async ({ signIn, context, world, guard }) => {
+    if (home) test(`${name}: a +1 isn't sent over a change another tab saved during its look, which leaves no record`, async ({ signIn, context, world, guard }) => {
       const page = await signIn('rider'), show = at(page);
       await page.addInitScript(() => {
         globalThis.stored = [];
@@ -553,7 +557,7 @@ test.describe('two reads of the list that disagree', () => {
       expect(world.accounts.rider.entries.get(ID.harbor)).toMatchObject({ status: 'DROPPED', progress: 4 });
     });
 
-    test(`${name}: what another tab saves for another show during its look holds no +1 back`, async ({ signIn, context, world, guard }) => {
+    if (home) test(`${name}: what another tab saves for another show during its look holds no +1 back`, async ({ signIn, context, world, guard }) => {
       const page = await signIn('rider'), show = at(page);
       await page.goto(path);
       await settled(page);
@@ -571,7 +575,7 @@ test.describe('two reads of the list that disagree', () => {
       expect(guard.requests('anilist', saves)).toHaveLength(2);
     });
 
-    test(`${name}: Check list doesn't take its answer for what the list has before the other tab is heard of`, async ({ signIn, context, world, guard }) => {
+    if (home) test(`${name}: Check list doesn't take its answer for what the list has before the other tab is heard of`, async ({ signIn, context, world, guard }) => {
       const page = await signIn('rider'), show = at(page);
       await deaf(page);
       await page.goto(path);
@@ -596,7 +600,7 @@ test.describe('two reads of the list that disagree', () => {
     });
 
     // what the other tab found hasn't been heard here when this look answers, or never is
-    for (const hears of [true, false]) test(`${name}: a +1 isn't sent over what another tab found during its look, ${hears ? 'heard of too late' : 'never heard of'}`, async ({ signIn, context, world, guard }) => {
+    for (const hears of home ? [true, false] : [true]) test(`${name}: a +1 isn't sent over what another tab found during its look, ${hears ? 'heard of too late' : 'never heard of'}`, async ({ signIn, context, world, guard }) => {
       const page = await signIn('rider'), show = at(page);
       await deaf(page);
       await page.goto(path);

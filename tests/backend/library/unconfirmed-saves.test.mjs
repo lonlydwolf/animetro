@@ -209,6 +209,21 @@ test('a save is held back when another tab changed or checked the show during it
   }
 });
 
+test('a look that gets no answer while another tab checked the show: held back, not just "couldn\'t check"; without that, unknown', async () => {
+  for (const [what, meanwhile, want] of [
+    ['checked elsewhere', tab => found(tab, 1, { status: 'DROPPED', progress: 2, score: 0 }), [[1], []]],
+    ['nothing elsewhere', () => {}, [[], [1]]],
+  ]) {
+    fresh();
+    const al = aniList({ list: new Map([watching(1, 4)]) }), changes = store(), tab = store();
+    lost(tab, 1, { progress: 5 });
+    await new Promise(r => setTimeout(r, 5));
+    const lookup = async () => { meanwhile(tab); return null; };
+    const r = await saveChecked([{ id: 1, seen: { status: 'CURRENT', progress: 4 }, change: { progress: 5 } }], { ...as(A), changes, lookup });
+    assert.deepEqual([r.held, r.unknown, al.writes], [...want, []], what);
+  }
+});
+
 test('a save is held back when an older change of the show is settled or replaced by another tab during its look', async () => {
   for (const [what, meanwhile] of Object.entries({
     settled: tab => found(tab, 1, { status: 'DROPPED', progress: 2, score: 0 }),
