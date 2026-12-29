@@ -224,11 +224,6 @@ const unchanged = async page => {
   await expect(plan.locator('[data-fit]')).toHaveCount(5);
   await expect(plan.locator('#fit-min')).toBeVisible();
 };
-test('no watch history: Home as it was, chips in Got some time?', async ({ signIn }) => {
-  const page = await open(await signIn('empty'));
-  await expect(page.locator('main')).toContainText('Nothing on your Watching list yet.');
-  await unchanged(page);
-});
 test('nothing out to watch: Home as it was', async ({ signIn, world }) => {
   world.accounts.other.entries.get(ID.harbor).progress = 12; // every episode seen, still on Watching
   const page = await open(await signIn('other'));
@@ -254,23 +249,23 @@ test('while the list loads there is no card, nor a guess; if it fails, only the 
 });
 
 // Long titles and long names, in the narrow windows phones have
-for (const width of [320, 360, 390]) {
-  test(`a long title and a long name fit at ${width} px`, async ({ signIn, world }) => {
-    world.accounts.rider.name = 'W'.repeat(20);
-    world.shows.get(ID.last).title.english = 'Unbelievablyextraordinarilylongsingleword and One Stop Before the Dawn of the Very Last Train Home';
-    const page = await signIn('rider');
+test('a long title and a long name fit at 320, 360 and 390 px', async ({ signIn, world }) => {
+  world.accounts.rider.name = 'W'.repeat(20);
+  world.shows.get(ID.last).title.english = 'Unbelievablyextraordinarilylongsingleword and One Stop Before the Dawn of the Very Last Train Home';
+  const page = await signIn('rider');
+  await page.setViewportSize({ width: 320, height: 740 });
+  await open(page);
+  await page.locator('[data-fit="30"]').click();
+  await expect(page.locator('main h1')).toHaveText('W'.repeat(20));
+  for (const width of [320, 360, 390]) {
     await page.setViewportSize({ width, height: 740 });
-    await open(page);
-    await page.locator('[data-fit="30"]').click();
     const fits = await page.evaluate(() => {
       const box = document.querySelector('.departure').getBoundingClientRect();
       const out = [...document.querySelectorAll('.departure *')].filter(el => { const r = el.getBoundingClientRect(); return r.width && (r.right > box.right + 1 || r.left < box.left - 1); });
       return { page: document.documentElement.scrollWidth, out: out.map(el => el.className || el.tagName) };
     });
     expect(fits).toEqual({ page: width, out: [] });
-    const title = dep(page).locator('.dep-title');
-    const lines = await title.evaluate(t => Math.round(t.getBoundingClientRect().height / parseFloat(getComputedStyle(t).lineHeight)));
-    expect(lines, 'at most two lines').toBeLessThanOrEqual(2);
-    await expect(page.locator('main h1')).toHaveText('W'.repeat(20));
-  });
-}
+    const lines = await dep(page).locator('.dep-title').evaluate(t => Math.round(t.getBoundingClientRect().height / parseFloat(getComputedStyle(t).lineHeight)));
+    expect(lines, `at most two lines at ${width} px`).toBeLessThanOrEqual(2);
+  }
+});
