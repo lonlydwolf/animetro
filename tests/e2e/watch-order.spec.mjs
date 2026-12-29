@@ -199,6 +199,16 @@ for (const view of ['release local', 'story rapid']) {
   });
 }
 
+test('an empty history: every stop offered, Add all without what isn\'t out, and no progress or "You are here"', async ({ signIn, world, guard }) => {
+  const got = await read(await open(signIn, world, 'empty', `id=${TOWER.tower}&order=release&stops=local`));
+  expect(got.plan).toEqual(titles(LINES['release local'].rows));
+  expect(got.planAll).toBe('Add 10 unwatched to Planning'); // Tower Recap, not Signal Tower III or Relay Point
+  expect(got.progress).toBeNull();
+  expect(got.here).toEqual([]);
+  expect(got.listed).toEqual({});
+  nothingWritten(world, guard);
+});
+
 test('a guest: the same line and totals, no progress and nothing to add', async ({ signIn, world, guard }) => {
   const page = await open(signIn, world, 'guest', `id=${TOWER.tower}&order=story&stops=express`);
   const got = await read(page);
