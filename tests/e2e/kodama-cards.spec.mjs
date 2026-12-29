@@ -41,7 +41,7 @@ const YEAR = {
 };
 
 for (const id of PACKS) {
-  test(`${id}: every card is drawn, also without the pack's pictures`, async ({ signIn, context, expected }) => {
+  test(`${id}: every card is drawn, also a line with no stop, and without the pack's pictures`, async ({ signIn, context, expected }) => {
     const page = await signIn('guest');
     await wear(page, id);
     const all = async () => {
@@ -54,6 +54,8 @@ for (const id of PACKS) {
       }
     };
     await all();
+    // a line with no stop on this service still has a card
+    expect((await draw(page, id, 'line', line(0, 0, () => ''))).texts.map(t => t.t).join(' ')).toContain('Lighthouse');
     expected.errors.push(/Failed to load resource/);
     await context.route(new RegExp(`/packs/${id}/(mark\\.svg|cat-.*|pose-.*)$`), route => route.fulfill({ status: 404, body: '' }));
     await page.reload();
@@ -77,12 +79,6 @@ for (const id of PACKS) {
       return [await url('todo'), await url('soon')];
     }, [id, line(12, 2, i => `Season ${i + 1}`)]);
     expect(soon === todo).toBe(false);
-  });
-
-  test(`${id}: a line with no stop on this service still has a card`, async ({ signIn }) => {
-    const page = await signIn('guest');
-    await wear(page, id);
-    expect((await draw(page, id, 'line', line(0, 0, () => ''))).texts.map(t => t.t).join(' ')).toContain('Lighthouse');
   });
 
   // docs/brand.md, "Three long names"

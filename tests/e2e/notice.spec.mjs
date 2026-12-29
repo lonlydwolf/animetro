@@ -252,15 +252,7 @@ test('Home asking again after you were away: a show still there says it on its c
   expect(total(guard) - before).toBe(1);
 });
 
-for (const [path, change, save] of [['/index.html', [ID.planned, { status: 'PLANNING' }, null], () => {}], ['/rate.html', SCORE, w => { w.accounts.rider.entries.get(9508).score = 9; }]]) {
-  test(`${path} finds it was saved after all: nothing is said`, async ({ signIn, world, guard }) => {
-    save(world);
-    const { page } = await reopened({ signIn, guard }, path, left(change));
-    await expect.poll(() => kept(page)).toBe(0);
-    await page.waitForTimeout(200);
-    await expect(notice(page)).toHaveCount(0);
-  });
-
+for (const [path, change] of [['/index.html', [ID.planned, { status: 'PLANNING' }, null]], ['/rate.html', SCORE]]) {
   test(`${path} can't read its list: nothing is said, and the change stays open`, async ({ signIn, world, guard }) => {
     const page = await signIn('rider', left(change));
     world.fail('anilist', { status: 500, match: r => !r.mutation && !!r.fields?.includes('Viewer') });

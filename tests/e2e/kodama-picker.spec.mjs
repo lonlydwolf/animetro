@@ -7,33 +7,43 @@ const look = (page, name) => page.getByRole('group', { name: 'Choose your Kodama
 // how many different colors an example has: a frame nothing was drawn in has one
 const colors = (page, of) => page.locator(`canvas[data-example="${of}"]`).evaluate(c => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, s = new Set(); for (let i = 0; i < d.length; i += 404) s.add((d[i] << 16) | (d[i + 1] << 8) | d[i + 2]); return s.size; });
 
-for (const who of ['reader', 'rider']) {
-  test(`four looks above the liveries, and a choice counts at once and stays (${who})`, async ({ signIn, browserName }) => {
-    const page = await signIn(who, { 'animetro.theme': 'nord' });
-    await page.goto('/pass.html');
-    await settled(page);
-    await expect(page.locator('#kodama + #livery')).toHaveCount(1);
-    const all = page.getByRole('group', { name: 'Choose your Kodama' }).getByRole('button');
-    await expect(all).toHaveText(LOOKS.map(([, name]) => new RegExp(name)));
-    await expect(all.filter({ hasText: 'Default' })).toHaveText(/Shadow Play/);
-    await expect(look(page, /Shadow Play/)).toHaveAttribute('aria-pressed', 'true');
-    // by keyboard: the focus stays on the look that was chosen
-    await look(page, /Shadow Play/).focus();
-    await page.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab'); // WebKit on a Mac tabs to buttons with Option held
-    await page.keyboard.press('Enter');
-    await expect(look(page, /Signal/)).toHaveAttribute('aria-pressed', 'true');
-    await expect(look(page, /Signal/)).toBeFocused();
-    await expect(page.locator('#kodama [aria-pressed="true"]')).toHaveCount(1);
-    expect(await now(page)).toEqual({ look: 'signal', livery: 'nord', saved: ['signal', 'nord'] });
-    await expect(page.locator('.kodama-mark')).toHaveAttribute('src', 'packs/signal/header-dark.svg');
-    await page.reload();
-    await settled(page);
-    await expect(look(page, /Signal/)).toHaveAttribute('aria-pressed', 'true');
-    expect((await now(page)).look).toBe('signal');
-    await look(page, /Shadow Play/).click();
-    await expect.poll(() => now(page)).toEqual({ look: 'shadow-play', livery: 'nord', saved: [null, 'nord'] });
-  });
-}
+test('four looks above the liveries, and a choice counts at once and stays', async ({ signIn, browserName }) => {
+  const page = await signIn('rider', { 'animetro.theme': 'nord' });
+  await page.goto('/pass.html');
+  await settled(page);
+  await expect(page.locator('#kodama + #livery')).toHaveCount(1);
+  const all = page.getByRole('group', { name: 'Choose your Kodama' }).getByRole('button');
+  await expect(all).toHaveText(LOOKS.map(([, name]) => new RegExp(name)));
+  await expect(all.filter({ hasText: 'Default' })).toHaveText(/Shadow Play/);
+  await expect(look(page, /Shadow Play/)).toHaveAttribute('aria-pressed', 'true');
+  // by keyboard: the focus stays on the look that was chosen
+  await look(page, /Shadow Play/).focus();
+  await page.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab'); // WebKit on a Mac tabs to buttons with Option held
+  await page.keyboard.press('Enter');
+  await expect(look(page, /Signal/)).toHaveAttribute('aria-pressed', 'true');
+  await expect(look(page, /Signal/)).toBeFocused();
+  await expect(page.locator('#kodama [aria-pressed="true"]')).toHaveCount(1);
+  expect(await now(page)).toEqual({ look: 'signal', livery: 'nord', saved: ['signal', 'nord'] });
+  await expect(page.locator('.kodama-mark')).toHaveAttribute('src', 'packs/signal/header-dark.svg');
+  await page.reload();
+  await settled(page);
+  await expect(look(page, /Signal/)).toHaveAttribute('aria-pressed', 'true');
+  expect((await now(page)).look).toBe('signal');
+  await look(page, /Shadow Play/).click();
+  await expect.poll(() => now(page)).toEqual({ look: 'shadow-play', livery: 'nord', saved: [null, 'nord'] });
+});
+
+test('a username alone gets the four looks too, and a choice stays', async ({ signIn }) => {
+  const page = await signIn('reader');
+  await page.goto('/pass.html');
+  await settled(page);
+  await look(page, /Signal/).click();
+  await expect(look(page, /Signal/)).toHaveAttribute('aria-pressed', 'true'); // kept once its styles are there
+  await page.reload();
+  await settled(page);
+  await expect(look(page, /Signal/)).toHaveAttribute('aria-pressed', 'true');
+  expect((await now(page)).look).toBe('signal');
+});
 
 for (const [what, who] of [['signed out', 'guest'], ['AniList can\'t be reached', 'rider']]) {
   test(`${what}: My pass has the liveries but not her`, async ({ signIn, world }) => {
@@ -70,29 +80,46 @@ test('the matching livery is a choice of its own, and the livery picker takes it
   expect(await now(page)).toEqual({ look: 'paper-lantern', livery: 'last-train', saved: ['paper-lantern', null] });
 });
 
-test('the examples wait until they can be seen, then every look draws its own', async ({ signIn, guard }) => {
-  const page = await signIn('rider');
-  await page.goto('/pass.html');
-  await settled(page);
-  const asked = () => guard.log.filter(e => /\/brand\/cards\/|example-cover/.test(e.url)).length;
-  expect(asked()).toBe(0);
-  await page.locator('.k-show').scrollIntoViewIfNeeded();
-  const seen = new Set();
-  for (const [id, name] of LOOKS) {
+// Two tests in one browser, one after the other: what a browser draws for the first time is slow (WebKit without a graphics
+// card took 15 s over a look's two cards, and 2 s once it had drawn some), so each has a time limit of its own.
+test.describe.serial('the examples', () => {
+  const asked = guard => guard.log.filter(e => /\/brand\/cards\/|example-cover/.test(e.url));
+  const drawn = new Map(); // what each look drew, kept from the first test for the second
+  const draws = async (page, id) => {
+    const name = LOOKS.find(l => l[0] === id)[1];
     await look(page, new RegExp(name)).click();
     for (const of of ['ticket', 'line']) {
       const example = page.locator(`canvas[data-example="${of}"]`);
       await expect(example).toHaveAttribute('aria-label', `An example ${of === 'line' ? 'watch order' : 'ticket'}, drawn in ${name}`);
       expect(await colors(page, of), `${id} ${of}`).toBeGreaterThan(40);
-      seen.add(await example.evaluate(c => c.toDataURL()));
+      drawn.set(`${id} ${of}`, await example.evaluate(c => c.toDataURL()));
     }
-  }
-  expect(seen.size).toBe(8);
-  // quick choices: the examples are the last one's
-  await page.evaluate(() => { for (const id of ['signal', 'night-network', 'shadow-play', 'signal', 'signal']) document.querySelector(`[data-look="${id}"]`).click(); });
-  await expect(page.locator('canvas[data-example="line"]')).toHaveAttribute('aria-label', /drawn in Signal$/);
-  expect((await now(page)).saved[0]).toBe('signal');
-  await expect(page.getByRole('status').filter({ hasText: "Couldn't load" })).toHaveCount(0); // giving up an earlier choice isn't a failure
+  };
+
+  test('wait until they can be seen, and then the look that is on draws them', async ({ signIn, guard }) => {
+    const page = await signIn('rider', { 'animetro.kodama': 'signal' });
+    await page.goto('/pass.html');
+    await settled(page);
+    expect(asked(guard)).toEqual([]);
+    await page.locator('.k-show').scrollIntoViewIfNeeded();
+    await draws(page, 'signal');
+  });
+
+  test('are every look\'s own, and after quick choices the last one\'s', async ({ signIn, guard }) => {
+    const page = await signIn('rider');
+    await page.goto('/pass.html');
+    await settled(page);
+    expect(asked(guard), 'the look everybody starts with asks for nothing yet').toEqual([]);
+    await page.locator('.k-show').scrollIntoViewIfNeeded();
+    const before = drawn.has('signal line'); // not when this test is run by itself
+    for (const [id] of LOOKS) if (id !== 'signal' || !before) await draws(page, id);
+    expect([...drawn.keys()]).toHaveLength(8);
+    expect(new Set(drawn.values()).size).toBe(8);
+    await page.evaluate(() => { for (const id of ['signal', 'night-network', 'shadow-play', 'signal', 'signal']) document.querySelector(`[data-look="${id}"]`).click(); });
+    await expect(page.locator('canvas[data-example="line"]')).toHaveAttribute('aria-label', /drawn in Signal$/);
+    expect((await now(page)).saved[0]).toBe('signal');
+    await expect(page.getByRole('status').filter({ hasText: "Couldn't load" })).toHaveCount(0); // giving up an earlier choice isn't a failure
+  });
 });
 
 test('examples that can\'t be loaded leave no other look\'s cards behind, and choosing the look again tries again', async ({ signIn, context }) => {

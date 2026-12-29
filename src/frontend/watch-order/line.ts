@@ -6,14 +6,15 @@ import { header } from '../shell/header.js';
 import { art } from '../brand/kodama.js';
 import { $, $maybe, qs, closest } from '../shell/dom.js';
 import { esc, safeUrl } from '../shell/escape.js';
-import { FORMAT, statusLabel, minutes, countdown } from '../shell/labels.js';
+import { FORMAT, statusLabel } from '../shell/labels.js';
 import { nsfw, cover, tint } from '../shell/cards.js';
 import { toast, fail, listNote } from '../shell/messages.js';
-import { findSeries, getLine, buildItinerary, readAdded, writeAdded, ROLE, type Itinerary, type Junction, type Level, type LineStop, type Order, type Stop } from '../../backend/watch-order/index.js';
+import { findSeries, getLine, buildItinerary, ROLE, type Itinerary, type Junction, type LineStop, type Stop } from '../../backend/watch-order/index.js';
 import { lineCard, showCard } from '../sharing/share.js';
 import { addToPlanning, changes, checkList, openChanges, riderList, setsEntry, type Entry, type SavedEntry, type Settled } from '../../backend/library/index.js';
 import { planReport, planSlot, afterPlan, afterCheck, alsoFound, inDoubt } from '../library/plan.js';
 import { toldHere } from '../library/notice.js';
+import { NAME, NOTE, arrival, cardFacts, facts, guesses, isLevel, onAir, progressed, readView, skipCount, stopMeta, totals, withView, type View } from './words.js';
 
 interface LineData {
   stops: LineStop[];
@@ -28,30 +29,9 @@ interface LineData {
 
 header();
 
-// order: release | story; stops: express | rapid | local (old links said "all", which is local). Anything else a link
-// says is the default: release order, on the Rapid. add: skipped stops the rider added back to this route, by show id.
-const SERVICES: readonly Level[] = ['express', 'rapid', 'local'];
-const isLevel = (s: string | null | undefined): s is Level => SERVICES.includes(s as Level);
-const NAME = { express: 'Express', rapid: 'Rapid', local: 'Local' } satisfies Record<Level, string>;
-const s = (n: number): string => (n === 1 ? '' : 's'); // a plural's ending
-const NOTE = { express: 'Express: only the main story, the TV seasons and movies that continue it.', rapid: 'Rapid: the main story plus the extras most fans watch.', local: 'Local: every stop. Extras most people skip are labelled.' } satisfies Record<Level, string>;
-const asked = qs().get('stops');
 // `added` and `open` are this page's only: no setting or list entry changes when the rider adds a stop back or looks at why
-const view: { order: Order; service: Level; perDay: number; added: Set<number>; open: boolean } = {
-  order: qs().get('order') === 'story' ? 'story' : 'release', service: isLevel(asked) ? asked : asked === 'all' ? 'local' : 'rapid', perDay: 3,
-  added: new Set(readAdded(qs().get('add'))), open: false,
-};
-// The address says what is drawn, so a reload or Copy link gets the same line: an order or service the link asked for
-// (in `from`) is written as the one on screen, which for a value the page doesn't know is the default; one it didn't ask
-// for stays out until a button is pressed. The stops added back are written while there are any, and only those that
-// count once the line is drawn (render()). Read when the address is written, never from a copy taken before a wait.
-function withView(p: URLSearchParams, from: URLSearchParams = p): URLSearchParams {
-  if (from.has('order')) p.set('order', view.order);
-  if (from.has('stops')) p.set('stops', view.service);
-  if (view.added.size) p.set('add', writeAdded(view.added)); else p.delete('add');
-  return p;
-}
-const keepAddress = (): void => { if (String(withView(qs())) !== String(qs())) history.replaceState(null, '', `?${withView(qs())}`); };
+const view: View & { perDay: number; open: boolean } = { ...readView(qs()), perDay: 3, open: false };
+const keepAddress = (): void => { if (String(withView(qs(), view)) !== String(qs())) history.replaceState(null, '', `?${withView(qs(), view)}`); };
 keepAddress();
 let data: LineData | undefined;
 let shown: Itinerary | undefined; // what render() last drew, for the share card
@@ -80,15 +60,10 @@ function render(): void {
       </li>`;
   };
 
-  $('#stops').innerHTML = it.stops.map(({ stop: m, entry: e, episodes: eps, aired, length, guessed, ridden: done, here, slot, junctions, added }, i) => {
-    const air = m.status === 'RELEASING' && m.nextAiringEpisode
-      ? `<span class="tag live">${aired === null ? '' : `${aired} of ${eps} out · `}Ep ${m.nextAiringEpisode.episode} in ${countdown(m.nextAiringEpisode.timeUntilAiring ?? 0)}</span>` : '';
+  $('#stops').innerHTML = it.stops.map((at, i) => {
+    const { stop: m, entry: e, episodes: eps, ridden: done, here, slot, junctions, added } = at, live = onAir(at);
+    const air = live && `<span class="tag live">${live}</span>`;
     const soon = m.status === 'NOT_YET_RELEASED' ? `<span class="tag soon">Under construction${m.startDate?.year ? `, opens ${m.startDate.year}` : ''}</span>` : '';
-    // what the totals count it as: AniList's numbers, or what they guess (the same 24 or 100 minutes they add up)
-    const counts = guessed === 'episodes' ? ['episode count unknown']
-      : guessed === 'length' ? [m.format !== 'MOVIE' && `${eps} episode${s(eps)}`, `length unknown, assumed ${length} min`]
-      : [eps && m.format !== 'MOVIE' ? `${eps} × ${length}m` : m.format === 'MOVIE' && m.duration ? `${m.duration} min` : ''];
-    const meta = [FORMAT[m.format ?? ''], m.season ? `${m.season.charAt(0) + m.season.slice(1).toLowerCase()} ${m.seasonYear}` : m.startDate?.year, ...counts].filter(Boolean);
     return `
       <li class="stop role-${m.role}${done ? ' done' : ''}${here ? ' here' : ''}${added ? ' added' : ''}" style="--c:${tint(m, 'var(--line)')}">
         <span class="code" aria-hidden="true"><small>${letter}</small>${String(i + 1).padStart(2, '0')}</span>
@@ -100,7 +75,7 @@ function render(): void {
             <span>
               <b>${esc(title(m))}</b>
               ${m.title?.english && m.title.english !== m.title.romaji ? `<small class="romaji">${esc(m.title.romaji)}</small>` : ''}
-              <span class="meta">${meta.map(esc).join('<i></i>')}</span>
+              <span class="meta">${stopMeta(at).map(esc).join('<i></i>')}</span>
             </span>
           </a>
           <div class="tags">
@@ -139,12 +114,7 @@ function render(): void {
   $('#progress').hidden = !it.history && !d.listError;
   if (d.listError) $('#progress').innerHTML = listNote(d.listError);
   else if (it.history) {
-    // a share only of a whole line with minutes: a partial line says what was ridden of how much at least
-    const ridden = `${it.ridden.estimated ? 'about ' : ''}${minutes(it.ridden.minutes)}`;
-    $('#progress').innerHTML = it.progress !== null ? `
-      <div class="bar"><i style="width:${it.progress}%"></i></div>
-      <p>${esc(user?.name)}: ${it.estimated ? 'about ' : ''}${it.progress}% of the line ridden (${ridden}).</p>`
-      : `<p>${esc(user?.name)}: ${!it.minutes ? 'no ride time yet' : it.ridden.minutes ? `${ridden} ridden of at least ${minutes(it.minutes)}` : 'nothing ridden yet'}.</p>`;
+    $('#progress').innerHTML = `${it.progress !== null ? `<div class="bar"><i style="width:${it.progress}%"></i></div>` : ''}<p>${esc(user?.name)}: ${progressed(it)}</p>`;
   }
   const missing = it.planning; // an uncertain show is checked, not added again
   $('#plan-all').hidden = !user?.canWrite || !missing.length;
@@ -167,9 +137,8 @@ function render(): void {
 // The stops this service skips: their count opens a list of them, each with why, that adds one back to this route
 // while the service stays as chosen. Opening it and adding or removing a stop only redraw: nothing is asked or saved.
 function skips(it: Itinerary): void {
-  const left = it.omitted.length, back = it.added.length;
   $('#skips').hidden = !it.skipped.length;
-  $('#skips-count').textContent = left ? `${left} stop${s(left)} skipped${back ? `, ${back} added back` : ''}` : `${back} skipped stop${s(back)} added back`;
+  $('#skips-count').textContent = skipCount(it);
   $('#skips-toggle').setAttribute('aria-expanded', String(view.open));
   $('#skip-panel').hidden = !view.open;
   $('#skip-intro').textContent = `Add any of them to this route and stay on the ${NAME[view.service]}. Your list and settings don't change.`;
@@ -183,7 +152,7 @@ function skips(it: Itinerary): void {
           : `<button type="button" class="tag add" data-include="${m.id}" aria-label="Add ${name} to this route">+ Add</button>`}</span>
       </li>`;
   }).join('');
-  $('#skips-reset').hidden = !back;
+  $('#skips-reset').hidden = !it.added.length;
   $('#skips-reset').textContent = `Back to plain ${NAME[view.service]}`;
 }
 
@@ -216,48 +185,6 @@ function said(what: string): void {
   const it = shown;
   if (!it) return;
   $('#skips-said').textContent = `${what} ${facts(it).join(', ')}.`;
-}
-
-// The line's totals in words, qualified by what the itinerary says of them: a capped line has more stops than these
-// ("120+"), a partial one at least these episodes and minutes, and one with lengths guessed about this much ride time.
-// The page, what a screen reader hears and the share card all say them this way.
-function totals(it: Itinerary): Record<'stops' | 'episodes' | 'ride', { q: string; n: string; unit: string }> {
-  const floor = it.partial ? 'at least' : '';
-  return {
-    stops: { q: '', n: `${it.count.stops}${it.capped ? '+' : ''}`, unit: `stop${it.capped ? 's' : s(it.count.stops)}` },
-    episodes: { q: floor, n: String(it.episodes), unit: `episode${s(it.episodes)}` },
-    ride: { q: floor || (it.estimated ? 'about' : ''), n: minutes(it.minutes), unit: 'ride time' },
-  };
-}
-const facts = (it: Itinerary): string[] => Object.values(totals(it)).map(t => [t.q, t.n, t.unit].filter(Boolean).join(' '));
-// What the totals rest on guesses about, in a line under them: lengths assumed, and stops counted as 0 for want of a count
-function guesses(it: Itinerary): string {
-  const { estimated: e, unknown: u } = it;
-  return [e && (e === 1 ? '1 stop\'s length is estimated' : `${e} stops' lengths are estimated`),
-    u && (u === 1 ? '1 stop has no episode count' : `${u} stops have no episode count`)].filter(Boolean).join(' · ');
-}
-
-const MORE = 'More of this line is still to come.';
-// When the rider gets to the end of the line at their pace, or, while a stop is still airing, when they are caught up
-// with what is out, and how much is still to come: one episode a week is what the page assumes, not a schedule. How many
-// more a stop has isn't always known (airsOn): then the line only says that more is coming, or at least how many.
-// A partial line (capped, or a stop without an episode count) has more to ride than it counts: at least that many
-// episodes left, and the day is the earliest it could be.
-function arrival(it: Itinerary): string {
-  const { left, toAir, airsOn, history, partial } = it, { days, at } = it.arrival;
-  // nothing out yet is nothing ridden: no arrival to give
-  if (!left.episodes) return !history || !it.minutes ? '' : partial ? 'You have ridden every episode counted so far.'
-    // everything counted is seen, but a stop airs on, or isn't out yet
-    : it.complete ? 'You have ridden the whole line. Nice.' : `You're caught up. ${MORE}`;
-  const date = `<b>${new Date(at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}</b>, ${days} day${s(days)} from now.`;
-  const on = partial ? 'no earlier than' : 'on';
-  const lead = history ? `${partial ? 'At least ' : ''}${left.episodes} episode${s(left.episodes)} left. ` : '';
-  if (!toAir.episodes && !airsOn) return `${lead}At ${view.perDay} a day you arrive ${on} ${date}`;
-  const least = airsOn ? 'At least ' : '';
-  const still = !toAir.episodes ? MORE : toAir.episodes === 1 ? `${least}1 episode is still to air.`
-    : `${least}${toAir.episodes} episodes are still to air${toAir.stops > 1 ? ` on ${toAir.stops} stops, one a week on each.` : ', one a week.'}`;
-  if (!left.out) return history ? `You're caught up${partial ? ' on every episode counted' : ''}. ${still}` : still;
-  return `${lead}At ${view.perDay} a day you'll be caught up ${on} ${date} ${still}`;
 }
 
 // The line is drawn from your list as it was when the page loaded, so what it offers to add is only a hint:
@@ -333,7 +260,7 @@ function shareCard(): void {
     color: tint(anchor, '#ffd23f'), // the share card is an image, so it keeps the cover's own color
     banner: safeUrl(anchor.bannerImage) ? anchor.bannerImage : anchor.coverImage?.large,
     stops: it.stops.map(s => ({ name: title(s.stop), state: s.card })),
-    facts: facts(it).map((f, i) => (i === 0 && it.count.coming ? `${f} (+${it.count.coming} coming)` : f)).concat(it.order === 'story' ? 'story order' : 'release order'),
+    facts: cardFacts(it),
     progress: it.progress, approx: it.estimated > 0, rider: user?.name,
   }), `${title(anchor).replace(/[^\w]+/g, '-').toLowerCase()}-watch-order.png`);
 }
@@ -346,7 +273,7 @@ async function boot(): Promise<void> {
     id = await findSeries(q, { adult: prefs.adult });
     if (!id) throw new Error(`No series called "${qs().get('q')}" found. Try the English or Japanese title.`);
     // the search is done with: the address names the series it found, and keeps the view on screen
-    history.replaceState(null, '', `line.html?${withView(new URLSearchParams({ id: String(id) }), qs())}`);
+    history.replaceState(null, '', `line.html?${withView(new URLSearchParams({ id: String(id) }), view, qs())}`);
   }
   if (!id) { location.href = 'search.html'; return; }
   const { stops, transfers, anchor, capped } = await getLine(id, { adult: prefs.adult, found: n => ($('#found').textContent = `${n} stop${n === 1 ? '' : 's'} found`) });
@@ -376,7 +303,7 @@ document.addEventListener('click', e => {
     render();
     const p = qs();
     p.set('order', view.order); p.set('stops', view.service);
-    history.replaceState(null, '', `?${withView(p)}`);
+    history.replaceState(null, '', `?${withView(p, view)}`);
   }
   const include = closest(e, '[data-include]'), exclude = closest(e, '[data-exclude]');
   if (include) addBack(Number(include.dataset['include']), true, include);

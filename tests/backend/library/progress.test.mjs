@@ -102,6 +102,7 @@ test('a total that is right still completes the show: at its last episode, and o
     assert.equal(nextEpisode(entry('CURRENT', 12), { ...past, status }), null, status);
     assert.deepEqual(chooseStatus(entry('CURRENT', 6), { ...past, status }, 'COMPLETED'), { status: 'COMPLETED', progress: 12 }, status);
   }
+  assert.equal(nextEpisode(entry('CURRENT', 12), { ...past, status: 'NOT_YET_RELEASED' }), null, 'not out yet: no episode 13, whatever its schedule says');
 });
 
 // ---- the same changes each screen built inline before -----------------------------------------------------------

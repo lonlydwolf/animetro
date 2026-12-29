@@ -26,7 +26,7 @@ After that, no test needs the network. Needs Node 20 (from 20.19), 22 (from 22.1
 
 One check isn't among them because it opens the app: `npm run test:startup`, which runs on GitHub's Mac and refuses to start anywhere else. See ["The packaged app, opened"](#the-packaged-app-opened).
 
-Narrow a run down while you work: `npm run test:fast -- tests/backend/map/lines.test.mjs`, `npm run test:e2e -- home.spec.mjs --project=webkit`, `npm run test:e2e -- rate.spec.mjs:13`, `npm run test:mac -- app.spec.mjs --test-name-pattern="share card"`.
+Narrow a run down while you work: `npm run test:fast -- tests/backend/map/lines.test.mjs`, `npm run test:e2e -- home.spec.mjs --project=webkit`, `npm run test:e2e -- rate.spec.mjs:26`, `npm run test:mac -- app.spec.mjs --test-name-pattern="share card"`.
 
 `npm start` and `npm test` (the unit tests of `test:fast`) write to `web/js/`, so run one at a time; the `test:*` commands don't share it.
 

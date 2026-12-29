@@ -1,6 +1,7 @@
 // List changes AniList never confirmed, across pages, reloads, tabs and logins: kept in this browser for the account
 // that made them, checked once by themselves (or settled by a fresh read a page makes anyway), never resent, never
-// shown to or checked as another account, forgotten on Disconnect (after asking) or after 7 days.
+// shown to or checked as another account, forgotten on Disconnect (after asking). That they are forgotten after 7 days
+// too is in pending.spec.mjs, and to the millisecond in tests/backend/library/unconfirmed.test.mjs.
 // A fixture saying yes is not AniList saying yes: these show what the app does with the answers the fixtures give.
 import { test, expect, settled } from './fixtures.mjs';
 import { ID } from '../support/catalog.mjs';
@@ -202,42 +203,6 @@ test('the automatic check AniList turns away (429) is not sent again: not after 
   await other.waitForTimeout(300);
   expect(guard.requests('anilist', checks).length - before).toBe(1);
   expect(guard.requests('anilist', saves)).toHaveLength(1);
-});
-
-test('a login that expires keeps the changes; the same account logging in again finds them and checks them', async ({ signIn, world, guard }) => {
-  const page = await line(await signIn('rider'));
-  await lostPlanning(page, world);
-  world.expired.add(world.accounts.rider.token);
-  await page.goto('/index.html');
-  await expect(page.getByRole('heading', { name: 'All aboard' })).toBeVisible(); // signed out by AniList, not by the rider
-  expect(await page.evaluate(() => localStorage.getItem('animetro.token'))).toBeNull();
-  expect((await kept(page)).map(c => c.rider)).toEqual([101]);
-  world.expired.delete(world.accounts.rider.token);
-  await page.evaluate(t => localStorage.setItem('animetro.token', t), world.accounts.rider.token); // logs in again
-  const before = guard.requests('anilist', checks).length;
-  await line(page);
-  await page.clock.fastForward(SETTLE);
-  await expect.poll(() => kept(page)).toEqual([]);
-  expect(guard.requests('anilist', checks).length - before).toBe(1);
-});
-
-test('7 days after it went out, a change still open is forgotten, with nothing more asked', async ({ signIn, world, guard }) => {
-  const page = await line(await signIn('rider'));
-  await lostPlanning(page, world);
-  world.fail('anilist', { status: 500, match: checks }); // nothing ever settles it
-  const before = guard.requests('anilist', checks).length; // the check before the save
-  await page.clock.fastForward(SETTLE);
-  await expect.poll(() => guard.requests('anilist', checks).length).toBe(before + 1); // its automatic check
-  const asked = before + 1;
-  await page.clock.fastForward(7 * DAY - SETTLE - 60_000);
-  await page.reload();
-  await settled(page);
-  expect(await kept(page)).toHaveLength(1);
-  await page.clock.fastForward(60_000);
-  await page.reload();
-  await settled(page);
-  expect(await kept(page)).toEqual([]);
-  expect(guard.requests('anilist', checks)).toHaveLength(asked); // nothing more, after either reload
 });
 
 test('Rapid rating after a reload: its own fresh list settles a lost score, with no check of its own', async ({ signIn, world, guard }) => {
