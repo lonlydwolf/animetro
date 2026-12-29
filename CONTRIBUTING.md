@@ -66,7 +66,14 @@ A reviewer should see what changed at a glance, without building the app or comp
 - A video, about 10 seconds at most, only when movement or a series of steps is the point.
 - **Made-up accounts only.** The repository is public, so use the tests' accounts and data, never a real one. Attach the files to the pull request (drop them into its text on GitHub, or `gh pr create --attach` in a recent GitHub CLI) instead of committing them.
 
-To make one, you need nothing the tests don't already have. In a test you don't commit, take the same part on the base and on your branch: `page.locator(…).screenshot({ path })` for one element, or `page.screenshot({ path, clip: { x, y, width, height } })` for an area. Then let a browser lay them out: a throwaway script in `build/` opens a page with `chromium.launch()` from `@playwright/test`, puts both pictures into it with `page.setContent()` (as `data:` URLs, since such a page can't load files), adds the strip, the labels and an outlined box over each thing that changed, and takes a `locator.screenshot()` of the pair. Run it with `PLAYWRIGHT_BROWSERS_PATH=.playwright` so it finds the test browsers.
+`npm run pr:compare` makes one, offline, with the tests' accounts and data. It builds the commit your branch started from and your checkout as it is, each in a folder of its own, and puts the pair in `build/pr-compare/`:
+
+```sh
+npm run pr:compare -- --page 'line.html?id=lantern' --mark 'Service picker=.tiers' --mark 'Stats=#summary' --width 1280 --width 390
+npm run pr:compare -- --page pass.html --do 'await page.click("#card")' --crop .share-dialog
+```
+
+Each `--mark` is something that changed, by a name and a CSS selector; `--crop` shows more than what is around the marks, and has to have each of them in it; `--do` is a line of test code that gets the page to where the change shows; `--help` has the rest. Look at each picture at full size before you attach it.
 
 ## Commits
 

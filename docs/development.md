@@ -76,7 +76,8 @@ src/            the app's scripts, in TypeScript: screens, the data and rules be
                 window.ts), what the device keeps (storage.ts) and which host this is (host.ts), with each host's way in browser/ and macos/ (macos/bridge.ts alone messages the app)
 web/            the app: one HTML page per screen, css/, img/, fonts/, packs/ (Kodama's looks,
                 see docs/brand.md), and js/ (src/ compiled by `npm run build`; not in git)
-tools/          fonts.mjs bundles the fonts; version.mjs writes the version for the About page (`npm version` runs it)
+tools/          fonts.mjs bundles the fonts; version.mjs writes the version for the About page (`npm version` runs it);
+                pr-compare.mjs makes before and after pictures for a pull request
 docs/           guide.md (every page and setting), development.md (this page), brand.md (Kodama, her packs and
                 how the brand is used), images/ (the README's pictures) and audits/
 macos/          the Mac app: Animetro.swift, Info.plist, icon, build.sh, package.sh (a release's files),
@@ -101,6 +102,7 @@ tests/          node:test unit tests in the same folders as src/, plus checks ac
 | `npm run test:mac` | The Mac app's own code and its packaged contents, without opening a window |
 | `npm run test:startup` | Open the packaged Mac app with its network closed and check that it starts. Only runs on GitHub's Mac, in CI |
 | `npm run test:visual` | Compare a few pages with their approved pictures |
+| `npm run pr:compare -- --page index.html --mark "Head=header"` | A before and after picture of a page for a pull request, offline |
 | `npm run test:review` | `test:fast`, `test:e2e`, `test:visual` and `test:mac`, one after the other |
 | `npm run test:doctor` | Check that this computer is ready for them |
 | `npm run test:live -- --service anilist --budget 5` | The only test command that uses the network: a few fixed read-only questions, counted |

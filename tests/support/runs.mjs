@@ -113,12 +113,24 @@ export class Run {
   }
   #own() { writeFileSync(join(this.dir, 'owner.json'), JSON.stringify({ pid: process.pid, repo, command: this.command, at: this.started, children: [...this.#seen.values()] })); }
 
-  /** Copies the sources as they are now and compiles them, so editing on (or another run) doesn't change this run. */
-  async build() {
+  /**
+   * Copies the sources as they are now and compiles them, so editing on (or another run) doesn't change this run. With a
+   * commit and a name it is the app as it was there, in a folder of its own beside the other (`app` of what it returns).
+   */
+  async build(commit, half) {
+    const tsc = (name, app) => this.step(name, process.execPath, [join(repo, 'node_modules/typescript/bin/tsc'), '-p', app], { cwd: app, quiet: true });
+    if (commit) {
+      const app = join(this.dir, `app-${half}`), tar = `${app}.tar`;
+      mkdirSync(app);
+      execFileSync('git', ['archive', '-o', tar, commit, 'src', 'web', 'package.json', 'tsconfig.json'], { cwd: repo });
+      execFileSync('tar', ['-xf', tar, '-C', app]);
+      symlinkSync(join(repo, 'node_modules'), join(app, 'node_modules'));
+      return { ...await tsc(`build-${half}`, app), app };
+    }
     const skip = new Set(['node_modules', 'build', '.playwright', '.git', '.jj', 'audit', '.DS_Store'].map(d => join(repo, d)).concat(join(repo, 'web', 'js')));
     for (const entry of readdirSync(repo)) if (!skip.has(join(repo, entry))) cpSync(join(repo, entry), join(this.app, entry), { recursive: true, filter: from => !skip.has(from) && !from.endsWith(`${sep}.DS_Store`) });
     symlinkSync(join(repo, 'node_modules'), join(this.app, 'node_modules'));
-    return this.step('build', process.execPath, [join(repo, 'node_modules/typescript/bin/tsc'), '-p', this.app], { cwd: this.app, quiet: true });
+    return { ...await tsc('build', this.app), app: this.app };
   }
 
   get env() {
