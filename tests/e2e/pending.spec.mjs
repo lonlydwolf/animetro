@@ -310,6 +310,19 @@ test.describe('Home', () => {
     expect(await kept(page)).toEqual([]);
   });
 
+  test('left alone, the one automatic check settles it on the card', async ({ signIn, world, guard }) => {
+    const page = await home(await signIn('rider'));
+    world.lose('anilist', { match: saves, times: 1 });
+    await card(page).locator('[data-plus]').click();
+    await expect(card(page)).toContainText('Episode 5 may or may not be saved.');
+    const before = guard.requests('anilist', checks).length;
+    await page.clock.fastForward(SETTLE);
+    await expect(card(page)).toContainText('Ep 5 / 12');
+    await expect(card(page).locator('[data-plus]')).toBeVisible();
+    expect(guard.requests('anilist', checks).length - before).toBe(1);
+    expect(guard.requests('anilist', saves)).toHaveLength(1);
+  });
+
   test('a check that can\'t be answered keeps Check list', async ({ signIn, world }) => {
     const page = await home(await signIn('rider'));
     world.lose('anilist', { match: saves, times: 1 });
