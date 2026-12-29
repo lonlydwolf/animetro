@@ -107,6 +107,9 @@ test('the workflow skips only the heavy jobs, only on a clear no, and splits the
 
   const browser = jobs['browser-tests'];
   assert.match(browser, /^ {8}browser: \[chromium, webkit\]$/m);
-  const shards = browser.match(/^ {8}part: \[(.*)\]$/m)[1].split(', ').map(Number), of = Number(browser.match(/--shard=\$\{\{ matrix\.part \}\}\/(\d+) /)[1]);
+  // each runner takes its own browser and part, and only WebKit is ever given a list of specs
+  const command = browser.match(/^ {6}- run: npm run test:e2e -- --project=\$\{\{ matrix\.browser \}\} --shard=\$\{\{ matrix\.part \}\}\/(\d+) \$\{\{ matrix\.browser == 'webkit' && needs\.changes\.outputs\.webkit \|\| '' \}\}$/m);
+  assert.ok(command, 'the command as it was checked: change this with it');
+  const shards = browser.match(/^ {8}part: \[(.*)\]$/m)[1].split(', ').map(Number), of = Number(command[1]);
   assert.deepEqual(shards, Array.from({ length: of }, (_, i) => i + 1));
 });
