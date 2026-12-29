@@ -47,7 +47,8 @@ src/            the app's scripts, in TypeScript: screens, the data and rules be
                 hosts, in three folders:
   frontend/     screens by feature: what a page shows and does (frontend/home/home.ts is Home,
                 frontend/anime/anime.ts the anime page, frontend/profile/pass.ts My pass,
-                frontend/rating/rate.ts Rapid rating, frontend/watch-order/line.ts the watch-order line,
+                frontend/rating/rate.ts Rapid rating, frontend/watch-order/line.ts the watch-order line
+                and words.ts what it says,
                 frontend/map/mymap.ts My map and frontend/map/draw.ts its SVG, frontend/discovery/ For you,
                 Search, Explore and the gacha, frontend/history/ History and Ticket stubs,
                 frontend/episodes/ the departures board and the recap panel, frontend/jingles/quiz.ts the
