@@ -3,11 +3,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { matters } from '../support/ci-plan.mjs';
+import { WEBKIT, matters } from '../support/ci-plan.mjs';
 
 const root = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
 const plain = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', GIT_AUTHOR_NAME: 'a', GIT_AUTHOR_EMAIL: 'a@example.com', GIT_COMMITTER_NAME: 'a', GIT_COMMITTER_EMAIL: 'a@example.com' };
@@ -30,8 +30,8 @@ function project(t) {
     if (!existsSync(at)) execFileSync('git', ['clone', '-q', '--depth=2', '--branch', ref, `file://${hub}`, at], { env: plain, stdio: 'ignore' });
     const r = spawnSync(process.execPath, [join(root, 'tests/support/ci-plan.mjs')], { cwd: at, env: { ...plain, ...env }, encoding: 'utf8' });
     assert.equal(r.status, 0, r.stderr);
-    const [, heavy] = r.stdout.match(/^heavy=(true|false)\n$/);
-    return { heavy: heavy === 'true', why: r.stderr };
+    const [, heavy, webkit] = r.stdout.match(/^heavy=(true|false)\nwebkit=(.*)\n$/);
+    return { heavy: heavy === 'true', webkit, why: r.stderr };
   };
   return { git, commit, ask, main: tested => ask('main', { GITHUB_EVENT_NAME: 'push', GITHUB_REF: 'refs/heads/main', TESTED: tested && `tested-${tested}` }) };
 }
@@ -55,6 +55,7 @@ test('a pull request is judged by all it changes, whatever main did meanwhile', 
   const code = pull('code', () => { commit('src/a.ts'); commit('README.md'); });
   assert.equal(code.heavy, true);
   assert.match(code.why, /src\/a\.ts changed/);
+  assert.equal(code.webkit, WEBKIT.join(' '));
   assert.equal(pull('moved', () => { git('mv', 'src/a.ts', 'docs/a.ts'); git('commit', '-qm', 'x'); }).heavy, true, 'the file it was before counts too');
   assert.equal(ask('main', { GITHUB_EVENT_NAME: 'pull_request', GITHUB_REF: 'refs/pull/1/merge' }).heavy, true, "not a merge commit, so it isn't known what changed");
 });
@@ -63,6 +64,7 @@ test('a push to main is compared with the last commit that passed, not with the 
   const { git, commit, main } = project(t), passed = commit('src/a.ts');
   commit('docs/a.md');
   assert.equal(main(passed).heavy, false);
+  assert.equal(main(passed).webkit, '', 'every spec');
   commit('src/a.ts'); // its run failed, was replaced while it waited, or never started
   for (let i = 0; i < 3; i++) commit('docs/a.md'); // and is further back than the checkout goes
   const late = main(passed);
@@ -78,14 +80,21 @@ test('a push to main is compared with the last commit that passed, not with the 
 test("everything runs when it isn't known what changed, when the same commit is run again, and for a release", t => {
   const { commit, ask, main } = project(t), passed = commit('src/a.ts'), head = commit('docs/a.md');
   for (const env of [{ GITHUB_EVENT_NAME: 'push', GITHUB_REF: 'refs/tags/v1.0.0' }, { GITHUB_EVENT_NAME: 'workflow_dispatch', GITHUB_REF: 'refs/heads/main' }, {}]) {
-    assert.equal(ask('main', { GITHUB_EVENT_NAME: '', GITHUB_REF: '', ...env, TESTED: `tested-${passed}` }).heavy, true);
+    const { heavy, webkit } = ask('main', { GITHUB_EVENT_NAME: '', GITHUB_REF: '', ...env, TESTED: `tested-${passed}` });
+    assert.deepEqual({ heavy, webkit }, { heavy: true, webkit: '' });
   }
   assert.match(main().why, /no commit of main is known to have passed/);
   for (const tested of [undefined, 'main', '0'.repeat(40), `${passed} --help`, head]) assert.equal(main(tested).heavy, true, tested);
 });
 
+test("WebKit's specs on a pull request are all there, and name no other", () => {
+  const specs = readdirSync(join(root, 'tests/e2e')).filter(f => f.endsWith('.spec.mjs'));
+  assert.deepEqual(WEBKIT.filter(f => !specs.includes(f)), [], "renamed or removed: change WEBKIT in tests/support/ci-plan.mjs");
+  assert.deepEqual(specs.filter(f => WEBKIT.some(w => new RegExp(w, 'i').test(join('/tests/e2e', f)))).sort(), [...WEBKIT].sort()); // as Playwright reads them
+});
+
 // ci.yml by its indentation, since no YAML parser is installed: each job's lines
-test('the workflow skips only the heavy jobs, and only on a clear no', () => {
+test('the workflow skips only the heavy jobs, only on a clear no, and splits the browser tests without a gap', () => {
   const [, ...parts] = readFileSync(join(root, '.github/workflows/ci.yml'), 'utf8').split('\njobs:\n')[1].split(/^ {2}([\w-]+):$/m);
   const jobs = Object.fromEntries(parts.flatMap((p, i) => (i % 2 ? [] : [[p, parts[i + 1]]]))), when = job => jobs[job].match(/^ {4}if: (.*)$/m)?.[1];
   assert.deepEqual(Object.keys(jobs), ['changes', 'lint-and-test', 'browser-tests', 'secrets', 'mac-app', 'pictures', 'tested']);
@@ -95,4 +104,9 @@ test('the workflow skips only the heavy jobs, and only on a clear no', () => {
   // a commit counts as passed only once both have, and only on main
   assert.match(jobs.tested, /^ {4}needs: \[browser-tests, mac-app\]$/m);
   assert.equal(when('tested'), "github.event_name == 'push' && github.ref == 'refs/heads/main'");
+
+  const browser = jobs['browser-tests'];
+  assert.match(browser, /^ {8}browser: \[chromium, webkit\]$/m);
+  const shards = browser.match(/^ {8}part: \[(.*)\]$/m)[1].split(', ').map(Number), of = Number(browser.match(/--shard=\$\{\{ matrix\.part \}\}\/(\d+) /)[1]);
+  assert.deepEqual(shards, Array.from({ length: of }, (_, i) => i + 1));
 });

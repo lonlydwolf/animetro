@@ -22,6 +22,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       heavy: ${{ steps.plan.outputs.heavy }}
+      webkit: ${{ steps.plan.outputs.webkit }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -62,10 +63,16 @@ jobs:
           retention-days: 7
 
   # Chromium and WebKit against the fixtures in tests/support: no service is asked anything (see AGENTS.md).
+  # Four runners share them. On a pull request WebKit gets the specs in tests/support/ci-plan.mjs, otherwise all of them.
   browser-tests:
     name: Browser tests (offline)
     needs: changes
     if: needs.changes.outputs.heavy != 'false'
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit]
+        part: [1, 2]
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -75,13 +82,22 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm run test:setup -- --with-deps # the pinned browsers, and the system libraries they need
-      - run: npm run test:e2e
+      - name: Name the pinned browser
+        id: pinned
+        run: |
+          version=$(node -p "require('./package-lock.json').packages['node_modules/@playwright/test'].version")
+          echo "key=playwright-$ImageOS-${{ matrix.browser }}-$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .playwright
+          key: ${{ steps.pinned.outputs.key }}
+      - run: npm run test:setup -- --with-deps ${{ matrix.browser }} # downloads it if it wasn't cached, and installs the system libraries it needs
+      - run: npm run test:e2e -- --project=${{ matrix.browser }} --shard=${{ matrix.part }}/2 ${{ matrix.browser == 'webkit' && needs.changes.outputs.webkit || '' }}
       - name: Keep what a failure left (pictures, traces, logs, summary.json)
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: browser-results
+          name: browser-results-${{ matrix.browser }}-${{ matrix.part }}
           path: build/test-results/
           retention-days: 7
 

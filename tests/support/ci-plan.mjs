@@ -1,7 +1,24 @@
-// What CI runs for a change (.github/workflows/ci.yml): whether the browser, Mac app and picture jobs are needed.
-// tests/harness/ci-plan.test.mjs holds it to that. Only Node's own modules here: CI runs it before npm ci.
+// What CI runs for a change (.github/workflows/ci.yml): whether the browser, Mac app and picture jobs are needed, and
+// which specs WebKit gets on a pull request. tests/harness/ci-plan.test.mjs holds it to that. Only Node's own modules
+// here: CI runs it before npm ci.
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
+
+/**
+ * WebKit's part on a pull request; main and releases run every spec in both browsers. Layout, logging in, and what has
+ * differed between the browsers before. The other specs are mostly about what is saved and counted, which is the same
+ * code in both.
+ */
+export const WEBKIT = [
+  // layout: every page and the long album, from a phone's width up
+  'pages.spec.mjs', 'kodama.spec.mjs', 'kodama-picker.spec.mjs', 'placeholders.spec.mjs', 'home.spec.mjs',
+  'login.spec.mjs', 'pass.spec.mjs', // logging in, on My pass
+  'departure.spec.mjs', // Tab reaches buttons only with Option held
+  'notice.spec.mjs', // one tab sees what another stored a moment later
+  'share.spec.mjs', // drawing and saving pictures
+  'jingles.spec.mjs', // sound
+  'guard.spec.mjs', // its own ways around the proxy
+];
 
 // What the app, its tests and its packaging never read. Anything else might matter, also a file nobody has thought of
 // yet. CHANGELOG.md isn't here: macos/package.sh reads it.
@@ -35,9 +52,9 @@ export function why(env) {
   } catch (e) { return `it isn't known what changed (${e.message.split('\n')[0]})`; }
 }
 
-// CI asks: the answer as a line for $GITHUB_OUTPUT, and the reason in the log.
+// CI asks: the answer as lines for $GITHUB_OUTPUT, and the reason in the log.
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const reason = why(process.env);
   console.error(reason ? `The browser, Mac app and picture jobs run: ${reason}.` : 'The browser, Mac app and picture jobs are skipped: only documents changed.');
-  console.log(`heavy=${!!reason}`);
+  console.log(`heavy=${!!reason}\nwebkit=${process.env.GITHUB_EVENT_NAME === 'pull_request' ? WEBKIT.join(' ') : ''}`);
 }
