@@ -374,6 +374,13 @@ test('what you asked for is never a notice: Check list, and the look at your lis
   await expect(notice(page)).toHaveCount(0);
 });
 
+test('an 18+ show Home\'s own lists found out about is not named while 18+ is off', async ({ signIn, world, guard }) => {
+  Object.assign(world.accounts.rider.entries.get(ID.adult), { status: 'CURRENT', progress: 1 });
+  const { page } = await reopened({ signIn, guard }, '/index.html', left([ID.adult, { progress: 2 }, { status: 'CURRENT', progress: 1 }]));
+  await expect(notice(page)).toContainText('A change to one of your shows Not saved: AniList still has Watching, ep 1, not episode 2.');
+  await expect(page.locator('body')).not.toContainText('Midnight Coach');
+});
+
 test('a name this tab has is used; an 18+ one isn\'t while 18+ is off', async ({ signIn, world, guard }) => {
   const page = await signIn('rider', spent([ID.lantern2, { status: 'PLANNING' }, null], [ID.adult, { status: 'PAUSED' }, null]));
   world.accounts.rider.entries.delete(ID.adult);
