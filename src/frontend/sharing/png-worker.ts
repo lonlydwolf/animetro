@@ -3,8 +3,9 @@
 // it is loaded as a plain script.
 addEventListener('message', (e: MessageEvent<ImageBitmap>) => {
   void (async () => {
-    const card = new OffscreenCanvas(e.data.width, e.data.height);
-    card.getContext('2d')?.drawImage(e.data, 0, 0);
+    const card = new OffscreenCanvas(e.data.width, e.data.height), g = card.getContext('2d');
+    if (!g) return null; // it would be an empty picture
+    g.drawImage(e.data, 0, 0);
     return card.convertToBlob({ type: 'image/png' });
   })().catch(() => null).then(png => postMessage(png));
 });
