@@ -2,6 +2,7 @@
 // grouped by the year you arrived. Everything comes from your AniList list entries (COMPLETED and REPEATING);
 // nothing is stored. Pure logic (no DOM, no network), so it runs in plain Node (tests/backend/history/stubs.test.mjs).
 import type { FuzzyDate, Media, MediaList, ScoreFormat } from '../integrations/anilist/types.js';
+import { finalCount, type Counted } from '../integrations/anilist/media.js';
 import { scale } from '../library/scale.js'; // the file, not the feature's index.js, which loads the login's start-up
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -26,12 +27,12 @@ export function journeyDays(from: Day | null | undefined, to: Day | null | undef
   return days >= 1 ? days : null;
 }
 
-// What you logged counts even past AniList's total, which can be out of date.
-const ridden = (media: Pick<Media, 'episodes'> | null | undefined, progress?: number | null): number | null => Math.max(media?.episodes || 0, progress || 0) || null;
+// What you logged counts even past AniList's total, and a total the show has aired past doesn't count.
+const ridden = (media: Counted | null | undefined, progress?: number | null): number | null => Math.max(finalCount(media) ?? 0, progress || 0) || null;
 
 // Where the ride starts and ends. A movie or a one-episode show has no "episode 1 to 1": it runs from the
 // opening to the end credits.
-type Show = Pick<Media, 'episodes' | 'format' | 'duration'>;
+type Show = Counted & Pick<Media, 'format' | 'duration'>;
 export interface Route { origin: string; terminus: string; stops: number | null; single: boolean }
 export function route(media: Show | null | undefined, progress?: number | null): Route {
   const n = ridden(media, progress);
