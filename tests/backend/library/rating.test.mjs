@@ -41,6 +41,12 @@ const rider = Object.freeze({ riderId: 101, canWrite: true, account: 't:rider' }
 const other = Object.freeze({ riderId: 102, canWrite: true, account: 't:other' });
 const loggedOut = undefined;
 
+test("unscored: a kept profile that is not who AniList says you are gives no shows to score", async () => {
+  answer({ Viewer: { id: 101 }, list: { lists: [{ entries: [show(1)] }] } });
+  await assert.rejects(unscored(102, { identity: () => other }), /wrong AniList account/);
+  assert.equal((await unscored(101, { identity: () => rider })).shows.length, 1);
+});
+
 test('saveScore sends that one score and nothing else', async () => {
   answer({ SaveMediaListEntry: { id: 9, score: 7 } });
   await saveScore(21, 7, rider, { identity: () => rider });

@@ -368,7 +368,7 @@ test('Rapid rating\'s list settles the scores it shows, as you; one asked as som
   clock = 3 * 60_000;
   const page = store();
   al.viewer = 102; // the token is someone else's now
-  await unscored(101, { changes: page, now: () => Date.now() + clock, identity: () => A });
+  await assert.rejects(unscored(101, { changes: page, now: () => Date.now() + clock, identity: () => A }), /wrong AniList account/); // nor is A's list there to score
   assert.equal(page.list(A).length, 3);
   al.viewer = 101;
   const heard = [];

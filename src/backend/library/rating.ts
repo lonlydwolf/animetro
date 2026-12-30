@@ -29,6 +29,8 @@ export async function unscored<E extends Unscored = Unscored>(riderId: number, {
     list: MediaListCollection(userId:$u,type:ANIME,status_in:[COMPLETED,REPEATING]){ lists{ entries{ score updatedAt completedAt{year month day}
       media{ id title{english romaji} format status seasonYear episodes nextAiringEpisode{episode} averageScore genres isAdult coverImage{extraLarge large color} } } } } }`,
   { u: riderId }, { fresh: true });
+  // The rider comes from the kept profile, the score goes out as Viewer: never score from someone else's list.
+  if (as?.canWrite && d.Viewer.id !== undefined && d.Viewer.id !== riderId) throw new Error('This page has the wrong AniList account. Disconnect on My pass, then log in again.');
   const entries = d.list.lists.flatMap(l => l.entries);
   meet(entries.map(e => e.media));
   // settles only as the account it was asked as, still signed in when it answered
