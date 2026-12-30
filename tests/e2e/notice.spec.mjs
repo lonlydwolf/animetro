@@ -170,9 +170,9 @@ const total = guard => guard.requests('anilist').length;
 // Opens `path` and counts what AniList is asked: once with nothing open, then with `changes` left from an earlier visit.
 async function reopened({ signIn, guard }, path, changes) {
   const page = await open(await signIn('rider'), path), plain = total(guard);
-  // another page first, so the changes are there before `path` loads
+  // another page first, so the changes are there before `path` loads, and with no profile kept, so both ask the same
   await page.goto('/packs/shadow-play/favicon.svg');
-  await page.evaluate(x => { sessionStorage.clear(); for (const [k, v] of Object.entries(x)) localStorage.setItem(k, v); }, changes);
+  await page.evaluate(x => { sessionStorage.clear(); localStorage.removeItem('animetro.me'); for (const [k, v] of Object.entries(x)) localStorage.setItem(k, v); }, changes);
   const before = total(guard);
   await open(page, path);
   return { page, plain, asked: () => total(guard) - before };

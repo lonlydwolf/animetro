@@ -10,6 +10,7 @@ All notable changes to Animetro. The format follows [Keep a Changelog](https://k
 ### Changed
 - Watch orders load in fewer steps, which you notice most with a long series: twelve seasons in a row now take 7 questions to AniList for the line, not 12.
 - Animetro remembers from page to page, and between tabs, how many requests AniList still allows, so it runs into AniList's limit less often. It waits until AniList takes requests again, never longer than about a minute at a time.
+- After a break, Home shows your shows sooner: a new visit no longer waits for AniList to say who you are first. For that, Animetro keeps a copy of your profile in this browser, and asks for it again behind the page. It's deleted when you disconnect, when your login expires or when another account signs in, and isn't used after 30 days.
 
 ### Removed
 - **Backup sync to Simkl**, paused since 1.4.0, is gone for good, with its page and its card on My pass. If you used it, Animetro removes the Simkl client ID and login it kept in this browser the next time you open it. Nothing is sent to Simkl and what's already there stays, so the login itself stays valid at Simkl until it runs out.

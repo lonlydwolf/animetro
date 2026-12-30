@@ -319,7 +319,7 @@ function connect(): void {
           <form id="uname"><input name="name" placeholder="AniList username" required><button class="btn ghost">Look up</button></form>
         </div>
       </div>
-      <p class="hint" style="margin-top:24px">Only your login token or username is saved, in this browser, and for up to 7 days any list change AniList never confirmed, so it can be checked. Everything else is fetched live from AniList.</p>
+      <p class="hint" style="margin-top:24px">Only your login token or username and a copy of your profile are saved, in this browser, and for up to 7 days any list change AniList never confirmed, so it can be checked. The copy is deleted when you disconnect, when your login expires or when another account signs in, and isn't used 30 days after it was fetched. Everything else is fetched live from AniList.</p>
     </section>`;
   const oauth = $maybe<HTMLFormElement>('#oauth');
   if (oauth) oauth.onsubmit = e => { e.preventDefault(); setClientId(input(oauth, 'client').value); location.href = loginUrl(); };
