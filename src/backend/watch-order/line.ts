@@ -5,9 +5,10 @@ import { gql } from '../integrations/anilist/gql.js';
 import { rankSearch } from './rank.js';
 import { crawl, classify, service, type Service, type Stop } from './order.js';
 
+// Each show's relations, and theirs: crawl() then knows two steps ahead what to ask for.
 const FIELDS = `id title{english romaji} format status episodes duration season seasonYear startDate{year month day}
   averageScore popularity isAdult tags{name} coverImage{large color} bannerImage nextAiringEpisode{episode timeUntilAiring}
-  relations{edges{relationType(version:2) node{id type}}}`;
+  relations{edges{relationType(version:2) node{id type relations{edges{relationType(version:2) node{id type}}}}}}`;
 
 /** A stop on the line, with its train service worked out. */
 export type LineStop = Stop & { svc: Service };

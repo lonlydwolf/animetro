@@ -317,6 +317,64 @@ test('crawl is not capped when the franchise fits exactly, or just under', async
   assert.ok(over.capped, 'one stop over the cap is cut off and flagged');
 });
 
+// What AniList answers with: each show's relations, and with `hops` 2 their relations too, as line.ts asks.
+const answers = (graph, hops) => {
+  const near = (m, n) => ({ ...m, relations: { edges: m.relations.edges.map(e => { const far = graph.get(e.node.id); return { ...e, node: { ...e.node, ...(n > 1 && { relations: far ? near(far, n - 1).relations : { edges: [] } }) } }; }) } });
+  return ids => ids.map(id => graph.get(id)).filter(m => m && !m.hidden).map(m => near(m, hops));
+};
+// The same line, one step at a time and two: [the crawl as classify() and the page see it, rounds, ids asked for]
+async function both(graph, root) {
+  return Promise.all([1, 2].map(async hops => {
+    const asked = [], give = answers(graph, hops);
+    const g = await crawl(root, async ids => { asked.push(ids); return give(ids); });
+    return { line: { media: [...g.media.keys()], missing: [...g.media].filter(([, m]) => !m).map(([id]) => id), want: [...g.want], expanded: [...g.expanded], capped: g.capped }, rounds: asked.length, asked: asked.flat() };
+  }));
+}
+
+test('a long series takes about half the rounds, and never asks for a show twice', async () => {
+  const graph = new Map(Array.from({ length: 12 }, (_, i) => [i + 1, m(i + 1, 'TV', 2000 + i, { ...(i && { PREQUEL: [i] }), ...(i < 11 && { SEQUEL: [i + 2] }) })]));
+  for (const [root, rounds] of [[1, [12, 7]], [6, [7, 4]], [12, [12, 7]]]) {
+    const [one, two] = await both(graph, root);
+    assert.deepEqual(two.line, one.line);
+    assert.deepEqual([one.rounds, two.rounds], rounds, `from ${root}`);
+    assert.equal(new Set(two.asked).size, two.asked.length);
+  }
+});
+
+test('looking two steps ahead finds the same line: shows AniList leaves out, transfers, other media and loops', async () => {
+  const KINDS = ['SEQUEL', 'PREQUEL', 'SIDE_STORY', 'PARENT', 'SUMMARY', 'SPIN_OFF', 'ALTERNATIVE', 'CHARACTER', 'OTHER'];
+  let seed = 7; // the same "random" families on every run
+  const pick = n => { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor(seed / 65536) % n; };
+  let fewer = 0, hidden = 0;
+  for (let family = 0; family < 300; family++) {
+    const size = 2 + pick(25), graph = new Map();
+    for (let id = 1; id <= size; id++) {
+      const x = m(id, 'TV', 2000 + id);
+      x.relations = { edges: Array.from({ length: 1 + pick(3) }, () => ({ relationType: KINDS[pick(KINDS.length)], node: { id: 1 + pick(size), type: pick(8) ? 'ANIME' : 'MANGA' } })) };
+      if (id > 1 && !pick(6)) x.hidden = true; // AniList names it in a relation, but never returns it
+      graph.set(id, x);
+    }
+    const [one, two] = await both(graph, 1);
+    assert.deepEqual(two.line, one.line, `family ${family}`);
+    assert.ok(two.rounds <= one.rounds, `family ${family}: ${two.rounds} rounds, not ${one.rounds}`);
+    if (two.rounds < one.rounds) fewer++;
+    if (one.line.missing.length) hidden++;
+  }
+  assert.ok(fewer > 50 && hidden > 50, `the families have to be worth it: ${fewer} with fewer rounds, ${hidden} with a show left out`);
+});
+
+test('a franchise past the cap is cut at the same stops, two steps at a time', async () => {
+  const graph = new Map([[1, m(1, 'TV', 2000, { SIDE_STORY: Array.from({ length: 30 }, (_, i) => 2 + i) })]]);
+  for (let i = 0; i < 30; i++) {
+    graph.set(2 + i, m(2 + i, 'OVA', 2001, { PARENT: [1], SEQUEL: Array.from({ length: 5 }, (_, j) => 100 + i * 5 + j) }));
+    for (let j = 0; j < 5; j++) graph.set(100 + i * 5 + j, m(100 + i * 5 + j, 'OVA', 2002, { PREQUEL: [2 + i] }));
+  }
+  const [one, two] = await both(graph, 1);
+  assert.deepEqual([one.line.media.length, one.line.capped], [MAX_STOPS, true]);
+  assert.deepEqual(two.line, one.line);
+  assert.ok(two.asked.length <= MAX_STOPS);
+});
+
 test('a TV entry whose popularity AniList sends as null can still anchor the line, as 0 popularity', () => {
   // the TV series' popularity is null; the movie is more popular but isn't TV, so the series stays the anchor
   const tv = { ...m(1, 'TV', 2020, { SEQUEL: [2] }), popularity: null };

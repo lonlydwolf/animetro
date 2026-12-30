@@ -3,6 +3,8 @@
 import '../../setup.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { LINE_QUERY, PROBES } from '../../live/probes.mjs';
+import { refusal } from '../../support/recordings.mjs';
 import { suggestSeries, findSeries, getLine } from '../../../web/js/backend/watch-order/index.js';
 
 const asked = [];
@@ -53,6 +55,8 @@ test('getLine: crawls from the show, sorts stops from transfers, and gives each 
   assert.equal(line.capped, false);
   assert.ok(found.length && found.at(-1) >= 2, 'found() heard the count');
   assert.match(asked.at(-1).query, /media\(id_in:\$ids,type:ANIME\)/);
+  assert.equal(asked.at(-1).query, LINE_QUERY, 'what test:live asks AniList is what the line page asks');
+  assert.equal(refusal({ service: 'anilist', ...PROBES.anilist.find(p => p.name === 'relations') }), null, 'and it may be asked');
   const withAdult = await getLine(1, { adult: () => true });
   assert.ok(withAdult.stops.some(s => s.id === 4), 'the 18+ side story shows only with 18+ on');
 });

@@ -31,41 +31,49 @@ const dateKey = (m: Pick<Media, 'startDate'>): number => {
 export const byDate = (a: Pick<Media, 'id' | 'startDate'>, b: Pick<Media, 'id' | 'startDate'>): number => dateKey(a) - dateKey(b) || a.id - b.id;
 
 // ---- crawl ---------------------------------------------------------------
-export async function crawl(rootId: number, fetchMany: (ids: number[]) => Promise<Stop[]>, onProgress: (found: number) => void = () => {}): Promise<Graph & { capped: boolean }> {
-  const media = new Map<number, Stop | null>(); // id -> media (null if AniList didn't return it)
-  const want = new Map([[rootId, true]]); // id -> should we walk its relations?
-  const expanded = new Set<number>();
-  const expand = () => {
-    for (let changed = true; changed;) {
-      changed = false;
-      for (const [id, follow] of [...want]) {
-        const m = media.get(id);
-        if (!follow || !m || expanded.has(id)) continue;
-        expanded.add(id);
-        changed = true;
-        for (const e of relations(m)) {
-          if (e.node.type !== 'ANIME') continue;
-          if (FOLLOW.has(e.relationType)) want.set(e.node.id, true);
-          else if (LEAF.has(e.relationType) && !want.has(e.node.id)) want.set(e.node.id, false);
-        }
+// The shows to have, walking from the root through what `at` knows of each show's relations: id -> should we walk its
+// relations?, in the order they are found, and the shows that were walked.
+function walk(rootId: number, at: (id: number) => Pick<Media, 'relations'> | null | undefined): Pick<Graph, 'want' | 'expanded'> {
+  const want = new Map([[rootId, true]]), expanded = new Set<number>();
+  for (let changed = true; changed;) {
+    changed = false;
+    for (const [id, follow] of [...want]) {
+      const m = at(id);
+      if (!follow || !m || expanded.has(id)) continue;
+      expanded.add(id);
+      changed = true;
+      for (const e of relations(m)) {
+        if (e.node.type !== 'ANIME') continue;
+        if (FOLLOW.has(e.relationType)) want.set(e.node.id, true);
+        else if (LEAF.has(e.relationType) && !want.has(e.node.id)) want.set(e.node.id, false);
       }
     }
-  };
-  let capped = false;
+  }
+  return { want, expanded };
+}
+// Every answer also has its shows' neighbours with relations of their own (line.ts asks for both), so each round asks for
+// the shows two steps on, and a long series takes about half the rounds. Those neighbours only say what to ask for next:
+// the line itself is what is reached through the shows AniList returned, so one it leaves out ends its branch as ever.
+export async function crawl(rootId: number, fetchMany: (ids: number[]) => Promise<Stop[]>, onProgress: (found: number) => void = () => {}): Promise<Graph & { capped: boolean }> {
+  const media = new Map<number, Stop | null>(); // id -> media (null if AniList didn't return it)
+  const ahead = new Map<number, Media>(); // neighbours of those, with their relations
   for (;;) {
-    const pending = [...want.keys()].filter(id => !media.has(id));
-    if (!pending.length) break;
+    const { want } = walk(rootId, id => (media.has(id) ? media.get(id) : ahead.get(id)));
     // never fetch past the cap: each batch is limited to the room that's left
-    const room = MAX_STOPS - media.size;
-    if (room <= 0) { capped = true; break; }
-    const todo = pending.slice(0, Math.min(BATCH, room));
+    const todo = [...want.keys()].filter(id => !media.has(id)).slice(0, Math.min(BATCH, MAX_STOPS - media.size));
+    if (!todo.length) break;
     const found = await fetchMany(todo);
     todo.forEach(id => media.set(id, null));
-    found.forEach(m => media.set(m.id, m));
+    for (const m of found) {
+      media.set(m.id, m);
+      for (const { node } of relations(m)) if (node.relations) ahead.set(node.id, node);
+    }
     onProgress([...media.values()].filter(Boolean).length);
-    expand();
   }
-  return { media, want, expanded, capped };
+  const { want, expanded } = walk(rootId, id => media.get(id));
+  // in the order the walk finds them, without any asked for too soon (only a show AniList left out leads there)
+  const line = new Map([...want.keys()].filter(id => media.has(id)).map(id => [id, media.get(id) ?? null]));
+  return { media: line, want, expanded, capped: line.size < want.size };
 }
 
 // ---- figure out what each stop is ---------------------------------------
