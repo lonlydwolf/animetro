@@ -11,9 +11,11 @@ import { addSignalTower, TOWER } from '../tests/support/watch-order.mjs';
 
 const { webs, delay } = JSON.parse(process.env.ANIMETRO_MEASURE);
 const CHAIN = 9950, PARTS = 12; // a long series: twelve seasons, each the sequel of the one before
+// page: [where, what it says once AniList's answers are on it]
 const PAGES = {
-  Home: 'index.html', 'My map': 'map.html', Tickets: 'tickets.html', Quiz: 'quiz.html', 'For you': 'foryou.html', History: 'history.html', 'Rapid rating': 'rate.html', Explore: 'explore.html',
-  'A show': `anime.html?id=${ID.lantern}`, 'Line: 8 shows': `line.html?id=${ID.lantern}`, 'Line: 15 shows, wide': `line.html?id=${TOWER.tower}`, 'Line: 12 seasons in a row': `line.html?id=${CHAIN}`,
+  Home: ['index.html', 'ready to watch'], 'My map': ['map.html', 'stations ridden'], Tickets: ['tickets.html', 'stubs collected'], Quiz: ['quiz.html', 'shows on the line'],
+  'For you': ['foryou.html', 'your taste line'], History: ['history.html', 'ride calendar'], 'Rapid rating': ['rate.html', '\\d to rate'], Explore: ['explore.html', 'Grand Circle Line'], 'A show': [`anime.html?id=${ID.lantern}`, 'Ep \\d+ / 12'],
+  'Line: 8 shows': [`line.html?id=${ID.lantern}`, 'ride time'], 'Line: 15 shows, wide': [`line.html?id=${TOWER.tower}`, 'ride time'], 'Line: 12 seasons in a row': [`line.html?id=${CHAIN}`, 'ride time'],
 };
 
 class Slow extends World {
@@ -40,9 +42,9 @@ class Slow extends World {
     return reply;
   }
 }
-const shown = () => {
+const shown = text => {
   const visible = e => e.getClientRects().length > 0, main = document.querySelector('main');
-  return document.readyState === 'complete' && !!main?.innerText.trim() && ![...document.querySelectorAll('.loading, .skeleton')].some(visible);
+  return document.readyState === 'complete' && new RegExp(text, 'i').test(main?.innerText) && ![...document.querySelectorAll('.loading, main .empty')].some(visible);
 };
 
 const browser = await chromium.launch({ args: ['--disable-quic', '--force-webrtc-ip-handling-policy', '--webrtc-ip-handling-policy=disable_non_proxied_udp', '--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1', '--ignore-certificate-errors'] });
@@ -56,11 +58,11 @@ async function visit(half, account) {
     return context;
   };
   const round = async (page, title) => {
-    for (const [name, path] of Object.entries(PAGES)) {
+    for (const [name, [path, text]] of Object.entries(PAGES)) {
       world.asked = [];
       const start = performance.now();
       await page.goto(`${guard.origin}/${path}`, { waitUntil: 'commit' });
-      await page.waitForFunction(shown, null, { polling: 20 });
+      await page.waitForFunction(shown, text, { polling: 20 }).catch(() => { throw new Error(`${half}, ${title}: ${name} never said "${text}"`); });
       const ms = Math.round(performance.now() - start);
       world.last = Math.max(world.last, performance.now() - 100);
       await world.quiet(); // what it still asks once something is there

@@ -16,7 +16,7 @@ Opens the pages as two accounts: with nothing kept, again in the same tab, and a
 let o;
 try { o = parseArgs({ options: { base: { type: 'string' }, delay: { type: 'string', default: '300' }, help: { type: 'boolean', short: 'h' } } }).values; } catch (e) { console.error(`${e.message}\n\n${HELP}`); process.exit(2); }
 if (o.help) { console.log(HELP); process.exit(0); }
-if (!/^\d{1,4}$/.test(o.delay)) { console.error(`--delay is a number of milliseconds, up to 9999\n\n${HELP}`); process.exit(2); }
+if (!/^\d{1,3}$/.test(o.delay)) { console.error(`--delay is a number of milliseconds, up to 999\n\n${HELP}`); process.exit(2); }
 const commit = branchBase(repo, o.base), head = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: repo, encoding: 'utf8' }).trim();
 
 const run = new Run('measure', process.argv.slice(2));
