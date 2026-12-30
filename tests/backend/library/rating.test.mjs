@@ -45,6 +45,8 @@ test("unscored: a kept profile that is not who AniList says you are gives no sho
   answer({ Viewer: { id: 101 }, list: { lists: [{ entries: [show(1)] }] } });
   await assert.rejects(unscored(102, { identity: () => other }), /wrong AniList account/);
   assert.equal((await unscored(101, { identity: () => rider })).shows.length, 1);
+  answer({ Viewer: { mediaListOptions: { scoreFormat: 'POINT_5' } }, list: { lists: [{ entries: [show(1)] }] } });
+  await assert.rejects(unscored(101, { identity: () => rider }), /wrong AniList account/, 'nor does an answer that does not say who you are');
 });
 
 test('saveScore sends that one score and nothing else', async () => {
