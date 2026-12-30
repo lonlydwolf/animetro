@@ -82,6 +82,24 @@ test('where the last check cannot be kept, there is no quiet check, but one aske
     asked = [];
   }
 });
+test('a slow check does not overwrite what a later one found', async () => {
+  let release14;
+  answer = () => new Promise(r => { release14 = () => r(Response.json(release('1.4.0'))); });
+  const slow = quietly();
+  answer = async () => Response.json(release('1.5.0'));
+  await checkNow('1.4.0');
+  release14();
+  assert.equal((await slow).version, '1.5.0');
+  assert.equal(knownUpdate('1.4.0').version, '1.5.0');
+});
+test('notes too long to keep are left out, not the version and the time', async () => {
+  localStorage.setItem = (k, v) => { if (v.length > 100) throw new Error('full'); kept.set(k, v); };
+  assert.match((await quietly()).notes, /Night trains/);
+  assert.deepEqual(knownUpdate('1.4.0'), { version: '1.5.0', notes: '' });
+  mock.timers.tick(2 * HOUR);
+  await quietly();
+  assert.equal(asked.length, 1);
+});
 test('a clock set back a little does not make it ask again', async () => {
   await quietly();
   mock.timers.setTime(NOW - 60_000);

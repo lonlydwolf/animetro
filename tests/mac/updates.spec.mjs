@@ -3,6 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { session } from './session.mjs';
+import { ID } from '../support/catalog.mjs';
 import { release, VERSION } from '../support/services/github.mjs';
 
 const NEXT = '9.8.7', asks = d => d.guard.requests('github').length;
@@ -28,7 +29,7 @@ test('a newer version shows a badge on every page after one quiet question', asy
   assert.equal(await count(d, '.update-notes a, .update-notes b'), 0);
   assert.doesNotMatch(await d.js("return document.querySelector('.update-notes').innerText"), /Install|Download the image/);
   await d.click('.update-dialog button', { text: 'Copy' });
-  await d.wait({ selector: '.update-dialog [data-copy]', text: 'Copied' });
+  await d.wait({ selector: '.update-dialog [data-brew]', text: 'Copied' });
   assert.deepEqual(await d.js('return window.__test.clipboard'), [{ type: 'text/plain', text: 'brew upgrade --cask animetro' }]);
   await d.click('.update-dialog button', { text: 'Not now' });
   await d.wait({ selector: DIALOG, gone: true });
@@ -97,16 +98,62 @@ test('asked on About and My pass: up to date, or that it failed; the quiet check
   assert.equal(await count(d, `${BADGE}, ${DIALOG}`), 0);
 });
 
-test('a quiet check that fails is silent, is not repeated on the next page, and holds nothing up', async t => {
-  const d = await session(t), held = d.world.hold('github', { before: true });
+test('a quiet check that fails says nothing, and the next page does not ask again', async t => {
+  const d = await session(t);
+  d.world.offline('github');
+  await d.open('about.html', { as: 'guest' });
+  await settle();
+  const before = asks(d); // macOS itself may repeat a request whose connection dropped
+  assert.ok(before > 0);
+  assert.equal(await count(d, `${BADGE}, .toast, dialog`), 0);
+  assert.deepEqual(d.events.filter(e => e.event === 'console' && e.type === 'page error'), []);
+  await d.open('pass.html');
+  await settle();
+  assert.equal(asks(d), before);
+});
+
+test('no page waits for the quiet check, and leaving before it answers is fine', async t => {
+  const d = await session(t), held = d.world.hold('github');
   await d.open('about.html', { as: 'guest' }); // ready although GitHub hasn't answered
   await held.arrived();
   await d.open('pass.html');
   await d.wait({ selector: CHECK });
-  d.world.offline('github');
   held.release();
   await settle();
-  assert.equal(await count(d, `${BADGE}, .toast`), 0);
   assert.equal(held.count, 1);
-  assert.doesNotMatch(JSON.stringify(d.events.filter(e => e.event === 'console')), /update/i);
+  assert.equal(await count(d, `${BADGE}, .toast`), 0);
+});
+
+test('Copy gives the command on an anime page too, which has copy links of its own', async t => {
+  const d = await session(t);
+  d.world.release = release(NEXT);
+  await d.open(`anime.html?id=${ID.lantern}`, { as: 'rider' });
+  await d.click(BADGE);
+  await d.click('.update-dialog button', { text: 'Copy' });
+  await d.wait({ selector: '.update-dialog [data-brew]', text: 'Copied' });
+  await settle();
+  assert.deepEqual((await d.js('return window.__test.clipboard')).map(c => c.text), ['brew upgrade --cask animetro']);
+});
+
+test('the badge is up to date after Back, and shows the notes as they are now', async t => {
+  const d = await session(t);
+  d.world.release = release(NEXT);
+  await d.open('pass.html', { as: 'guest' });
+  await d.wait({ selector: BADGE });
+  await d.open('about.html');
+  d.world.release = release(NEXT, { body: 'Corrected notes' });
+  await d.click(CHECK);
+  await d.wait({ selector: '.update-notes', text: 'Corrected notes' });
+  await d.send('back');
+  await d.wait({ selector: '#updates' });
+  await d.click(BADGE);
+  await d.wait({ selector: '.update-notes', text: 'Corrected notes' });
+  await d.click('.update-dialog button', { text: 'Not now' });
+  await d.open('about.html');
+  d.world.release = release(VERSION);
+  await d.click(CHECK);
+  await d.wait({ selector: '.toast', text: "You're up to date" });
+  await d.send('back');
+  await d.wait({ selector: '#updates' });
+  await d.wait({ selector: BADGE, gone: true });
 });

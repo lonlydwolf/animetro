@@ -30,14 +30,20 @@ export function knownUpdate(current: string): Release | null {
   return canBeOutdated() && release && newer(release.version, current) ? release : null;
 }
 
+let started = 0, answered = 0; // this page's checks, in the order they were asked
+
 // Asks now, whenever the last check was. The newer release, or null when there is none; rejects when GitHub didn't
 // answer, or with nothing that can be read as a release. What an earlier check found then stays known.
 export async function checkNow(current: string): Promise<Release | null> {
   remember(HOUR, saved().release); // before it asks: a page opened meanwhile doesn't ask too, and one that fails isn't tried again at once
+  const mine = ++started;
   const release = readRelease(await latestRelease());
   if (!release) throw new Error("GitHub's answer isn't a release");
+  if (mine < answered) return knownUpdate(current); // one asked later has answered already, and knows better
+  answered = mine;
   const found = newer(release.version, current) ? release : null;
-  remember(DAY, found);
+  // without the notes if they don't fit: the version and the time matter more
+  if (!remember(DAY, found) && found) remember(DAY, { version: found.version, notes: '' });
   return found;
 }
 

@@ -11,25 +11,24 @@ const ARROW = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true
 // The badge, from what is known already; then the quiet check, which nothing waits for.
 export function watchUpdates(): void {
   if (!canBeOutdated()) return;
-  const before = knownUpdate(VERSION);
-  badge(before);
-  void checkQuietly(VERSION).then(() => {
-    const now = knownUpdate(VERSION);
-    if (now?.version !== before?.version) badge(now); // the same badge stays, and keeps the keyboard's focus
-  });
+  badge(knownUpdate(VERSION));
+  void checkQuietly(VERSION).then(found => badge(found ?? knownUpdate(VERSION)));
+  addEventListener('pageshow', e => { if (e.persisted) badge(knownUpdate(VERSION)); }); // Back: the page as it was left
 }
 
 function badge(release: Release | null): void {
-  $maybe('.update-badge')?.remove();
-  if (!release) return;
-  const b = document.createElement('button');
-  b.type = 'button';
-  b.className = 'mode-btn update-badge';
-  b.innerHTML = ARROW;
+  const old = $maybe<HTMLButtonElement>('.update-badge');
+  if (!release) { old?.remove(); return; }
+  const b = old ?? document.createElement('button'); // the same one stays, and keeps the keyboard's focus
+  if (!old) {
+    b.type = 'button';
+    b.className = 'mode-btn update-badge';
+    b.innerHTML = ARROW;
+    $('.top-end').prepend(b);
+  }
   b.title = `Update available: Animetro ${release.version}`;
   b.setAttribute('aria-label', b.title);
   b.onclick = () => show(release);
-  $('.top-end').prepend(b);
 }
 
 // Adds "Check for updates" to `el`. It always asks, and always says what came of it.
@@ -70,7 +69,7 @@ function show(release: Release): void {
       <p>Animetro ${release.version} is out. You have ${VERSION}.</p>
       <div class="update-notes" role="region" aria-label="What's new" tabindex="0"></div>
       <p>Download it and replace the app in Applications (<a href="${pageOf(release.version)}" target="_blank" rel="noopener">how to install</a>). If you use Homebrew, run this in Terminal instead. New versions get there within a day.</p>
-      <div class="update-brew"><code>${BREW}</code><button class="tag drop" type="button" data-copy>Copy</button></div>
+      <div class="update-brew"><code>${BREW}</code><button class="tag drop" type="button" data-brew>Copy</button></div>
       <div class="gate-actions"><button class="btn ghost" value="close">Not now</button><a class="btn" href="${dmgOf(release.version)}" target="_blank" rel="noopener">Download .dmg</a></div>
     </form>`;
   const notes = $('.update-notes', d);
@@ -83,7 +82,7 @@ function show(release: Release): void {
     list.append(line);
   }
   if (!notes.childElementCount) notes.remove();
-  const copy = $<HTMLButtonElement>('[data-copy]', d);
+  const copy = $<HTMLButtonElement>('[data-brew]', d); // not data-copy, which an anime page listens for
   // said on the button: a toast would be behind the dialog
   const said = (what: string) => { copy.textContent = what; };
   copy.setAttribute('aria-live', 'polite');
