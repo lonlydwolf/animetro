@@ -124,7 +124,8 @@ export interface StoreDeps { storage?: () => Storage; now?: () => number; random
 export const TABS = 'animetro.unconfirmed.settled';
 function otherTabs(): Tabs | null {
   if (typeof BroadcastChannel === 'undefined') return null;
-  const channel = new BroadcastChannel(TABS);
+  let channel: BroadcastChannel;
+  try { channel = new BroadcastChannel(TABS); } catch { return null; } // Firefox refuses it along with storage
   (channel as { unref?: () => void }).unref?.(); // Node's keeps the process running otherwise (the tests)
   return { post: s => channel.postMessage(s), hear: fn => { channel.onmessage = e => fn(e.data); } };
 }

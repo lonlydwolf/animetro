@@ -27,6 +27,8 @@ test.beforeEach(({ context }) => context.addInitScript(() => {
   for (const name of ['localStorage', 'sessionStorage']) {
     Object.defineProperty(window, name, { get() { throw new DOMException('The operation is insecure.', 'SecurityError'); } });
   }
+  // Firefox refuses this along with storage; Chromium and WebKit don't
+  window.BroadcastChannel = class { constructor() { throw new DOMException('The operation is insecure.', 'SecurityError'); } };
 }));
 
 test('every page loads when the browser refuses storage', async ({ page }) => {
