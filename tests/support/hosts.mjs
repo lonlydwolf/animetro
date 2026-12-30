@@ -15,5 +15,8 @@ const HOSTS = {
   'v.animethemes.moe': 'media',
   'www.youtube-nocookie.com': 'youtube',
 };
+// Only the Mac app itself asks these (macos/Animetro.swift); the pages may not, so they aren't in the policy or in KNOWN_HOSTS.
+const APP_HOSTS = { 'api.github.com': 'github' };
 export const KNOWN_HOSTS = Object.keys(HOSTS);
-export const serviceFor = host => (Object.hasOwn(HOSTS, host.toLowerCase()) ? HOSTS[host.toLowerCase()] : undefined);
+const ALL = { ...HOSTS, ...APP_HOSTS };
+export const serviceFor = host => (Object.hasOwn(ALL, host.toLowerCase()) ? ALL[host.toLowerCase()] : undefined);

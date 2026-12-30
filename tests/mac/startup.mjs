@@ -22,9 +22,11 @@ export function whyNotHere(env = process.env, platform = process.platform) {
 }
 
 // What the self-test asks for, with home open and nobody logged in: a picture from the page, and one through the app's own route.
+// Null: it may be asked for, but the check doesn't depend on it.
 const ASKED = {
   's4.anilist.co:443': 'the page', // the self-test's own picture: home's fonts and files are the app's, so it asks nobody else
   'offline-check.anilist.co:443': "the app's picture route",
+  'api.github.com:443': null, // the app's quiet look for a newer version: allowed, not required
 };
 const YES = ['header', 'stored', 'secure', 'clipboard', 'native', 'window', 'refused'];
 

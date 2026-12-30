@@ -1,4 +1,4 @@
-// Tests for the Mac app's Swift code (Animetro.swift), without AniList or a window. Most are for the __image route (Files),
+// Tests for the Mac app's Swift code (Animetro.swift), without AniList or a window. Most are for the __image and __update routes (Files),
 // the last few for the self-test's closed network (Offline). For the route, a loopback HTTP
 // server plays the picture host, and a stand-in for WebKit's scheme task records what the page would get back.
 // The server counts the body bytes it manages to send, so a route that downloads a whole oversized answer before
@@ -11,7 +11,7 @@ let MiB = 1 << 20
 
 // One response per path. Without a declared length the body ends when the connection closes.
 struct Route { let type: String, size: Int, declare: Bool, slow: Bool }
-final class Sent { var bytes = 0, done = false, hungUp = false } // what the server got out, and how it ended
+final class Sent { var bytes = 0, done = false, hungUp = false, asked = 0, logins = 0 } // what the server got out, and how it ended
 
 final class Server {
   let queue = DispatchQueue(label: "server")
@@ -39,6 +39,14 @@ final class Server {
     conn.receive(minimumIncompleteLength: 1, maximumLength: 65536) { [unowned self] data, _, _, _ in
       let line = data.flatMap { String(data: $0, encoding: .utf8) }?.split(separator: "\r\n").first ?? ""
       let path = line.split(separator: " ").dropFirst().first.map(String.init) ?? ""
+      if path == "/login" { // wants a name and password, whoever asks
+        let sent = log[path] ?? Sent()
+        log[path] = sent
+        sent.asked += 1
+        if String(data: data!, encoding: .utf8)!.lowercased().contains("authorization:") { sent.logins += 1 }
+        return conn.send(content: Data("HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Basic realm=\"test\"\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}".utf8),
+                         completion: .contentProcessed { _ in conn.cancel() })
+      }
       guard let route = routes[path] else {
         return conn.send(content: Data("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".utf8),
                          completion: .contentProcessed { _ in conn.cancel() })
@@ -68,6 +76,7 @@ final class Server {
 final class Request: NSObject, WKURLSchemeTask {
   let request: URLRequest
   var status: Int?, type: String?, body = Data(), finished = false, calls = 0
+  init(update: String) { request = URLRequest(url: URL(string: "animetro://app/__update\(update)")!) }
   init(_ remote: String) {
     let u = remote.addingPercentEncoding(withAllowedCharacters: .alphanumerics)!
     request = URLRequest(url: URL(string: "animetro://app/__image?u=\(u)")!)
@@ -99,6 +108,9 @@ let server = try Server([
   "/stream-big.png": Route(type: "image/png", size: 200 * MiB, declare: false, slow: false),
   "/picture.svg": Route(type: "image/svg+xml", size: 64 * 1024, declare: true, slow: false),
   "/slow.png": Route(type: "image/png", size: 100 * MiB, declare: false, slow: true),
+  "/release": Route(type: "application/json", size: 64 * 1024, declare: true, slow: false),
+  "/release-big": Route(type: "application/json", size: 100 * MiB, declare: false, slow: false),
+  "/release-page": Route(type: "text/html", size: 64 * 1024, declare: true, slow: false),
 ])
 let files = Files(allows: { $0.scheme == "http" && $0.host == "127.0.0.1" })
 
@@ -155,6 +167,28 @@ do {
   let r = Request("https://example.com/cover.png")
   files.image(r, r.request.url!)
   check("a URL outside the allowlist gets a 404 without a fetch", r.status == 404 && r.finished, "status \(r.status ?? 0)")
+}
+// __update: only the address the app was made with, only JSON, and only so much of it.
+do {
+  for (path, name, status) in [("/release", "a release is relayed", 200), ("/release-big", "an endless release gets a 404", 404), ("/release-page", "a page in place of a release gets a 404", 404)] {
+    let files = Files(latest: URL(string: server.base + path)!), r = Request(update: "?u=http://127.0.0.1:1/elsewhere")
+    files.update(r, r.request.url!)
+    wait { r.finished }
+    check(name, r.status == status && r.body.count == (status == 200 ? 64 * 1024 : 0), "status \(r.status ?? 0), \(mib(r.body.count))")
+  }
+  wait(5) { server.sent("/release-big").hungUp }
+  let s = server.sent("/release-big")
+  check("...and stops soon after 1 MiB", s.hungUp && !s.done && s.bytes < 16 * MiB, "server sent \(mib(s.bytes)), done \(s.done)")
+  // a made-up login, kept only in this session's own store: a server that asks for it doesn't get it
+  let configuration = URLSessionConfiguration.ephemeral
+  let space = URLProtectionSpace(host: "127.0.0.1", port: Int(server.listener.port!.rawValue), protocol: "http", realm: "test", authenticationMethod: NSURLAuthenticationMethodHTTPBasic)
+  configuration.urlCredentialStorage!.setDefaultCredential(URLCredential(user: "somebody", password: "made-up", persistence: .forSession), for: space)
+  let files = Files(latest: URL(string: server.base + "/login")!, configuration: configuration), r = Request(update: "")
+  files.update(r, r.request.url!)
+  wait { r.finished }
+  let login = server.sent("/login")
+  check("a login macOS has kept is not sent, even when asked for", r.status == 404 && login.asked > 0 && login.logins == 0, "status \(r.status ?? 0), asked \(login.asked) times, \(login.logins) with a login")
+  check("the address is fixed: Animetro's latest release on GitHub", Files().latest.absoluteString == "https://api.github.com/repos/lonlydwolf/animetro/releases/latest", Files().latest.absoluteString)
 }
 for (mode, port) in [("offline:8080", 8080), ("offline:65535", 65535), ("offline:0", nil), ("offline:65536", nil), ("offline:", nil), ("offline", nil), ("offline:80 ", nil), ("1", nil), ("", nil)] as [(String, UInt16?)] {
   check("the self-test mode \"\(mode)\" \(port == nil ? "names no port" : "is read")", Offline(mode: mode)?.port == port, "\(String(describing: Offline(mode: mode)?.port))")

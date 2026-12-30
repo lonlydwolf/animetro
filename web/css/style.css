@@ -149,6 +149,8 @@ html { scroll-padding-top: calc(var(--header-h) + 13px); }
 .adult-pill:hover { color: var(--ink); border-color: var(--dim); }
 .mode-btn { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--rail); background: none; color: var(--dim); cursor: pointer; transition: color .2s, transform .4s; }
 .mode-btn:hover { color: var(--platform); border-color: var(--dim); transform: rotate(-20deg); }
+.update-badge { border-color: var(--platform); color: var(--platform); }
+.update-badge:hover { transform: none; border-color: var(--platform); }
 .adult-pill[aria-pressed=true] { background: var(--marunouchi); border: 1px solid var(--marunouchi); color: #fff; text-decoration: none; }
 .pass-avatar { width: 26px; height: 26px; border-radius: 50%; background: var(--rail) center/cover; display: none; }
 .pass-avatar.on { display: block; }
@@ -778,6 +780,17 @@ button[data-check].tag:hover:not(:disabled, [aria-disabled=true]) { box-shadow: 
 .gate .roundel { border-color: var(--marunouchi); width: 48px; height: 48px; font-size: 15px; border-width: 7px; }
 .gate p { color: var(--dim); margin: 0; }
 .gate-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 8px; }
+/* a newer Mac app: the notes scroll, the rest stays in view */
+.update-dialog { max-width: 560px; }
+.update-notes { max-height: min(38vh, 340px); overflow-y: auto; padding: 14px 16px; border-radius: 14px; background: var(--night); overflow-wrap: anywhere; }
+.update-notes h3 { margin: 14px 0 6px; font: 700 1rem var(--body); }
+.update-notes > :first-child { margin-top: 0; }
+.update-notes ul { margin: 0; padding-left: 18px; }
+.update-notes li + li, .update-notes p + p { margin-top: 6px; }
+.update-brew { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.update-brew code { flex: 1; min-width: 0; overflow-wrap: anywhere; padding: 8px 12px; border-radius: 10px; background: var(--night); font-size: .88rem; }
+.update-brew .tag { padding: 6px 14px; font-size: .88rem; }
+.update-dialog .gate-actions { flex-wrap: wrap; }
 .check { display: flex !important; gap: 10px; align-items: flex-start; cursor: pointer; color: var(--ink) !important; font-weight: 500 !important; }
 .check[hidden] { display: none !important; } /* the flex !important above would otherwise beat [hidden] */
 .check input { accent-color: var(--platform); width: 18px; height: 18px; margin: 3px 0 0; flex: none; }

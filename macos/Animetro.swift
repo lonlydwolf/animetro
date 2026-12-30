@@ -17,33 +17,44 @@ let home = URL(string: "animetro://app/index.html")!
 
 // Serves files from Contents/Resources/web for animetro://app/<path>.
 final class Files: NSObject, WKURLSchemeHandler, URLSessionDataDelegate {
-  // An AniList picture on its way in, for the page's request that asked for it.
+  // What the app will take from elsewhere: from which addresses (after a redirect too), which types, and how much.
+  struct Rule { let from: (URL) -> Bool, types: Set<String>, limit: Int }
+  // An answer on its way in, for the page's request that asked for it.
   final class Fetch {
-    let task: WKURLSchemeTask, url: URL, download: URLSessionDataTask
+    let task: WKURLSchemeTask, url: URL, download: URLSessionDataTask, rule: Rule
     var data = Data(), type = ""
-    init(_ task: WKURLSchemeTask, _ url: URL, _ download: URLSessionDataTask) { (self.task, self.url, self.download) = (task, url, download) }
+    init(_ task: WKURLSchemeTask, _ url: URL, _ download: URLSessionDataTask, _ rule: Rule) { (self.task, self.url, self.download, self.rule) = (task, url, download, rule) }
   }
-  var fetches: [Int: Fetch] = [:] // by download id; WebKit may stop the page's request first
+  var fetches: [URLSessionTask: Fetch] = [:] // by download; WebKit may stop the page's request first
   // delegate calls arrive on the main queue, like WebKit's, so fetches needs no lock
   lazy var session = URLSession(configuration: configuration, delegate: self, delegateQueue: .main)
+  // For __update: no logins, cookies or cache to take anything from. macOS answers a server that asks for a login with one
+  // it has kept, without a word to the app, unless the session has nowhere to look.
+  lazy var anonymous: URLSession = {
+    let c = configuration.copy() as! URLSessionConfiguration // a copy of one is always one
+    (c.urlCredentialStorage, c.httpCookieStorage, c.urlCache) = (nil, nil, nil)
+    return URLSession(configuration: c, delegate: self, delegateQueue: .main)
+  }()
   let allows: (URL) -> Bool // which pictures __image may fetch: AniList's; macos/test.sh points it at a local server
+  let latest: URL // what __update asks for; macos/test.sh points it at a local server too
   let configuration: URLSessionConfiguration // how it fetches them: the test driver (macos/driver) gives it no way out
-  init(allows: @escaping (URL) -> Bool = Files.allowed, configuration: URLSessionConfiguration = .default) {
-    (self.allows, self.configuration) = (allows, configuration)
+  init(allows: @escaping (URL) -> Bool = Files.allowed, latest: URL = Files.latestRelease, configuration: URLSessionConfiguration = .default) {
+    (self.allows, self.latest, self.configuration) = (allows, latest, configuration)
   }
 
   func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
     let url = task.request.url!
     let path = url.path.isEmpty || url.path == "/" ? "index.html" : String(url.path.dropFirst())
     if path == "__image" { return image(task, url) }
+    if path == "__update" { return update(task, url) }
     let file = web.appendingPathComponent(path).standardizedFileURL
     guard file.path.hasPrefix(web.path + "/"), let data = try? Data(contentsOf: file) else { return reply(task, url, nil, nil) }
     reply(task, url, data, UTType(filenameExtension: file.pathExtension)?.preferredMIMEType)
   }
   func webView(_ webView: WKWebView, stop task: WKURLSchemeTask) { stop(task) }
   func stop(_ task: WKURLSchemeTask) { // the page went away: stop downloading, reply to nobody
-    guard let (id, fetch) = fetches.first(where: { $0.value.task === task }) else { return }
-    fetches[id] = nil
+    guard let (download, fetch) = fetches.first(where: { $0.value.task === task }) else { return }
+    fetches[download] = nil
     fetch.download.cancel()
   }
 
@@ -53,35 +64,51 @@ final class Files: NSObject, WKURLSchemeHandler, URLSessionDataDelegate {
   func image(_ task: WKURLSchemeTask, _ url: URL) {
     guard let u = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "u" })?.value,
           let remote = URL(string: u), allows(remote) else { return reply(task, url, nil, nil) }
-    let download = session.dataTask(with: remote)
-    fetches[download.taskIdentifier] = Fetch(task, url, download)
+    fetch(URLRequest(url: remote), in: session, for: task, url, Rule(from: allows, types: Files.raster, limit: Files.maxImage))
+  }
+  func fetch(_ request: URLRequest, in session: URLSession, for task: WKURLSchemeTask, _ url: URL, _ rule: Rule) {
+    let download = session.dataTask(with: request)
+    fetches[download] = Fetch(task, url, download, rule)
     download.resume()
   }
+
+  // animetro://app/__update: what GitHub says about Animetro's latest release, as it says it (src/backend/updates checks
+  // it). The page can't choose what is asked, and doesn't need to be allowed to reach GitHub itself. The request names
+  // the app and nothing else: no login, no cookies, not the Mac's language or version. Anything but an answer is a 404.
+  static let latestRelease = URL(string: "https://api.github.com/repos/lonlydwolf/animetro/releases/latest")!
+  static let maxRelease = 1 << 20 // it is about 10 KB
+  func update(_ task: WKURLSchemeTask, _ url: URL) {
+    var request = URLRequest(url: latest, timeoutInterval: 15)
+    for (name, value) in ["User-Agent": "Animetro", "Accept": "application/vnd.github+json", "Accept-Language": "en"] { request.setValue(value, forHTTPHeaderField: name) }
+    let server = latest // a renamed repository answers with a redirect, on the same server
+    fetch(request, in: anonymous, for: task, url, Rule(from: { $0.scheme == server.scheme && $0.host == server.host && $0.port == server.port }, types: ["application/json"], limit: Files.maxRelease))
+  }
+
   // Pictures only, never documents: an SVG (or anything else) served from the app's own origin could carry script.
   static let raster: Set<String> = ["image/png", "image/jpeg", "image/gif", "image/webp", "image/avif"]
   // AniList's largest banners are a few MB. Checked as the bytes arrive, so a bigger answer is never held in full.
   static let maxImage = 25 << 20
 
-  // Headers first: anything but a 200 raster picture of a declared size within the limit stops here, before its body.
+  // Headers first: anything but a 200 of a type and a declared size within its rule stops here, before its body.
   func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
                   completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
-    guard let fetch = fetches[dataTask.taskIdentifier] else { return completionHandler(.cancel) }
+    guard let fetch = fetches[dataTask] else { return completionHandler(.cancel) }
     fetch.type = response.mimeType?.lowercased() ?? ""
-    let ok = (response as? HTTPURLResponse)?.statusCode == 200 && Files.raster.contains(fetch.type)
-      && response.expectedContentLength <= Files.maxImage // -1 when the server doesn't say
+    let ok = (response as? HTTPURLResponse)?.statusCode == 200 && fetch.rule.types.contains(fetch.type)
+      && response.expectedContentLength <= fetch.rule.limit // -1 when the server doesn't say
     completionHandler(ok ? .allow : .cancel) // .cancel ends in didCompleteWithError, which answers 404
   }
   // Then the body, which may not say its size (or may lie): stop as soon as it passes the limit.
   func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
-    guard let fetch = fetches[dataTask.taskIdentifier] else { return dataTask.cancel() }
-    guard fetch.data.count + data.count <= Files.maxImage else {
+    guard let fetch = fetches[dataTask] else { return dataTask.cancel() }
+    guard fetch.data.count + data.count <= fetch.rule.limit else {
       fetch.data = Data()
       return dataTask.cancel()
     }
     fetch.data.append(data)
   }
   func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-    guard let fetch = fetches.removeValue(forKey: task.taskIdentifier) else { return } // stopped by the page; nobody to answer
+    guard let fetch = fetches.removeValue(forKey: task) else { return } // stopped by the page; nobody to answer
     reply(fetch.task, fetch.url, error == nil ? fetch.data : nil, fetch.type) // an error includes our own cancel
   }
 
@@ -89,10 +116,11 @@ final class Files: NSObject, WKURLSchemeHandler, URLSessionDataDelegate {
     guard url.scheme == "https", let host = url.host?.lowercased() else { return false }
     return host == "anilist.co" || host.hasSuffix(".anilist.co")
   }
-  // a redirect has to stay on AniList too, or the fetch stops there (and the card draws without that picture)
+  // a redirect has to stay within the rule too (a picture's on AniList), or the fetch stops there and the page gets a 404
   func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                   newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
-    completionHandler(request.url.map(allows) == true ? request : nil)
+    guard let fetch = fetches[task], let to = request.url, fetch.rule.from(to) else { return completionHandler(nil) }
+    completionHandler(request)
   }
 
   // nil data = 404

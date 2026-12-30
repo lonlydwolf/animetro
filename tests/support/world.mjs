@@ -7,9 +7,10 @@ import * as anilist from './services/anilist.mjs';
 import * as kitsu from './services/kitsu.mjs';
 import * as animethemes from './services/animethemes.mjs';
 import * as assets from './services/assets.mjs';
+import * as github from './services/github.mjs';
 
 const READ = { anilist: anilist.read };
-const ANSWER = { anilist: anilist.answer, kitsu: kitsu.answer, animethemes: animethemes.answer, images: assets.image, media: assets.media, youtube: assets.youtube, 'anilist-site': assets.anilistSite };
+const ANSWER = { anilist: anilist.answer, kitsu: kitsu.answer, animethemes: animethemes.answer, images: assets.image, media: assets.media, youtube: assets.youtube, 'anilist-site': assets.anilistSite, github: github.answer };
 // The response headers each service lets a page read: AniList doesn't expose Retry-After (see rate-limit.ts).
 const EXPOSED = { anilist: 'X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Reset', animethemes: 'X-RateLimit-Remaining' };
 
