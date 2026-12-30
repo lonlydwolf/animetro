@@ -100,6 +100,25 @@ test.describe('My pass', () => {
     expect((await kept(page)).map(c => c.media)).toEqual([ID.last]);
   });
 
+  // the name of a show the page doesn't know yet arrives between the mouse button going down and coming up
+  for (const [what, button] of [['Check list', page => row(page, 9508).getByRole('button')], ['Check all', page => section(page).getByRole('button', { name: 'Check all' })]]) {
+    test(`a click on ${what} counts when the show's name arrives during it`, async ({ signIn, world, guard }) => {
+      const held = world.hold('anilist', { match: names });
+      const page = await pass(await signIn('rider', left([SCORE])));
+      await expect(row(page, 9508)).toContainText('Show 9508');
+      await button(page).hover();
+      await page.mouse.down();
+      held.release();
+      const name = world.shows.get(9508).title.english;
+      await expect(row(page, 9508).getByRole('link')).toHaveText(name);
+      await expect(row(page, 9508).getByRole('button')).toHaveAccessibleName(`Check list for ${name}`);
+      await page.mouse.up();
+      await expect(row(page, 9508)).toContainText(/saved/i);
+      expect(guard.requests('anilist', checks)).toHaveLength(1);
+      expect(guard.requests('anilist', saves)).toHaveLength(0);
+    });
+  }
+
   test('a check that gets no answer leaves the change as it was, and can be asked again', async ({ signIn, world, guard }) => {
     const page = await pass(await signIn('rider', left([PLUS])));
     world.fail('anilist', { ...FAILED, match: checks, times: 1 });
