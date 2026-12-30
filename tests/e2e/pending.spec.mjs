@@ -125,6 +125,44 @@ test.describe('My pass', () => {
     });
   }
 
+  // a press that is canceled, as by a touch that turns into a scroll (made-up events here), and a second one, with the
+  // mouse, before the first one's 300 ms are over
+  for (const when of ['during the first press', 'between the two', 'during the second press']) {
+    test(`a click on Check list right after a canceled press counts when the show's name arrives ${when}`, async ({ signIn, world, guard }) => {
+      const name = 'The Long Way Round to the Last Station on the Harbor Line, and Back Again Before the Morning Train';
+      world.shows.get(9508).title.english = name;
+      const held = world.hold('anilist', { match: names });
+      const tab = await signIn('rider', left([SCORE]));
+      await tab.setViewportSize({ width: 360, height: 800 });
+      const page = await pass(tab), link = row(page, 9508).getByRole('link'), button = row(page, 9508).getByRole('button');
+      await expect(link).toHaveText('Show 9508');
+      await page.clock.pauseAt(NOW + MIN); // from here only the test moves the time on
+      const arrives = async () => {
+        const answer = page.waitForResponse(async r => (await r.text().catch(() => '')).includes(name));
+        held.release();
+        await (await answer).finished();
+        await page.clock.runFor(100);
+        await page.waitForTimeout(200); // the page has read it by now
+      };
+      await button.hover();
+      await button.dispatchEvent('pointerdown', { pointerType: 'touch', pointerId: 7 });
+      if (when === 'during the first press') await arrives();
+      await button.dispatchEvent('pointercancel', { pointerType: 'touch', pointerId: 7 });
+      if (when === 'between the two') await arrives();
+      else await page.clock.runFor(100);
+      await expect(link).toHaveText('Show 9508');
+      await page.mouse.down();
+      if (when === 'during the second press') await arrives();
+      await page.clock.runFor(400); // the first press's 300 ms are over, the second one goes on
+      await expect.soft(link).toHaveText('Show 9508');
+      await page.mouse.up();
+      await page.clock.resume();
+      await expect(row(page, 9508)).toContainText(/saved/i);
+      await expect(link).toHaveText(name);
+      expect(guard.requests('anilist', checks)).toHaveLength(1);
+    });
+  }
+
   test('a name that arrives during a press that ends elsewhere still comes', async ({ signIn, world, guard }) => {
     const held = world.hold('anilist', { match: names });
     const page = await pass(await signIn('rider', left([SCORE])));

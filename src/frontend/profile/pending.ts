@@ -62,8 +62,13 @@ export function pendingSection(el: HTMLElement, { known, score }: { known: reado
 
   // And they wait for a press here to end: a longer name moves the buttons below it from under the pointer. The click ends
   // it, or a moment after the pointer is up, as a tap's click comes a little later and some presses have none.
-  let pressed = Promise.resolve(), release = (): void => {};
-  el.addEventListener('pointerdown', () => { release(); pressed = new Promise(done => { release = done; }); });
+  // A press that starts before the last one was released takes over the names that wait for it.
+  let pressed = Promise.resolve(), release: (next?: Promise<void>) => void = () => {};
+  el.addEventListener('pointerdown', () => {
+    const last = release;
+    pressed = new Promise(done => { release = done; });
+    last(pressed); // what waited for the last press now waits for this one
+  });
   addEventListener('click', () => release());
   for (const up of ['pointerup', 'pointercancel']) addEventListener(up, () => { setTimeout(release, 300); });
 
