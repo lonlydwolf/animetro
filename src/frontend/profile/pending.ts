@@ -60,6 +60,13 @@ export function pendingSection(el: HTMLElement, { known, score }: { known: reado
     for (const b of list.querySelectorAll<HTMLElement>('[data-check]')) b.setAttribute('aria-label', checkLabel(Number(b.dataset['check'])));
   };
 
+  // And they wait for a press here to end: a longer name moves the buttons below it from under the pointer. The click ends
+  // it, or a moment after the pointer is up, as a tap's click comes a little later and some presses have none.
+  let pressed = Promise.resolve(), release = (): void => {};
+  el.addEventListener('pointerdown', () => { release(); pressed = new Promise(done => { release = done; }); });
+  addEventListener('click', () => release());
+  for (const up of ['pointerup', 'pointercancel']) addEventListener(up, () => { setTimeout(release, 300); });
+
   const draw = (): void => {
     if (!mine()) { // someone else's page now: nothing of this rider's stays on it (session.ts starts it over)
       el.hidden = true;
@@ -98,7 +105,7 @@ export function pendingSection(el: HTMLElement, { known, score }: { known: reado
     const ask = rows.map(r => r.change.media).filter(id => !names.has(id) && !asked.has(id));
     if (ask.length) {
       for (const id of ask) asked.add(id);
-      void showNames(ask).then(got => { if (!mine() || !got.size) return; got.forEach((m, id) => names.set(id, m)); rename(); });
+      void showNames(ask).then(async got => { await pressed; if (!mine() || !got.size) return; got.forEach((m, id) => names.set(id, m)); rename(); });
     }
   };
   const learn = (s: Settled): void => { found.set(s.change.id, { change: s.change, outcome: s.outcome, said: foundOut(s, score) }); };

@@ -100,24 +100,44 @@ test.describe('My pass', () => {
     expect((await kept(page)).map(c => c.media)).toEqual([ID.last]);
   });
 
-  // the name of a show the page doesn't know yet arrives between the mouse button going down and coming up
+  // the name of a show the page doesn't know yet arrives between the mouse button going down and coming up. In a narrow
+  // window the button is below the name, and this one takes several lines
   for (const [what, button] of [['Check list', page => row(page, 9508).getByRole('button')], ['Check all', page => section(page).getByRole('button', { name: 'Check all' })]]) {
     test(`a click on ${what} counts when the show's name arrives during it`, async ({ signIn, world, guard }) => {
+      const name = 'The Long Way Round to the Last Station on the Harbor Line, and Back Again Before the Morning Train';
+      world.shows.get(9508).title.english = name;
       const held = world.hold('anilist', { match: names });
-      const page = await pass(await signIn('rider', left([SCORE])));
-      await expect(row(page, 9508)).toContainText('Show 9508');
+      const tab = await signIn('rider', left([SCORE]));
+      await tab.setViewportSize({ width: 360, height: 800 });
+      const page = await pass(tab), link = row(page, 9508).getByRole('link');
+      await expect(link).toHaveText('Show 9508');
       await button(page).hover();
       await page.mouse.down();
+      const answer = page.waitForResponse(async r => (await r.text().catch(() => '')).includes(name));
       held.release();
-      const name = world.shows.get(9508).title.english;
-      await expect(row(page, 9508).getByRole('link')).toHaveText(name);
-      await expect(row(page, 9508).getByRole('button')).toHaveAccessibleName(`Check list for ${name}`);
+      await (await answer).finished();
+      await page.evaluate(() => new Promise(done => { setTimeout(done, 200); })); // the page has read it by now
       await page.mouse.up();
       await expect(row(page, 9508)).toContainText(/saved/i);
+      await expect(link).toHaveText(name);
       expect(guard.requests('anilist', checks)).toHaveLength(1);
       expect(guard.requests('anilist', saves)).toHaveLength(0);
     });
   }
+
+  test('a name that arrives during a press that ends elsewhere still comes', async ({ signIn, world, guard }) => {
+    const held = world.hold('anilist', { match: names });
+    const page = await pass(await signIn('rider', left([SCORE])));
+    await row(page, 9508).getByRole('button').hover();
+    await page.mouse.down();
+    held.release();
+    await page.mouse.move(1, 1);
+    await page.mouse.up();
+    const name = world.shows.get(9508).title.english;
+    await expect(row(page, 9508).getByRole('link')).toHaveText(name);
+    await expect(row(page, 9508).getByRole('button')).toHaveAccessibleName(`Check list for ${name}`);
+    expect(guard.requests('anilist', checks)).toHaveLength(0);
+  });
 
   test('a check that gets no answer leaves the change as it was, and can be asked again', async ({ signIn, world, guard }) => {
     const page = await pass(await signIn('rider', left([PLUS])));
