@@ -2,7 +2,7 @@
 // it started. Two runs at once (two agents, say) share nothing they write to, and ending a run, however it ends, takes
 // its processes and its folder with it.
 import { execFileSync, spawn } from 'node:child_process';
-import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync, createWriteStream } from 'node:fs';
+import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync, createWriteStream } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -40,12 +40,64 @@ export function listRuns() {
     try { const owner = JSON.parse(readFileSync(join(dir, 'owner.json'), 'utf8')); return { ...owner, id, dir, live: alive(owner.pid) }; } catch { return null; } // being made right now
   }).filter(Boolean);
 }
+const STALE_INIT_MS = 10_000;
+function classify(dir) {
+  try { return JSON.parse(readFileSync(join(dir, 'summary.json'), 'utf8')).ok === true ? 'pass' : 'fail'; }
+  catch { return existsSync(dir) ? 'fail' : 'gone'; }
+}
+function discard(results, id) {
+  const trash = join(results, `.pruning-${process.pid}-${id}-${randomBytes(4).toString('hex')}`);
+  try { renameSync(join(results, id), trash); } catch { return; }
+  rmSync(trash, { recursive: true, force: true });
+}
+function sweepAbandonedTrash(results) {
+  if (!existsSync(results)) return;
+  for (const name of readdirSync(results)) {
+    const match = name.match(/^\.pruning-(\d+)-/);
+    if (!match || alive(Number(match[1]))) continue;
+    rmSync(join(results, name), { recursive: true, force: true });
+  }
+}
+function sweepAbandonedStages() {
+  if (!existsSync(stages())) return;
+  const cutoff = Date.now() - STALE_INIT_MS;
+  for (const id of readdirSync(stages())) {
+    const dir = join(stages(), id), owner = join(dir, 'owner.json');
+    let raw;
+    try {
+      raw = readFileSync(owner, 'utf8');
+    } catch (e) {
+      if (e.code !== 'ENOENT') continue;
+      try { if (lstatSync(dir).mtimeMs >= cutoff) continue; } catch { continue; }
+      rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
+      continue;
+    }
+    try {
+      JSON.parse(raw);
+      continue;
+    } catch {
+      try { if (lstatSync(owner).mtimeMs >= cutoff) continue; } catch { continue; }
+    }
+    rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
+  }
+}
 /** Clears away what a killed run left: its processes (see stop) and its folder. */
-export function prune() {
+export function prune(results = resultsRoot) {
   const gone = listRuns().filter(r => !r.live);
   for (const r of gone) { stop(r.id, r.children ?? []); rmSync(r.dir, { recursive: true, force: true, maxRetries: 3 }); }
-  const live = new Set(listRuns().map(r => r.id));
-  if (existsSync(resultsRoot)) for (const id of readdirSync(resultsRoot).filter(d => /^\d{8}-/.test(d) && !live.has(d)).sort().slice(0, -KEEP)) rmSync(join(resultsRoot, id), { recursive: true, force: true });
+  sweepAbandonedStages();
+  sweepAbandonedTrash(results);
+  const candidates = existsSync(results) ? readdirSync(results).filter(d => /^\d{8}-/.test(d)).sort() : [];
+  const active = new Set(existsSync(stages()) ? readdirSync(stages()) : []);
+  const pass = [], fail = [];
+  for (const id of candidates) {
+    if (active.has(id)) continue;
+    const kind = classify(join(results, id));
+    if (kind === 'pass') pass.push(id);
+    else if (kind === 'fail') fail.push(id);
+  }
+  for (const bucket of [pass, fail])
+    for (const id of bucket.slice(0, -KEEP)) discard(results, id);
   return gone;
 }
 // Prints which of the processes given have exactly this entry in their environment. `ps -E` runs the entries together with
@@ -95,8 +147,8 @@ export class Run {
   #seen = new Map(); // every process this run started, its browsers included, for cleaning up
   #ended = false;
 
-  constructor(command, args = []) {
-    prune();
+  constructor(command, args = [], { results = resultsRoot } = {}) {
+    prune(results);
     const t = new Date();
     this.id = `${t.toISOString().slice(0, 19).replace(/[-:]/g, '').replace('T', '-')}-${randomBytes(3).toString('hex')}`;
     this.command = command;
@@ -106,12 +158,16 @@ export class Run {
     mkdirSync(stages(), { recursive: true, mode: 0o700 });
     this.dir = join(stages(), this.id);
     this.app = join(this.dir, 'app');
-    this.results = join(resultsRoot, this.id);
+    this.results = join(results, this.id);
     mkdirSync(join(this.dir, 'tmp'), { recursive: true });
-    mkdirSync(this.results, { recursive: true });
     this.#own();
+    mkdirSync(this.results, { recursive: true });
   }
-  #own() { writeFileSync(join(this.dir, 'owner.json'), JSON.stringify({ pid: process.pid, repo, command: this.command, at: this.started, children: [...this.#seen.values()] })); }
+  #own() {
+    const file = join(this.dir, 'owner.json'), tmp = `${file}.tmp`;
+    writeFileSync(tmp, JSON.stringify({ pid: process.pid, repo, command: this.command, at: this.started, children: [...this.#seen.values()] }));
+    renameSync(tmp, file);
+  }
 
   /**
    * Copies the sources as they are now and compiles them, so editing on (or another run) doesn't change this run. With a
@@ -204,12 +260,20 @@ export class Run {
   /** Writes the summary, stops whatever is left and removes the run's folder. Returns whether everything passed. */
   close({ print: show = true } = {}) {
     const leaked = stop(this.id, [...this.#seen.values()]).map(p => p.command.slice(0, 160));
-    rmSync(this.dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     const network = {};
     for (const s of this.steps) for (const [service, n] of Object.entries(s.network ?? {})) for (const k of ['mocked', 'blocked', 'live']) (network[service] ??= { mocked: 0, blocked: 0, live: 0 })[k] += n[k] ?? 0;
     const ok = !this.interrupted && this.steps.length > 0 && this.steps.every(s => s.ok);
     const summary = redactJson({ run: this.id, command: `test:${this.command}`, args: this.args, ok, ...(this.interrupted && { interrupted: true }), platform: `${process.platform}-${process.arch}`, node: process.version, at: new Date(this.started).toISOString(), ms: Date.now() - this.started, network, leaked, steps: this.steps });
-    writeFileSync(join(this.results, 'summary.json'), `${JSON.stringify(summary, null, 2)}\n`);
+    const tmp = join(this.results, 'summary.json.tmp');
+    try {
+      writeFileSync(tmp, `${JSON.stringify(summary, null, 2)}\n`);
+      renameSync(tmp, join(this.results, 'summary.json'));
+    } catch (e) {
+      rmSync(tmp, { force: true });
+      throw e;
+    } finally {
+      rmSync(this.dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    }
     if (show) print(summary, relative(repo, this.results));
     return ok;
   }

@@ -1,13 +1,31 @@
 // The test commands (npm run test:…, see AGENTS.md). Each makes a run of its own (support/runs.mjs), does its checks and
 // leaves a summary in build/test-results/. None of them but `live` can reach a service.
+import { spawn } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { constants } from 'node:os';
 import { basename, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { doctor } from './doctor.mjs';
 import { whyNotHere } from './mac/startup.mjs';
 import { Run, repo } from './support/runs.mjs';
 import { unitArgs } from './support/unit-args.mjs';
 
 const [command, ...args] = process.argv.slice(2);
+const WRAPPABLE = new Set(['doctor', 'fast', 'e2e', 'visual', 'review']);
+const wrapper = process.env.ANIMETRO_TEST_WRAPPER?.trim();
+if (wrapper && !process.env.ANIMETRO_IN_WRAPPER && WRAPPABLE.has(command)) {
+  const code = await new Promise(resolve => {
+    const child = spawn(wrapper, ['node', fileURLToPath(import.meta.url), command, ...args], {
+      cwd: repo,
+      stdio: 'inherit',
+      env: { ...process.env, ANIMETRO_IN_WRAPPER: '1', ANIMETRO_TEST_COMMAND: command },
+    });
+    for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => { child.kill(signal); });
+    child.on('error', e => { console.error(`ANIMETRO_TEST_WRAPPER (${wrapper}) failed: ${e.message}`); resolve(1); });
+    child.on('close', (c, s) => resolve(s ? 128 + (constants.signals[s] ?? 1) : (c ?? 1)));
+  });
+  process.exit(code);
+}
 const bin = name => join(repo, 'node_modules', name);
 const mac = process.platform === 'darwin';
 
