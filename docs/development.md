@@ -81,7 +81,8 @@ src/            the app's scripts, in TypeScript: screens, the data and rules be
 web/            the app: one HTML page per screen, css/, img/, fonts/, packs/ (Kodama's looks,
                 see docs/brand.md), and js/ (src/ compiled by `npm run build`; not in git)
 tools/          fonts.mjs bundles the fonts; version.mjs writes the version for the About page (`npm version` runs it);
-                pr-compare.mjs makes before and after pictures for a pull request
+                pr-compare.mjs makes before and after pictures for a pull request, and measure.mjs (with
+                measure.visits.mjs) counts what the pages ask AniList for before and after a change
 docs/           guide.md (every page and setting), development.md (this page), brand.md (Kodama, her packs and
                 how the brand is used), images/ (the README's pictures) and audits/
 macos/          the Mac app: Animetro.swift, Info.plist, icon, build.sh, package.sh (a release's files),
@@ -107,6 +108,7 @@ tests/          node:test unit tests in the same folders as src/, plus checks ac
 | `npm run test:startup` | Open the packaged Mac app with its network closed and check that it starts. Only runs on GitHub's Mac, in CI |
 | `npm run test:visual` | Compare a few pages with their approved pictures |
 | `npm run pr:compare -- --page index.html --mark "Head=header"` | A before and after picture of a page for a pull request, offline |
+| `node tools/measure.mjs` | What the pages ask AniList for and how long they take to show it, before and after your change, offline. The times compare two versions; they aren't AniList's |
 | `npm run test:review` | `test:fast`, `test:e2e`, `test:visual` and `test:mac`, one after the other |
 | `npm run test:doctor` | Check that this computer is ready for them |
 | `npm run test:live -- --service anilist --budget 5` | The only test command that uses the network: a few fixed read-only questions, counted |
