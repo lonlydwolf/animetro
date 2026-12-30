@@ -9,6 +9,10 @@ const sdl = () => buildSchema(readFileSync(new URL('../support/services/anilist.
 const OURS = new Set(['Image', 'Name', 'CountStat', 'StatusStat', 'FormatStat', 'LengthStat', 'ReleaseYearStat', 'StartYearStat', 'GenreStat', 'TagStat', 'CountryStat', 'CoverImage', 'UserStats']);
 const need = (ok, what) => { if (!ok) throw new Error(what); };
 
+export const LINE_QUERY = `query($ids:[Int]){Page(perPage:50){media(id_in:$ids,type:ANIME){id title{english romaji} format status episodes duration season seasonYear startDate{year month day}
+  averageScore popularity isAdult tags{name} coverImage{large color} bannerImage nextAiringEpisode{episode timeUntilAiring}
+  relations{edges{relationType(version:2) node{id type relations{edges{relationType(version:2) node{id type}}}}}}}}}`;
+
 export const PROBES = {
   anilist: [
     {
@@ -25,6 +29,15 @@ export const PROBES = {
     },
     { name: 'search', url: ANILIST, query: 'query($s: String) { Page(page: 1, perPage: 2) { pageInfo { hasNextPage } media(type: ANIME, search: $s, isAdult: false, sort: [SEARCH_MATCH]) { id title { romaji english } format episodes } } }', variables: { s: 'train' }, check: ({ data }) => need(data.Page.media.length > 0, 'the search found nothing') },
     { name: 'schedule', url: ANILIST, query: '{ Page(page: 1, perPage: 2) { airingSchedules(sort: [TIME]) { episode airingAt media { id } } } }', check: ({ data }) => need(data.Page.airingSchedules.length > 0, 'no schedule') },
+    {
+      // the line page's own query (backend/watch-order/line.ts; tests/backend/watch-order/line.test.mjs keeps the two the
+      // same), for a full batch: whether AniList still takes a question about each show's relations and their relations
+      name: 'relations', url: ANILIST, query: LINE_QUERY, variables: { ids: Array.from({ length: 50 }, (_, i) => i + 1) },
+      check({ data }) {
+        const near = data.Page.media.flatMap(m => m.relations.edges);
+        need(near.some(e => e.node.type === 'ANIME' && e.node.relations.edges.some(f => f.relationType && f.node.id)), 'no relations of relations');
+      },
+    },
   ],
   kitsu: [
     { name: 'mapping', url: `${KITSU}/mappings?filter[externalSite]=anilist/anime&filter[externalId]=1&include=item&fields[anime]=id`, check: d => need(d.included?.some(i => i.type === 'anime'), 'no mapping for AniList ID 1') },

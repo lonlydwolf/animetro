@@ -31,11 +31,15 @@ const dateKey = (m: Pick<Media, 'startDate'>): number => {
 export const byDate = (a: Pick<Media, 'id' | 'startDate'>, b: Pick<Media, 'id' | 'startDate'>): number => dateKey(a) - dateKey(b) || a.id - b.id;
 
 // ---- crawl ---------------------------------------------------------------
-export async function crawl(rootId: number, fetchMany: (ids: number[]) => Promise<Stop[]>, onProgress: (found: number) => void = () => {}): Promise<Graph & { capped: boolean }> {
-  const media = new Map<number, Stop | null>(); // id -> media (null if AniList didn't return it)
-  const want = new Map([[rootId, true]]); // id -> should we walk its relations?
-  const expanded = new Set<number>();
-  const expand = () => {
+// Walks from the root through the shows `at` has (null: AniList didn't return it, undefined: not asked yet), a batch at a
+// time as they'd be fetched one step after another, so the order they are found in stays the same however they came.
+// want: id -> should we walk its relations? expanded: the shows that were walked.
+function walk<M extends Pick<Media, 'relations'>>(rootId: number, at: (id: number) => M | null | undefined) {
+  const media = new Map<number, M | null>(), want = new Map([[rootId, true]]), expanded = new Set<number>();
+  for (;;) {
+    const batch = [...want.keys()].filter(id => !media.has(id) && at(id) !== undefined).slice(0, BATCH);
+    if (!batch.length) return { media, want, expanded };
+    for (const id of batch) media.set(id, at(id) ?? null);
     for (let changed = true; changed;) {
       changed = false;
       for (const [id, follow] of [...want]) {
@@ -50,22 +54,29 @@ export async function crawl(rootId: number, fetchMany: (ids: number[]) => Promis
         }
       }
     }
-  };
-  let capped = false;
-  for (;;) {
-    const pending = [...want.keys()].filter(id => !media.has(id));
-    if (!pending.length) break;
-    // never fetch past the cap: each batch is limited to the room that's left
-    const room = MAX_STOPS - media.size;
-    if (room <= 0) { capped = true; break; }
-    const todo = pending.slice(0, Math.min(BATCH, room));
-    const found = await fetchMany(todo);
-    todo.forEach(id => media.set(id, null));
-    found.forEach(m => media.set(m.id, m));
-    onProgress([...media.values()].filter(Boolean).length);
-    expand();
   }
-  return { media, want, expanded, capped };
+}
+// Every answer also has its shows' neighbours with relations of their own (line.ts asks for both), so each round asks for
+// the shows two steps on, and a long series takes about half the rounds. Those neighbours only say what to ask for next:
+// the line itself is what is reached through the shows AniList returned, so one it leaves out ends its branch as ever.
+export async function crawl(rootId: number, fetchMany: (ids: number[]) => Promise<Stop[]>, onProgress: (found: number) => void = () => {}): Promise<Graph & { capped: boolean }> {
+  const asked = new Map<number, Stop | null>(); // id -> media (null if AniList didn't return it)
+  const ahead = new Map<number, Media>(); // neighbours of those, with their relations
+  for (;;) {
+    const { want } = walk<Pick<Media, 'relations'>>(rootId, id => (asked.has(id) ? asked.get(id) : ahead.get(id)));
+    // never fetch past the cap: each batch is limited to the room that's left
+    const todo = [...want.keys()].filter(id => !asked.has(id)).slice(0, Math.min(BATCH, MAX_STOPS - asked.size));
+    if (!todo.length) break;
+    const found = await fetchMany(todo);
+    todo.forEach(id => asked.set(id, null));
+    for (const m of found) {
+      asked.set(m.id, m);
+      for (const { node } of relations(m)) if (node.relations) ahead.set(node.id, node);
+    }
+    onProgress([...asked.values()].filter(Boolean).length);
+  }
+  const line = walk(rootId, id => asked.get(id)); // leaves out any asked for too soon: only a show AniList left out leads there
+  return { ...line, capped: line.media.size < line.want.size };
 }
 
 // ---- figure out what each stop is ---------------------------------------

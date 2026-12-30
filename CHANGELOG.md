@@ -7,6 +7,10 @@ All notable changes to Animetro. The format follows [Keep a Changelog](https://k
 ### Added
 - The Mac app says when a newer version is out: a small badge in the header opens what's new, with a link to the `.dmg` and the Homebrew command to copy. When a page opens, it asks GitHub at most once a day (again after an hour if that failed), without telling it anything about you, and **Check for updates** on About and My pass asks right away. It never downloads or replaces anything itself.
 
+### Changed
+- Watch orders load in fewer steps, which you notice most with a long series: twelve seasons in a row now take 7 questions to AniList for the line, not 12.
+- Animetro remembers from page to page, and between tabs, how many requests AniList still allows, so it runs into AniList's limit less often. It waits until AniList takes requests again, never longer than about a minute at a time.
+
 ### Removed
 - **Backup sync to Simkl**, paused since 1.4.0, is gone for good, with its page and its card on My pass. If you used it, Animetro removes the Simkl client ID and login it kept in this browser the next time you open it. Nothing is sent to Simkl and what's already there stays, so the login itself stays valid at Simkl until it runs out.
 
