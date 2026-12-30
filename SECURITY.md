@@ -10,10 +10,13 @@ Animetro has no server and no analytics. Everything is fetched live, straight fr
 
 Kitsu is asked when you open an anime page's Episodes tab or a recap is shown. It gets the show's AniList or MyAnimeList ID and which episodes to look up, never your login or username.
 
+The Mac app also asks GitHub which release of Animetro is the latest: by itself when a page opens, at most once a day (again after an hour if that failed), and when you press **Check for updates**. The app asks, not the page, and sends no login, cookie or anything about you or your Mac beyond what any connection shows (your IP address). In a browser this never happens.
+
 On your device only:
 - your AniList login token or username, and in a browser the AniList client ID you entered (the Mac app uses Animetro's own)
 - your settings: 18+, blur, chimes, recaps, Opening jingles, livery, light or dark, episode view
 - list changes AniList never confirmed (a status, episode, **+ Planning** or score whose answer was lost): for each, your AniList user ID, the show's ID, the values sent and the ones they replaced, and when. No token, name or answer. They're kept for the account that made them, never shown to or checked as another, and only so Animetro can look at your list once more to find out what happened; nothing is ever resent. Each is removed as soon as that's known, and after 7 days at the latest. Three kinds of mark, with your user ID and times only, keep other open tabs from undoing what one did: that a change's one automatic check was used, and that a check settled it (both kept until the change's 7 days are up), and when you disconnected (kept 7 days). What a check found out is told to the app's other open tabs in memory, to show it there, and isn't stored
+- in the Mac app: when it may next look for a newer version, and the version and notes of one it found
 - for the current tab only: your profile and AniList answers from the last 5 minutes
 
 In a browser this is the site's local storage; the Mac app keeps it in `~/Library/WebKit/local.animetro` (quit the app and delete that folder to reset it). The Mac app also remembers its window colors and page zoom in its preferences.

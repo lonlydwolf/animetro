@@ -39,7 +39,7 @@ None of these asks a real service anything, opens a window or touches your accou
 
 CI leaves some of this out to save time. On a pull request WebKit runs only some of the browser tests, and a change to documents alone skips the browser, picture and Mac app tests.
 
-To see for yourself, after a change to how the Mac app starts: `./macos/build.sh && ./macos/selftest.sh` opens the built app on your screen and asks the real AniList. Releases run it.
+To see for yourself, after a change to how the Mac app starts: `./macos/build.sh && ./macos/selftest.sh` opens the built app on your screen and asks the real AniList and GitHub. Releases run it.
 
 - A bug fix comes with a test that fails without it. A new request, or a new field in one, needs an answer in `tests/support/services/`: until it has one, every test that sends it fails and names what is missing.
 - A number in front of a word goes through `count()` or `plural()` (`frontend/shell/labels.ts`), so that one is "1 episode". `tests/plurals.test.mjs` finds the ones that don't, and `tests/contrast.test.mjs` finds text too pale for the background its own rule gives it, in any livery.
