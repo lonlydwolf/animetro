@@ -1,5 +1,5 @@
 // Opening jingles, on or off. Off by default; while it's off, nothing is asked of AnimeThemes or loaded from it.
-import { store } from '../../platform/storage.js';
+import { isLocal, store } from '../../platform/storage.js';
 
 const KEY = 'animetro.jingles'; // '1' while on, absent while off
 export const jinglesOn = () => store.get(KEY) === '1';
@@ -8,7 +8,7 @@ export const setJingles = (on: boolean): void => store.set(KEY, on ? '1' : null)
 // audio and drop what it had queued: off in one tab means off in all of them. Returns a function that stops listening.
 export function onJinglesChange(callback: (on: boolean) => void): () => void {
   const heard = (e: StorageEvent) => {
-    if (e.storageArea && e.storageArea !== localStorage) return;
+    if (e.storageArea && !isLocal(e)) return;
     if (e.key === KEY || e.key === null) callback(jinglesOn()); // null: all of this site's storage was cleared
   };
   addEventListener('storage', heard);
