@@ -29,7 +29,7 @@ const forget = (): void => { session.me = session.madeFor = session.identity = u
 // (gql refuses a save in the moment before this event arrives.)
 addEventListener('storage', e => {
   if (!isLocal(e) || (e.key !== null && e.key !== KEY.token && e.key !== KEY.user)) return;
-  store.set(KEY.me, null, () => sessionStorage);
+  store.set(KEY.me, null, () => sessionStorage); // the kept profile is the other tab's by now; if not, the reload finds out
   forget();
   location.reload();
 });
@@ -37,12 +37,14 @@ addEventListener('storage', e => {
 export function useUsername(name: string): void {
   store.set(KEY.user, name.trim());
   store.set(KEY.token, null);
+  store.set(KEY.me, null);
   store.set(KEY.me, null, () => sessionStorage);
   forget();
 }
 export function logout(): void {
   [KEY.token, KEY.user].forEach(k => store.set(k, null));
   cache.clear();
+  store.set(KEY.me, null);
   store.set(KEY.me, null, () => sessionStorage);
   forget();
 }

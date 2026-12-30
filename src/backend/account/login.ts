@@ -18,6 +18,7 @@ if (hash.get('access_token')) {
   if (expected && hash.get('state') === expected) {
     store.set(KEY.token, hash.get('access_token'));
     store.set(KEY.user, null);
+    store.set(KEY.me, null);
     store.set(KEY.me, null, () => sessionStorage);
   } else loginRejected = true;
   clearHash();

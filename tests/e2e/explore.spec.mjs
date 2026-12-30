@@ -66,7 +66,7 @@ for (const [late, account, link, arrived] of [
   test(`what Clear filters cleared stays cleared when ${late} answers late`, async ({ signIn, world }) => {
     const page = await signIn(account);
     const fresh = await untouched(page);
-    await page.evaluate(() => sessionStorage.clear()); // or the answer is still known, and nothing is late
+    await page.evaluate(() => { sessionStorage.clear(); localStorage.removeItem('animetro.me'); }); // or the answer is still known, and nothing is late
     const held = world.hold('anilist', { match: r => r.fields.includes(late) });
     await page.goto(`/explore.html${link}`);
     await held.arrived();

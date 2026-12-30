@@ -20,23 +20,23 @@ beforeEach(() => { logout(); localStorage.removeItem('animetro.token'); localSto
 test('the cached profile is never stored with the token itself', async () => {
   localStorage.setItem('animetro.token', 'tok-a');
   await me();
-  const raw = sessionStorage.getItem('animetro.me');
+  const raw = localStorage.getItem('animetro.me');
   assert.ok(raw && !raw.includes('tok-a'));
 });
 
 test('a cached profile from another account is ignored, not trusted', async () => {
   localStorage.setItem('animetro.token', 'tok-a');
   assert.equal((await me()).id, 1);
-  // what this tab is left with after another tab logs in as someone else: old sessionStorage, new token
-  const stale = sessionStorage.getItem('animetro.me');
+  // what this tab is left with after another tab logs in as someone else: the old profile, a new token
+  const stale = localStorage.getItem('animetro.me');
   logout();
-  sessionStorage.setItem('animetro.me', stale);
+  localStorage.setItem('animetro.me', stale);
   localStorage.setItem('animetro.token', 'tok-b');
   assert.equal((await me()).id, 2);
 });
 
 test('the old unstamped cache format is ignored', async () => {
-  sessionStorage.setItem('animetro.me', JSON.stringify(profile(123)));
+  localStorage.setItem('animetro.me', JSON.stringify(profile(123)));
   localStorage.setItem('animetro.token', 'tok-a');
   assert.equal((await me()).id, 1);
 });
@@ -44,9 +44,9 @@ test('the old unstamped cache format is ignored', async () => {
 test('logging out elsewhere leaves no cached identity behind', async () => {
   localStorage.setItem('animetro.token', 'tok-a');
   await me();
-  const stale = sessionStorage.getItem('animetro.me');
+  const stale = localStorage.getItem('animetro.me');
   logout();
-  sessionStorage.setItem('animetro.me', stale);
+  localStorage.setItem('animetro.me', stale);
   assert.equal(await me(), null);
   assert.deepEqual(sent, ['Bearer tok-a']);
 });

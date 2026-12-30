@@ -1,6 +1,7 @@
-// Who is riding: your AniList profile, asked once per page and kept for the tab.
+// Who is riding: your AniList profile, kept in this browser and asked again once per tab.
 import type { Rider, User } from '../integrations/anilist/types.js';
 import { AniListError, gql } from '../integrations/anilist/gql.js';
+import { digest } from '../integrations/anilist/cache.js';
 import { store } from '../../platform/storage.js';
 import { KEY } from './keys.js';
 import { account, session, token, username, type Identity } from './session.js';
@@ -28,27 +29,50 @@ export function me(): Promise<Rider | null> {
 // (account: a fingerprint of the token, or the username; riderId null if nobody is), or undefined if me() hasn't resolved or the signed-in
 // account is no longer the one it resolved for.
 export const identity = (): Identity | undefined => (session.identity && session.identity.account === account() ? session.identity : undefined);
+
+// ---- the profile, kept in this browser between visits --------------------------------------------------------------
+// So a page can start with it instead of waiting for AniList. Its `seal` is a fingerprint of the login it was read with
+// and all that is kept: another login's, a damaged or an edited one doesn't match, and is deleted and asked again.
+const FRESH = 5 * 60_000, KEEP = 30 * 86_400_000;
+const seal = (who: string, user: unknown, at: unknown): string => digest(JSON.stringify([ME_FIELDS, who, user, at]));
+function kept(who: string): { user: User; age: number } | null {
+  const raw = store.get(KEY.me);
+  if (raw === null) return null;
+  try {
+    const { user, at, seal: sealed } = JSON.parse(raw) as { user: User; at: number; seal: string }, age = Math.abs(Date.now() - at); // ahead: the clock was set back
+    if (who && sealed === seal(who, user, at) && age < KEEP) return { user, age };
+  } catch { /* damaged */ }
+  store.set(KEY.me, null);
+  return null;
+}
+kept(account()); // as a page starts, so one a closing page couldn't delete, or a late answer in another tab put back, goes
+
 async function whoAmI(who: string): Promise<Rider | null> {
   if (!who) return null;
-  try {
-    const cached = JSON.parse(store.get(KEY.me, () => sessionStorage) ?? 'null') as { who: string; user: Rider | null } | null;
-    if (cached?.who === who) return cached.user;
-  } catch {}
-  // Identity has its own cache (KEY.me, written only on success). Through the query cache, an empty answer
-  // would be replayed for 5 minutes and a retry could never recover.
-  const ask = { fresh: true, remember: false };
-  let user: Rider | null = null;
+  const canWrite = !!token(), had = kept(who); // from the login, never from what is kept
+  // What is kept is shown at once and asked again behind it, for the next page: once per tab, as a new tab always has.
+  if (had && had.age >= FRESH && store.get(KEY.me, () => sessionStorage) !== who) {
+    ask(who).catch((e: unknown) => { if (e instanceof UnknownUser && account() === who) store.set(KEY.me, null); }); // else the next page tries
+  }
+  return { ...(had?.user ?? await ask(who)), canWrite };
+}
+async function ask(who: string): Promise<User> {
+  // Through the query cache, an empty answer would be replayed for 5 minutes and a retry could never recover.
+  const options = { fresh: true, remember: false };
+  let user: User | null;
   const name = username();
   if (token()) {
-    const viewer = (await gql<{ Viewer: User | null }>(`{Viewer{${ME_FIELDS}}}`, {}, ask)).Viewer;
-    if (!viewer) throw new Error("AniList didn't send your profile. Try again.");
-    user = { ...viewer, canWrite: true };
-  } else if (name) {
-    const notFound = (e: unknown): never => { throw e instanceof AniListError && e.status === 404 ? new UnknownUser(name) : e; };
-    const found = (await gql<{ User: User | null }>(`query($n:String){User(name:$n){${ME_FIELDS}}}`, { n: name }, ask).catch(notFound)).User;
-    if (!found) throw new UnknownUser(name);
-    user = { ...found, canWrite: false };
+    user = (await gql<{ Viewer: User | null }>(`{Viewer{${ME_FIELDS}}}`, {}, options)).Viewer;
+    if (!user) throw new Error("AniList didn't send your profile. Try again.");
+  } else {
+    const notFound = (e: unknown): never => { throw e instanceof AniListError && e.status === 404 ? new UnknownUser(name!) : e; };
+    user = (await gql<{ User: User | null }>(`query($n:String){User(name:$n){${ME_FIELDS}}}`, { n: name }, options).catch(notFound)).User;
+    if (!user) throw new UnknownUser(name!); // `who` isn't empty, so without a token there is a name
   }
-  if (account() === who) store.set(KEY.me, JSON.stringify({ who, user }), () => sessionStorage);
+  if (account() === who) { // not signed out, or in as someone else, meanwhile
+    const at = Date.now();
+    store.set(KEY.me, JSON.stringify({ user, at, seal: seal(who, user, at) }));
+    store.set(KEY.me, who, () => sessionStorage);
+  }
   return user;
 }
