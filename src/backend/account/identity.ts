@@ -31,7 +31,7 @@ export const identity = (): Identity | undefined => (session.identity && session
 async function whoAmI(who: string): Promise<Rider | null> {
   if (!who) return null;
   try {
-    const cached = JSON.parse(store.get(KEY.me, sessionStorage) ?? 'null') as { who: string; user: Rider | null } | null;
+    const cached = JSON.parse(store.get(KEY.me, () => sessionStorage) ?? 'null') as { who: string; user: Rider | null } | null;
     if (cached?.who === who) return cached.user;
   } catch {}
   // Identity has its own cache (KEY.me, written only on success). Through the query cache, an empty answer
@@ -49,6 +49,6 @@ async function whoAmI(who: string): Promise<Rider | null> {
     if (!found) throw new UnknownUser(name);
     user = { ...found, canWrite: false };
   }
-  if (account() === who) store.set(KEY.me, JSON.stringify({ who, user }), sessionStorage);
+  if (account() === who) store.set(KEY.me, JSON.stringify({ who, user }), () => sessionStorage);
   return user;
 }
