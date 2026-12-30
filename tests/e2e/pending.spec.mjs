@@ -138,11 +138,9 @@ test.describe('My pass', () => {
       await expect(link).toHaveText('Show 9508');
       await page.clock.pauseAt(NOW + MIN); // from here only the test moves the time on
       const arrives = async () => {
-        const answer = page.waitForResponse(async r => (await r.text().catch(() => '')).includes(name));
         held.release();
-        await (await answer).finished();
-        await page.clock.runFor(100);
-        await page.waitForTimeout(200); // the page has read it by now
+        // kept in the tab: all the page still does with it then is wait for the press
+        await expect.poll(() => page.evaluate(() => sessionStorage.getItem('animetro.q.name.9508'))).toContain(name);
       };
       await button.hover();
       await button.dispatchEvent('pointerdown', { pointerType: 'touch', pointerId: 7 });
