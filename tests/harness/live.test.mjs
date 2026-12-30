@@ -153,3 +153,13 @@ test('the command stops at its budget and says what it left out', async t => {
   assert.match(out.join('\n'), /skip {2}anilist search/);
   assert.match(out.join('\n'), /1 of 1 live requests/);
 });
+test('--only asks just that question, once, and a refusal comes with its reason', async t => {
+  const d = await double(t, [{ status: 400, body: JSON.stringify({ errors: [{ message: 'Max query complexity' }] }) }]), out = [];
+  const run = (...more) => live(['--service', 'anilist', '--budget', '1', ...more], { env: {}, client: d.options, print: s => out.push(s) });
+  assert.equal(await run('--only', 'nothing'), 2);
+  assert.equal(d.got.length, 0);
+  assert.equal(await run('--only', 'relations'), 1);
+  assert.equal(d.got.length, 1);
+  assert.match(out.join('\n'), /FAIL {2}anilist relations {2}\(answered 400: Max query complexity\)/);
+  assert.doesNotMatch(out.join('\n'), /skip/);
+});

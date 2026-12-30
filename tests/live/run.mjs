@@ -1,4 +1,4 @@
-// npm run test:live -- --service anilist --budget 5 [--record <folder>]
+// npm run test:live -- --service anilist --budget 5 [--only <question>] [--record <folder>]
 // Opt-in: the one test command that uses the network. Nothing else runs it, and it refuses to run in CI.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -9,25 +9,27 @@ import { importAnswer, save } from '../support/recordings.mjs';
 import { redactText } from '../support/redact.mjs';
 import { repo } from '../support/runs.mjs';
 
-const USAGE = `Usage: npm run test:live -- --service <${Object.keys(SERVICES).join('|')}> --budget <1-${MAX_BUDGET}> [--record <folder>]
-Asks the real service a few fixed, public, read-only questions. Both options are required; every request counts,
-redirects and retries included.`;
+const USAGE = `Usage: npm run test:live -- --service <${Object.keys(SERVICES).join('|')}> --budget <1-${MAX_BUDGET}> [--only <question>] [--record <folder>]
+Asks the real service a few fixed, public, read-only questions. --service and --budget are required; every
+request counts, redirects and retries included. --only asks just the question of that name.`;
 
 export async function live(argv, { env = process.env, client: extra = {}, print = console.log } = {}) {
   let o;
-  try { ({ values: o } = parseArgs({ args: argv, options: { service: { type: 'string' }, budget: { type: 'string' }, record: { type: 'string' } } })); } catch (e) { print(`${e.message}\n${USAGE}`); return 2; }
+  try { ({ values: o } = parseArgs({ args: argv, options: { service: { type: 'string' }, budget: { type: 'string' }, record: { type: 'string' }, only: { type: 'string' } } })); } catch (e) { print(`${e.message}\n${USAGE}`); return 2; }
   if (env.CI) { print('test:live does not run in CI: its checks must not depend on (or spend) a real service.'); return 2; }
   if (!o.service || !o.budget) { print(USAGE); return 2; }
   let client;
   try { client = new LiveClient({ service: o.service, budget: /^\d+$/.test(o.budget) ? +o.budget : NaN, ...extra }); } catch (e) { print(`${e.message}\n${USAGE}`); return 2; }
-  const results = [];
-  for (const probe of PROBES[o.service]) {
+  const results = [], probes = PROBES[o.service].filter(p => o.only === undefined || p.name === o.only);
+  if (!probes.length) { print(`No question "${o.only}" for ${o.service}. One of: ${PROBES[o.service].map(p => p.name).join(', ')}.`); return 2; }
+  for (const probe of probes) {
     if (client.sent >= client.budget) { results.push({ name: probe.name, skipped: 'the budget is spent' }); continue; }
     try {
       const { status, headers, text } = await client.ask(probe);
-      if (status !== 200) throw new Error(`answered ${status}`);
-      const body = JSON.parse(text);
-      if (body.errors) throw new Error(body.errors.map(e => e.message).join(' '));
+      let body; try { body = JSON.parse(text); } catch (e) { if (status === 200) throw e; /* an error page: its status says enough */ }
+      const said = body?.errors?.map(e => e.message).join(' ');
+      if (status !== 200) throw new Error(`answered ${status}${said ? `: ${said}` : ''}`);
+      if (said) throw new Error(said);
       if (o.record) save(o.record, importAnswer({ service: o.service, method: probe.query ? 'POST' : 'GET', url: probe.url, query: probe.query, variables: probe.variables, headers, body }));
       probe.check(body);
       results.push({ name: probe.name, ok: true });
