@@ -75,8 +75,9 @@ export async function gql<T>(query: string, variables: Variables = {}, { fresh =
   const headers: Record<string, string> = { 'Content-Type': 'application/json', Accept: 'application/json' };
   const sent = personal ? token() : null; // the login this request carries, if any
   if (sent) headers['Authorization'] = 'Bearer ' + sent;
-  if (!retry && Date.now() < waitUntil(!reserved)) throw new RateLimited();
-  await gate(!reserved); // with retry: false there's nothing to wait for by now
+  // with retry: false, one look, and then it goes out: another tab may be refused at any moment, and must not make it wait
+  if (retry) await gate(!reserved);
+  else if (Date.now() < waitUntil(!reserved)) throw new RateLimited();
   // A save may change your list from here on, whatever becomes of its answer (see saves in cache.ts). An answer about
   // your list is kept only if no save overlapped its question.
   if (mutation) saves.sent();
