@@ -144,6 +144,25 @@ for (const [name, [path, at, total, says]] of Object.entries(PRINTS)) test(`${na
   await expect(at(page)).not.toContainText(total);
 });
 
+test("My pass's pick from your Planning list: 12 episodes, or no total once episode 15 is next", async ({ signIn, world }) => {
+  const airs = episode => [{ episode, airingAt: NOW / 1000 + 3600 }], { entries } = world.accounts.rider;
+  onAir(world, 0, { airing: airs(12) });
+  for (const [other, e] of entries) if (e.status === 'PLANNING') entries.delete(other); // so it's the only one to pick
+  entries.get(id).status = 'PLANNING';
+  const page = await signIn('rider'), pick = page.locator('#tonight');
+  await page.goto('/pass.html');
+  await settled(page);
+  await page.locator('#pick').click();
+  await expect(pick).toContainText('12 episodes');
+  world.shows.get(id).airing = airs(15);
+  await page.evaluate(() => sessionStorage.clear()); // what the page kept of the show
+  await page.reload();
+  await settled(page);
+  await page.locator('#pick').click();
+  await expect(pick).toContainText('Platform Zero');
+  await expect(pick).not.toContainText('12 episodes');
+});
+
 test('a ticket stub: riding it again at episode 3 prints 12, or 3 once episode 15 is next', async ({ signIn, world }) => {
   const airs = episode => [{ episode, airingAt: NOW / 1000 + 3600 }];
   onAir(world, 3, { airing: airs(12) });

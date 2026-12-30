@@ -1,6 +1,6 @@
 import type { MediaList, Rider } from '../../backend/integrations/anilist/types.js';
 import { me, identity, clientId, setClientId, loginUrl, useUsername, logout, builtInLogin, loginRejected } from '../../backend/account/index.js';
-import { title, episodesKnown } from '../../backend/integrations/anilist/media.js';
+import { title, episodesKnown, finalCount } from '../../backend/integrations/anilist/media.js';
 import { prefs } from '../shell/prefs.js';
 import { header } from '../shell/header.js';
 import { textOnly } from '../brand/kodama.js';
@@ -279,11 +279,11 @@ function renderCurrent(user: Rider, list: Current[]): void {
 async function pick(user: Rider, total: number): Promise<void> {
   $<HTMLButtonElement>('#pick').disabled = true;
   try {
-    const m = await pickPlanned(user.id, total, { adult: prefs.adult });
+    const m = await pickPlanned(user.id, total, { adult: prefs.adult }), episodes = finalCount(m);
     $('#tonight').className = `tonight${nsfw(m)}`;
     $('#tonight').innerHTML = `
       <img src="${cover(m)}" alt="">
-      <div><b>${esc(title(m))}</b><p class="hint" style="margin:0 0 12px">${[m.seasonYear, m.episodes && count(m.episodes, 'episode'), m.averageScore && `${m.averageScore}%`].filter(Boolean).join(', ')}. ${esc((m.genres || []).slice(0, 3).join(', '))}.</p>
+      <div><b>${esc(title(m))}</b><p class="hint" style="margin:0 0 12px">${[m.seasonYear, episodes && count(episodes, 'episode'), m.averageScore && `${m.averageScore}%`].filter(Boolean).join(', ')}. ${esc((m.genres || []).slice(0, 3).join(', '))}.</p>
         <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn" href="line.html?id=${m.id}">See watch order</a><button class="btn ghost" id="pick">Pick again</button></div></div>`;
     $('#pick').onclick = () => void pick(user, total);
   } catch (e) { toast(message(e)); $<HTMLButtonElement>('#pick').disabled = false; }
