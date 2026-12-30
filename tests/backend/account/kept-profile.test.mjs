@@ -4,7 +4,8 @@ import '../../setup.mjs';
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { me, identity, logout, useUsername } from '../../../web/js/backend/account/index.js';
-import { session } from '../../../web/js/backend/account/session.js';
+import { account, session } from '../../../web/js/backend/account/session.js';
+import { digest } from '../../../web/js/backend/integrations/anilist/cache.js';
 import { changes } from '../../../web/js/backend/library/unconfirmed.js';
 
 const ME = 'animetro.me', MINUTE = 60_000, DAY = 86_400_000;
@@ -161,14 +162,32 @@ test('the same username again after a logout: an answer from before it neither r
   }
 });
 
-test('an answer that is not a profile is not kept, though it was sealed here', async () => {
-  for (const user of [{ id: 1, name: { bad: 1 } }, { id: '1', name: 'Rin' }, { id: 1 }, { id: 1, name: 'Rin', avatar: { large: {} } }, { id: 1, name: 'Rin', options: { profileColor: 5 } }]) {
+const RIN = { id: 1, name: 'Rin', avatar: { large: '' }, bannerImage: null, siteUrl: '', options: { profileColor: 'blue' } };
+const SHAPELESS = [{ id: '1' }, { id: 0 }, { name: { bad: 1 } }, { name: null }, { bannerImage: 5 }, { siteUrl: {} }, { avatar: 5 }, { avatar: 'oops' }, { avatar: [] }, { avatar: { large: {} } },
+  { options: [] }, { options: true }, { options: { profileColor: 5 } }].map(wrong => ({ ...RIN, ...wrong }));
+
+test('an answer without the shape of a profile is not stored', async () => {
+  for (const user of [...SHAPELESS, 5, [], 'Rin']) {
     answer = () => new Response(JSON.stringify({ data: { Viewer: user } }));
     await page();
-    answer = undefined;
-    const next = await page();
-    assert.deepEqual([next.user.name, next.asked], ['Rin', 1], JSON.stringify(user));
-    logout(); localStorage.setItem('animetro.token', 'tok-a');
+    assert.deepEqual([localStorage.getItem(ME), sessionStorage.getItem(ME)], [null, null], JSON.stringify(user));
+  }
+});
+
+test('a copy without the shape of a profile is not used, though its seal is right', async () => {
+  // sealed as identity.ts does it
+  const fields = 'id name avatar{large} bannerImage siteUrl options{profileColor}';
+  const sealed = (user, at = now) => JSON.stringify({ user, at, seal: digest(JSON.stringify([fields, account(), user, at])) });
+  for (const area of [localStorage, sessionStorage]) {
+    const read = async copy => {
+      logout(); localStorage.setItem('animetro.token', 'tok-a');
+      area.setItem(ME, copy);
+      return (await page()).asked;
+    };
+    for (const user of [...SHAPELESS, 5, [], null]) assert.equal(await read(sealed(user)), 1, JSON.stringify(user));
+    assert.equal(await read(sealed(RIN, String(now))), 1, 'a time that is not a number');
+    // and what AniList may really leave out is fine
+    for (const none of [{}, { avatar: null }, { avatar: { large: null } }, { siteUrl: null }, { options: null }, { options: { profileColor: null } }]) assert.equal(await read(sealed({ ...RIN, ...none })), 0, JSON.stringify(none));
   }
 });
 

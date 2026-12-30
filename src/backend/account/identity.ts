@@ -37,14 +37,16 @@ export const identity = (): Identity | undefined => (session.identity && session
 const FRESH = 5 * 60_000, KEEP = 30 * 86_400_000, tab = () => sessionStorage;
 const seal = (who: string, user: unknown, at: unknown): string => digest(JSON.stringify([ME_FIELDS, who, user, at]));
 const text = (x: unknown): boolean => x == null || typeof x === 'string';
+const group = (x: unknown): boolean => x == null || (typeof x === 'object' && !Array.isArray(x));
+// The shape ME_FIELDS asks for, any of it but the ID and name null. The seal alone would pass a malformed answer.
 const whole = (u: User): boolean => Number.isSafeInteger(u.id) && u.id > 0 && !!u.name && text(u.name) && text(u.bannerImage) && text(u.siteUrl)
-  && text(u.avatar?.large) && text(u.options?.profileColor); // AniList's answer is sealed as it came
+  && group(u.avatar) && text(u.avatar?.large) && group(u.options) && text(u.options?.profileColor);
 function kept(who: string, area?: () => Storage): { user: User; age: number } | null {
   const raw = store.get(KEY.me, area);
   if (raw === null) return null;
   try {
     const { user, at, seal: sealed } = JSON.parse(raw) as { user: User; at: number; seal: string }, age = Math.abs(Date.now() - at); // ahead: the clock was set back
-    if (who && sealed === seal(who, user, at) && whole(user) && age < KEEP) return { user, age };
+    if (who && typeof at === 'number' && sealed === seal(who, user, at) && whole(user) && age < KEEP) return { user, age };
   } catch { /* damaged */ }
   store.set(KEY.me, null, area);
   return null;
@@ -74,7 +76,7 @@ async function ask(who: string): Promise<User> {
     user = (await gql<{ User: User | null }>(`query($n:String){User(name:$n){${ME_FIELDS}}}`, { n: name }, options).catch(notFound)).User;
     if (!user) throw new UnknownUser(name!); // `who` isn't empty, so without a token there is a name
   }
-  if (account() === who && session.login === login) { // not signed out meanwhile, nor in again, as someone else or the same
+  if (whole(user) && account() === who && session.login === login) { // not signed out meanwhile, nor in again, as someone else or the same
     const at = Date.now(), copy = JSON.stringify({ user, at, seal: seal(who, user, at) });
     store.set(KEY.me, copy);
     store.set(KEY.me, copy, tab);
