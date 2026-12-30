@@ -11,7 +11,8 @@ export type MacMessage =
   | { type: 'look'; mode: 'light' | 'dark'; bg: string } // the livery's mode and page color (#rrggbb), for the window
   | { type: 'busy'; n: number }; // scores Rapid rating is still sending to AniList
 
-const handler = () => window.webkit?.messageHandlers?.animetro;
+// (globalThis: the pages' own code also runs in plain Node, in the tests, where there is no window)
+const handler = () => (globalThis.window as Window | undefined)?.webkit?.messageHandlers?.animetro;
 
 // The page is running inside the Mac app (its window installed the handler).
 export const inMacApp = (): boolean => !!handler();
