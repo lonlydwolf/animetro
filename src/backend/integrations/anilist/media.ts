@@ -24,9 +24,15 @@ export const isOver = (m: Pick<Media, 'status'>): boolean => m.status === 'FINIS
 export const finalCount = (m: Counted | null | undefined): number | null =>
   (m?.episodes && (isOver(m) || m.status === 'NOT_YET_RELEASED' || (m.nextAiringEpisode?.episode ?? 0) <= m.episodes) ? m.episodes : null);
 
+/** The final count, to print beside one of the show's episodes ("7 of 12"): null too beside an episode after it. */
+export const finalCountAt = (m: Counted | null | undefined, episode: number): number | null => {
+  const total = finalCount(m);
+  return total && episode <= total ? total : null;
+};
+
 /** The episodes known of: the final count, or while there is none the ones out so far (0 if that isn't known either). */
 export const episodesKnown = (m: Counted | null | undefined): number =>
   finalCount(m) ?? (m?.nextAiringEpisode ? m.nextAiringEpisode.episode - 1 : 0);
 
 // What a query asks for to draw a card (the CardMedia type).
-export const CARD = 'id title{english romaji} format status episodes duration seasonYear averageScore popularity genres coverImage{large color} isAdult';
+export const CARD = 'id title{english romaji} format status episodes duration seasonYear averageScore popularity genres coverImage{large color} isAdult nextAiringEpisode{episode}';

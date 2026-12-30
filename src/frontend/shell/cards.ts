@@ -1,7 +1,7 @@
 // A show's cover, and the poster card grids are made of.
 import type { CardMedia, Media, MediaListStatus } from '../../backend/integrations/anilist/types.js';
 import { prefs } from './prefs.js';
-import { title } from '../../backend/integrations/anilist/media.js';
+import { title, finalCount } from '../../backend/integrations/anilist/media.js';
 import { esc, safeColor, safeUrl } from './escape.js';
 import { FORMAT, statusLabel } from './labels.js';
 
@@ -18,7 +18,8 @@ export const nsfw = (m: Pick<Media, 'isAdult'> | null | undefined): string => (m
 // CardMedia is the fields a card needs, as CARD (integrations/anilist/media.ts) asks for them.
 export function card(m: CardMedia, entry?: { status?: MediaListStatus | null } | null, extra = ''): string {
   const color = tint(m, '#4b5684');
-  const meta = [FORMAT[m.format ?? ''], m.seasonYear, m.episodes && m.format !== 'MOVIE' ? `${m.episodes} ep` : ''].filter(Boolean).join('  ');
+  const total = finalCount(m);
+  const meta = [FORMAT[m.format ?? ''], m.seasonYear, total && m.format !== 'MOVIE' ? `${total} ep` : ''].filter(Boolean).join('  ');
   return `
     <a class="card${nsfw(m)}" href="anime.html?id=${m.id}" style="--c:${color}">
       <div class="poster">

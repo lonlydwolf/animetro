@@ -1,4 +1,4 @@
-import { title } from '../../backend/integrations/anilist/media.js';
+import { title, finalCountAt } from '../../backend/integrations/anilist/media.js';
 import { prefs } from '../shell/prefs.js';
 import { header } from '../shell/header.js';
 import { $ } from '../shell/dom.js';
@@ -38,7 +38,7 @@ whatsOn({ adult: prefs.adult, now: Math.floor(Date.now() / 1000) }).then(async d
     <a class="journey" href="anime.html?id=${a.media.id}" style="--c:${tint(a.media, 'var(--led)')}">
       <img src="${cover(a.media, 'medium')}" alt="" loading="lazy">
       <div><b>${esc(title(a.media))}</b>
-        <small>Episode ${a.episode}${a.media.episodes ? ` of ${a.media.episodes}` : ''}</small>
+        <small>Episode ${a.episode}${finalCountAt(a.media, a.episode) ? ` of ${a.media.episodes}` : ''}</small>
         <div class="countdown" data-at="${a.airingAt}">${countdown(a.airingAt - Date.now() / 1000)}</div></div>
     </a>`).join('') || '<p class="empty">Nothing popular airing in the next few hours.</p>';
 }).catch(e => fail($('#trending'), e));
