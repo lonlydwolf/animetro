@@ -19,7 +19,7 @@ On your device only:
 - list changes AniList never confirmed (a status, episode, **+ Planning** or score whose answer was lost): for each, your AniList user ID, the show's ID, the values sent and the ones they replaced, and when. No token, name or answer. They're kept for the account that made them, never shown to or checked as another, and only so Animetro can look at your list once more to find out what happened; nothing is ever resent. Each is removed as soon as that's known, and after 7 days at the latest. Three kinds of mark, with your user ID and times only, keep other open tabs from undoing what one did: that a change's one automatic check was used, and that a check settled it (both kept until the change's 7 days are up), and when you disconnected (kept 7 days). What a check found out is told to the app's other open tabs in memory, to show it there, and isn't stored
 - in the Mac app: when it may next look for a newer version, and the version and notes of one it found
 - how many requests AniList last said it still allows, out of how many, and the times that go with it (when it said so, when it counts anew, and until when to wait after it turned one away), so the next page and other tabs keep to its limit too. Numbers and times only, nothing about who asked or what
-- for the current tab only: AniList answers from the last 5 minutes, and which login it has asked for the profile of (a fingerprint of the token, or the username)
+- for the current tab only: AniList answers from the last 5 minutes, and the tab's own copy of your profile, the same as above
 
 In a browser this is the site's local storage; the Mac app keeps it in `~/Library/WebKit/local.animetro` (quit the app and delete that folder to reset it). The Mac app also remembers its window colors and page zoom in its preferences.
 
@@ -32,7 +32,7 @@ Nothing in this repository contains anyone's keys or tokens. The one ID it does 
 - Your AniList token is only sent to AniList, and only with requests about you (your lists, stats and saves). Public lookups go without it: the names of shows in My pass's **Pending changes** are one, so AniList is asked about those show IDs, 50 at most at a time, without being told whose they are.
 - A login is only accepted if Animetro started it (OAuth `state`), so a crafted link can't sign you in as someone else.
 - Logins use AniList's implicit grant (`response_type=token`), so no client secret is involved. In the Mac app AniList sends the token to `animetro://auth`, the address Animetro's client is registered with, which the app's window catches and hands straight to My pass; the token is then removed from the page's address.
-- The kept copy of your profile is tied to the login it was fetched for. If another tab logs out or switches account, the tab reloads, and a change isn't saved under an account the page wasn't showing.
+- The kept copies of your profile are tied to the login they were fetched for. If another tab logs out or switches account, the tab reloads, and a change isn't saved under an account the page wasn't showing.
 - Status and episode changes, + Planning and +1 are checked against AniList at the moment you click and saved only if the entry is still what the page showed, so a page left open can't undo changes made elsewhere. Each is sent once, never retried on its own.
 - Values from AniList are escaped and validated before they go into the page.
 
