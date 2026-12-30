@@ -24,7 +24,13 @@ func event(_ kind: String, _ detail: [String: Any] = [:]) { line(["event": kind]
 // The guard's certificate is made for the run and signed by nobody: accepted, because the only thing at the other end
 // of this connection is the guard's port.
 func acceptGuard(_ challenge: URLAuthenticationChallenge) -> (URLSession.AuthChallengeDisposition, URLCredential?) {
-  challenge.protectionSpace.serverTrust.map { (.useCredential, URLCredential(trust: $0)) } ?? (.cancelAuthenticationChallenge, nil)
+  guard let trust = challenge.protectionSpace.serverTrust else { return (.cancelAuthenticationChallenge, nil) }
+  // For hosts on the system's HTTPS-only list (GitHub's) saying so isn't enough: the certificate has to pass, so this one
+  // connection takes it as its own root, for any name.
+  SecTrustSetPolicies(trust, SecPolicyCreateBasicX509())
+  SecTrustSetAnchorCertificates(trust, (SecTrustCopyCertificateChain(trust) as? [SecCertificate] ?? []) as CFArray)
+  _ = SecTrustEvaluateWithError(trust, nil)
+  return (.useCredential, URLCredential(trust: trust))
 }
 
 // The app's own downloads (the __image route). Every request of that session is taken over here, whatever it is for, and
