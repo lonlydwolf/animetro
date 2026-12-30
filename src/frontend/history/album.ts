@@ -86,7 +86,8 @@ function render(user: Rider, list: NumberedStub[]): void {
 
 let settling = 0;
 // WebKit draws a skipped stub only once it's in the window, so a quick flick would show gaps: the ones near it are never skipped
-const near = new IntersectionObserver(seen => { for (const s of seen) s.target.classList.toggle('near', s.isIntersecting); }, { rootMargin: '150% 0px' });
+const REACH = 1.5; // windows above and below
+const near = new IntersectionObserver(seen => { for (const s of seen) s.target.classList.toggle('near', s.isIntersecting); }, { rootMargin: `${REACH * 100}% 0px` });
 /** Lays every stub out, and once that has settled lets the browser skip the ones far off screen (packs/shared.css). */
 function still(): void {
   page.classList.remove('still');
@@ -103,7 +104,9 @@ function skip(): void {
   const heights = stubs.map(s => Math.round(parseFloat(getComputedStyle(s).height) * 64) / 64 - room);
   // A font still on its way changes them again. Asked after they're laid out, which is what sends for one; WebKit has no event for its arrival
   if (document.fonts.status === 'loading') { settling = window.setTimeout(skip, 200); return; }
-  stubs.forEach((s, i) => { s.style.containIntrinsicHeight = `${heights[i]}px`; });
+  // On a slow page the observer hasn't said yet which are near, and those in the window would go blank until it does
+  const reached = stubs.map(s => { const { top, bottom } = s.getBoundingClientRect(); return bottom > -REACH * innerHeight && top < (1 + REACH) * innerHeight; });
+  stubs.forEach((s, i) => { s.style.containIntrinsicHeight = `${heights[i]}px`; s.classList.toggle('near', reached[i]); });
   void page.offsetHeight; // laid out with them first: WebKit sometimes misses them if skipping starts in the same go
   page.classList.add('still');
 }

@@ -83,10 +83,10 @@ test('every stub has its stamp, the first one Kodama, and no finish date leaves 
   await expect.poll(() => files(guard, /\/mark\.svg/)).toEqual([['/packs/shadow-play/mark.svg', 200]]);
 });
 
-// ninety more completed shows
-const longAlbum = world => {
+// more completed shows: ninety, or fewer where a few windows' worth will do (WebKit can take seconds to draw ninety on a busy machine)
+const longAlbum = (world, more = 90) => {
   const u = world.accounts.rider, all = [...world.shows.values()].filter(m => !m.isAdult && m.status === 'FINISHED');
-  for (let i = 0; i < 90; i++) { // titles of one to three lines, so the stubs differ in height
+  for (let i = 0; i < more; i++) { // titles of one to three lines, so the stubs differ in height
     const m = all[i % all.length], id = 200000 + i, name = `${['Tide', 'The Lamplighters of the Seventh Harbor Line', 'The Lamplighters of the Seventh Harbor Line and the Long Way Home Through the Winter Rain'][i % 3]} ${i}`;
     const media = { ...m, id, title: { romaji: name, english: name, native: null } }, day = { year: 2020 + i % 3, month: 1 + i % 12, day: 1 + i % 28 };
     world.shows.set(id, media);
@@ -220,22 +220,52 @@ test('a long album is measured again after a resize or Show all, however slow th
   }
 });
 
-test('a long album is measured right with the pointer on a stub, which tilts it', async ({ signIn, world }) => {
-  longAlbum(world);
+test('stubs in the window are never skipped after a change of look, however late the browser says which those are', async ({ signIn, world }) => {
+  longAlbum(world, 40);
   const page = await signIn('rider');
   await ownFrames(page);
+  await page.addInitScript(() => { // its reports come later than the album takes to settle
+    const Real = globalThis.IntersectionObserver;
+    globalThis.IntersectionObserver = class extends Real { constructor(f, o) { super((seen, me) => setTimeout(f, globalThis.late ?? 0, seen, me), o); } };
+  });
   await page.goto('/tickets.html');
-  await expect(page.locator('#page.still')).toBeVisible();
+  await page.waitForSelector('#page.still'); // only the way there: a WebKit just started can take 7 seconds to draw its first album
+  await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight / 2));
+  const bare = await page.evaluate(() => new Promise(done => {
+    globalThis.late = 600;
+    const el = document.querySelector('#page');
+    dispatchEvent(new Event('kodama'));
+    new MutationObserver((_, o) => { // skipping starts again: which stubs in the window may the browser leave out?
+      if (!el.classList.contains('still')) return;
+      o.disconnect();
+      done([...document.querySelectorAll('.stub:not(.newest, .near)')].filter(s => { const { top, bottom } = s.getBoundingClientRect(); return bottom > 0 && top < innerHeight; }).length);
+    }).observe(el, { attributeFilter: ['class'] });
+  }));
+  expect(bare).toBe(0);
+});
+
+test('a long album is measured right with the pointer on a stub, which tilts it', async ({ signIn, world }) => {
+  longAlbum(world, 40);
+  const page = await signIn('rider');
+  await ownFrames(page);
+  await page.setViewportSize({ width: 1100, height: 800 });
+  await page.goto('/tickets.html');
+  await page.waitForSelector('#page.still'); // only the way there: a WebKit just started can take 7 seconds to draw its first album
   const stub = page.locator('.stub').nth(3);
   await stub.scrollIntoViewIfNeeded();
   await stub.locator('.stub-top').hover();
-  await expect.poll(() => stub.evaluate(e => getComputedStyle(e).transform)).not.toBe('none');
-  await page.evaluate(() => { // measured again, as after a resize
-    const el = document.querySelector('#page');
-    dispatchEvent(new Event('kodama'));
-    return new Promise(done => { new MutationObserver((_, o) => { if (el.classList.contains('still')) { o.disconnect(); done(); } }).observe(el, { attributeFilter: ['class'] }); });
+  const tilted = () => stub.evaluate(e => e.matches(':hover') && getComputedStyle(e).transform !== 'none');
+  await expect.poll(tilted).toBe(true);
+  await page.evaluate(() => { // it is measured right before skipping starts again
+    const el = document.querySelector('#page'), stub = document.querySelectorAll('.stub')[3];
+    globalThis.again = new Promise(done => { new MutationObserver((_, o) => {
+      if (!el.classList.contains('still')) return;
+      o.disconnect();
+      done(stub.matches(':hover') && getComputedStyle(stub).transform !== 'none');
+    }).observe(el, { attributeFilter: ['class'] }); });
   });
-  expect(await stub.evaluate(e => e.matches(':hover'))).toBe(true);
+  await page.setViewportSize({ width: 1090, height: 800 }); // a little narrower: the same stub stays under the pointer
+  expect(await page.evaluate(() => globalThis.again), 'tilted while it was measured').toBe(true);
   await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight)); // skipped once it's far away
   await expect.poll(() => stub.locator('h3').evaluate(e => e.checkVisibility({ contentVisibilityAuto: true }))).toBe(false);
   const [now, drawn] = await lengths(page);
