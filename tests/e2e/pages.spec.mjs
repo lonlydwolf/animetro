@@ -188,3 +188,15 @@ test('a read-only rider gets no buttons that save', async ({ signIn, world }) =>
   await expect(page.locator('main')).toContainText('a username alone can only read your list');
   expect(world.writes).toEqual([]);
 });
+
+test('in a browser there are no updates to look for: no badge, no button, nothing asked, even with one found before', async ({ signIn, guard }) => {
+  const page = await signIn('rider', { 'animetro.update': '{"next":0,"release":{"version":"9.8.7","notes":""}}' });
+  for (const path of ['index.html', 'about.html', 'pass.html']) {
+    await page.goto(`/${path}`);
+    await settled(page);
+    await expect(page.locator('header.top .pass-name')).toHaveText('test_rider');
+    await expect(page.locator('.update-badge, #check-updates, #updates')).toHaveCount(0);
+  }
+  expect(guard.requests('github')).toEqual([]);
+  expect(guard.log.filter(e => e.kind === 'app' && e.url.includes('__update'))).toEqual([]);
+});

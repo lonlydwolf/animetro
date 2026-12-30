@@ -11,6 +11,7 @@ import { searchBox } from './search-box.js';
 import { forgetSimkl } from './simkl-leftover.js';
 import { mode, setMode, tellApp } from './themes.js';
 import { knownPack, packFile } from '../brand/kodama.js';
+import { watchUpdates } from '../updates/updates.js';
 
 const NAV: readonly (readonly [href: string, label: string])[] = [
   ['search.html', 'Discover'],
@@ -64,6 +65,7 @@ export function header(): void {
   addEventListener('livery', showMode);
   showMode();
   tellApp();
+  watchUpdates();
   me().then(u => {
     if (!u) return;
     const avatar = u.avatar?.large;

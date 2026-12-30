@@ -20,6 +20,9 @@ import { scoreText } from '../../backend/history/index.js';
 import { checkEntry, describeEntry, mayBe, notSaved, alsoFound, overtaken } from '../library/plan.js';
 import { holdFocus, refocus } from '../home/focus.js';
 import { pendingSection } from './pending.js';
+import { canBeOutdated } from '../../backend/updates/index.js';
+import { updateButton } from '../updates/updates.js';
+import { VERSION } from '../shell/version.js';
 
 header();
 const page = $('#page');
@@ -383,6 +386,15 @@ function livery(): void {
   page.append(el);
   picker(el);
 }
+// Last, in the Mac app only: which version this is, and a look for a newer one.
+function updates(): void {
+  if (!canBeOutdated()) return;
+  const el = document.createElement('section');
+  el.id = 'updates';
+  el.innerHTML = `<div class="section-head"><h2>Animetro for Mac</h2></div><div class="tonight"><div><p class="hint" style="margin:0">You have version ${VERSION}.</p></div></div>`;
+  page.append(el);
+  updateButton($('.tonight', el));
+}
 // My pass is where you fix your connection, so an error here never takes away the way out:
 // Try again, or Disconnect and start over.
 function stuck(err: unknown): void {
@@ -393,4 +405,4 @@ function stuck(err: unknown): void {
   $('#retry').onclick = () => location.reload();
   $('#logout').onclick = disconnect;
 }
-boot().catch(stuck).finally(() => { kodama(); livery(); });
+boot().catch(stuck).finally(() => { kodama(); livery(); updates(); });
