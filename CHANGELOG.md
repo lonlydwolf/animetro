@@ -4,6 +4,9 @@ All notable changes to Animetro. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+### Added
+- The Mac app says when a newer version is out: a small badge in the header opens what's new, with a link to the `.dmg` and the Homebrew command to copy. When a page opens, it asks GitHub at most once a day (again after an hour if that failed), without telling it anything about you, and **Check for updates** on About and My pass asks right away. It never downloads or replaces anything itself.
+
 ### Removed
 - **Backup sync to Simkl**, paused since 1.4.0, is gone for good, with its page and its card on My pass. If you used it, Animetro removes the Simkl client ID and login it kept in this browser the next time you open it. Nothing is sent to Simkl and what's already there stays, so the login itself stays valid at Simkl until it runs out.
 
@@ -12,6 +15,11 @@ All notable changes to Animetro. The format follows [Keep a Changelog](https://k
 - Watch order: while a show goes on past the episodes AniList knows of, the line says when you'll be caught up, and that more is still to come, instead of when you "arrive".
 - **+1** no longer marks a show Completed while it's still airing past AniList's episode total. On Home, My pass and the show's page, the episodes out after that total now count as ready and can be logged, and the show's page lists them.
 - Marking a show Completed never lowers your progress any more, on Home or on the show's page. A progress above AniList's episode total used to be brought down to it, which could take back episodes of a show whose total is out of date.
+- Every page loads again in a browser that is set to keep sites from saving anything. Before, each page stopped at its first text, without the navigation. Animetro then remembers nothing there, so you can't log in and settings aren't saved: some, such as the livery, still change the page you're on.
+- **Pending changes**: a click on **Check list** or **Check all** is no longer lost when a show's name arrives during it.
+- Share cards show about as soon as they're drawn. On a busy page in Chrome and other Chromium browsers, that could take up to 7 seconds more.
+- Ticket stubs and their share cards count every episode you logged, also past AniList's episode total. The show's page, Departures, Discover, cards, Rapid rating and My pass's pick for tonight no longer print a total the show has aired past.
+- Ticket stubs in the window no longer go blank for a moment after you change the look.
 
 ### Security
 - Pages may no longer connect to Simkl: it's out of the Content-Security-Policy.

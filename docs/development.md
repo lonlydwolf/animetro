@@ -54,7 +54,9 @@ src/            the app's scripts, in TypeScript: screens, the data and rules be
                 frontend/episodes/ the departures board and the recap panel, frontend/jingles/quiz.ts the
                 quiz, frontend/about/about.ts the About page,
                 frontend/library/plan.ts says what a list save did,
-                frontend/sharing/share.ts gathers what a share card says and shows its dialog;
+                frontend/sharing/share.ts gathers what a share card says and shows its dialog, and png-worker.ts
+                makes its PNG in a worker, so a busy page doesn't hold it up;
+                frontend/updates/ the Mac app's update badge and dialog;
                 frontend/brand/ Kodama's packs: which one is on (kodama.ts), and each one's share cards
                 (cards/); frontend/shell/ what every page
                 shares: the header and its search box, liveries, boot.ts (first paint), the 18+ switch, poster
@@ -70,11 +72,12 @@ src/            the app's scripts, in TypeScript: screens, the data and rules be
                 when; backend/jingles: themes from AnimeThemes, the Opening jingles setting and the quiz;
                 backend/library: the lists Home and the anime page read, every status and progress write to
                 your AniList list, checked first, what each list action saves, Rapid rating's buttons and
-                scores, and your chance of finishing a show; backend/account: who is riding, logging in and out;
+                scores, and your chance of finishing a show; backend/updates: whether a newer Mac app is out;
+                backend/account: who is riding, logging in and out;
                 backend/integrations/anilist: every request to AniList (gql.ts), its rate limit, the short
                 cache, AniList's data as types, and what describes a show)
   platform/     what differs between a browser and the Mac app, as actions a page asks for (save-image.ts,
-                window.ts), what the device keeps (storage.ts) and which host this is (host.ts), with each host's way in browser/ and macos/ (macos/bridge.ts alone messages the app)
+                window.ts, latest-release.ts), what the device keeps (storage.ts) and which host this is (host.ts), with each host's way in browser/ and macos/ (macos/bridge.ts alone messages the app)
 web/            the app: one HTML page per screen, css/, img/, fonts/, packs/ (Kodama's looks,
                 see docs/brand.md), and js/ (src/ compiled by `npm run build`; not in git)
 tools/          fonts.mjs bundles the fonts; version.mjs writes the version for the About page (`npm version` runs it);
