@@ -21,8 +21,11 @@ export const session: {
   me?: Promise<Rider | null> | null; // me()'s answer, kept for the page
   madeFor?: string; // the account this page's identity (and so its list and save buttons) was built for
   identity?: Identity; // what me() last resolved to, as identity() hands it out
-} = {};
-const forget = (): void => { session.me = session.madeFor = session.identity = undefined; };
+  login: number; // moves with every login and logout, so an answer asked for before one isn't kept after it
+} = { login: 0 };
+const forget = (): void => { session.me = session.madeFor = session.identity = undefined; session.login++; };
+/** Deletes the kept profile (identity.ts), the browser's and this tab's: the next page asks AniList. */
+export const forgetProfile = (): void => { store.set(KEY.me, null); store.set(KEY.me, null, () => sessionStorage); };
 
 // Another tab logged in, logged out or switched account. Everything on this page (name, list, save buttons)
 // belongs to the old account while saves would go out under the new token, so start over.
@@ -37,14 +40,12 @@ addEventListener('storage', e => {
 export function useUsername(name: string): void {
   store.set(KEY.user, name.trim());
   store.set(KEY.token, null);
-  store.set(KEY.me, null);
-  store.set(KEY.me, null, () => sessionStorage);
+  forgetProfile();
   forget();
 }
 export function logout(): void {
   [KEY.token, KEY.user].forEach(k => store.set(k, null));
   cache.clear();
-  store.set(KEY.me, null);
-  store.set(KEY.me, null, () => sessionStorage);
+  forgetProfile();
   forget();
 }

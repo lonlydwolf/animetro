@@ -85,6 +85,7 @@ test('damaged or edited, it counts as not kept: for a token and for a username',
       { ...good, at: { toString: 0 } }, { ...good, at: good.at + 1 }, { ...good, at: null }, { ...good, seal: undefined }, [], null, 5];
     for (const x of [...bad.map(b => JSON.stringify(b)), '{', '', good.user.name]) {
       localStorage.setItem(ME, x);
+      sessionStorage.setItem(ME, x);
       const { user, asked } = await page();
       assert.deepEqual([user.id, user.canWrite, asked], [id, as === 'token', 1], `${as}: ${x}`);
       assert.deepEqual([identity().riderId, identity().canWrite, changes.list().length], [id, as === 'token', open]);
@@ -92,7 +93,7 @@ test('damaged or edited, it counts as not kept: for a token and for a username',
       await start();
       assert.equal(localStorage.getItem(ME), null, x);
     }
-    localStorage.setItem(ME, JSON.stringify({ ...good, canWrite: true })); // beside what is sealed: read by nobody
+    for (const area of [localStorage, sessionStorage]) area.setItem(ME, JSON.stringify({ ...good, canWrite: true })); // beside what is sealed: read by nobody
     assert.equal((await page()).user.canWrite, as === 'token');
   }
 });
@@ -142,11 +143,50 @@ test('a username AniList no longer knows is said on the next page', async () => 
   await assert.rejects(page(), /No AniList user called "Rin"/);
 });
 
-test('storage refused after the login was read: asked on every page, and nothing throws', async () => {
+test('the same username again after a logout: an answer from before it neither replaces nor deletes the new copy', async () => {
+  const gone = () => new Response(JSON.stringify({ data: { User: null }, errors: [{ message: 'Not Found.', status: 404 }] }));
+  for (const late of [undefined, gone]) {
+    useUsername('Rin');
+    await page();
+    now += DAY;
+    let go; hold = new Promise(done => { go = done; });
+    answer = late;
+    await page({ tab: true });
+    logout(); useUsername('Rin');
+    const before = hold; hold = undefined; answer = undefined; name = 'New';
+    await page();
+    name = 'Rin'; answer = late;
+    go(); await before; await settle(); answer = undefined;
+    assert.equal(stored()?.user.name, 'New');
+  }
+});
+
+test('an answer that is not a profile is not kept, though it was sealed here', async () => {
+  for (const user of [{ id: 1, name: { bad: 1 } }, { id: '1', name: 'Rin' }, { id: 1 }, { id: 1, name: 'Rin', avatar: { large: {} } }, { id: 1, name: 'Rin', options: { profileColor: 5 } }]) {
+    answer = () => new Response(JSON.stringify({ data: { Viewer: user } }));
+    await page();
+    answer = undefined;
+    const next = await page();
+    assert.deepEqual([next.user.name, next.asked], ['Rin', 1], JSON.stringify(user));
+    logout(); localStorage.setItem('animetro.token', 'tok-a');
+  }
+});
+
+test('localStorage full: a tab asks once, as without the copy for the next visit, and an older copy is asked again', async () => {
+  await page();
+  now += DAY; name = 'New';
   const set = localStorage.setItem;
   localStorage.setItem = () => { throw new DOMException('Full', 'QuotaExceededError'); };
   try {
-    assert.equal((await page()).asked, 1);
-    assert.equal((await page()).user.id, 1);
+    assert.equal((await page({ tab: true })).user.name, 'Rin');
+    assert.deepEqual(await page().then(p => [p.user.name, p.asked]), ['New', 0]);
+  } finally { localStorage.setItem = set; }
+  await page({ tab: true });
+  assert.equal(stored().user.name, 'New');
+  localStorage.removeItem(ME);
+  localStorage.setItem = () => { throw new DOMException('Full', 'QuotaExceededError'); };
+  try {
+    assert.equal((await page({ tab: true })).asked, 1);
+    assert.equal((await page()).asked, 0);
   } finally { localStorage.setItem = set; }
 });

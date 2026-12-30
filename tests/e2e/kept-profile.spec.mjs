@@ -27,23 +27,36 @@ test('a new visit shows Home without waiting for who you are, and learns a new n
   expect(asked(guard)).toBe(2); // one for each visit
 });
 
-test('an edited profile gives a username no way to save, and another rider\'s changes stay hidden', async ({ signIn, guard }) => {
-  const change = { id: 'x', rider: 101, media: ID.harbor, sent: { progress: 5 }, before: { status: 'CURRENT', progress: 4 }, at: 1778580000000 - 60_000, end: 1778580000000 - 59_000, until: 1778580000000 + 86_400_000 };
-  const page = await signIn('reader', { 'animetro.unconfirmed.101.x': JSON.stringify(change) });
-  await page.goto('/index.html');
-  await settled(page);
-  await page.evaluate(() => {
-    const me = JSON.parse(localStorage.getItem('animetro.me'));
-    localStorage.setItem('animetro.me', JSON.stringify({ ...me, canWrite: true, user: { ...me.user, id: 101, canWrite: true } }));
-  });
-  for (const path of ['/index.html', '/pass.html', `/anime.html?id=${ID.harbor}`]) {
-    await page.goto(path);
+// The edited copy names another rider and says it can write; that rider left an unconfirmed change in this browser too.
+for (const [as, id] of [['reader', null], ['rider', 101]]) {
+  test(`an edited profile changes nothing for ${as}: not who can save, nor whose changes show`, async ({ signIn, guard }) => {
+    const change = (rider, media) => ({ id: `x${rider}`, rider, media, sent: { progress: 5 }, before: { status: 'CURRENT', progress: 4 }, at: 1778580000000 - 60_000, end: 1778580000000 - 59_000, until: 1778580000000 + 86_400_000 });
+    const page = await signIn(as);
+    await page.goto('/index.html');
     await settled(page);
-    await expect(page.locator('[data-plus], [data-complete], [data-check], #pending:visible')).toHaveCount(0);
-  }
-  expect(asked(guard)).toBe(2); // the edited one was not used
-  expect(guard.requests('anilist', r => r.mutation)).toHaveLength(0);
-});
+    const mine = await page.evaluate(() => JSON.parse(localStorage.getItem('animetro.me')).user.id);
+    if (id) expect(mine).toBe(id);
+    await page.evaluate(([mine, changes]) => {
+      for (const c of changes) {
+        localStorage.setItem(`animetro.unconfirmed.${c.rider}.${c.id}`, JSON.stringify(c));
+        localStorage.setItem(`animetro.unconfirmed-checked.${c.rider}.${c.id}`, JSON.stringify({ at: c.end, until: c.until })); // or the automatic check may settle it first
+      }
+      const me = JSON.parse(localStorage.getItem('animetro.me'));
+      const edited = JSON.stringify({ ...me, canWrite: true, user: { ...me.user, id: mine === 102 ? 101 : 102, canWrite: true } });
+      for (const area of [localStorage, sessionStorage]) area.setItem('animetro.me', edited);
+    }, [mine, [change(102, ID.harbor), change(101, ID.lantern)]]);
+    await page.goto('/pass.html');
+    await settled(page);
+    await expect(page.locator('#pending li')).toHaveCount(id ? 1 : 0);
+    await expect(page.locator(`#pending a[href*="id=${ID.lantern}"]`)).toHaveCount(id ? 1 : 0); // the rider's own
+    expect(asked(guard)).toBe(2); // the edited one was not used
+    await page.goto('/index.html');
+    await settled(page);
+    if (id) await expect(page.locator('[data-plus]').first()).toBeVisible();
+    else await expect(page.locator('[data-plus], [data-complete]')).toHaveCount(0);
+    expect(guard.requests('anilist', r => r.mutation)).toHaveLength(0);
+  });
+}
 
 test('Disconnect in one tab: the profile is gone, and the other open tab does not bring it back', async ({ signIn, context, world }) => {
   const page = await signIn('rider');

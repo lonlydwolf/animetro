@@ -4,7 +4,7 @@ import { AniListError, gql } from '../integrations/anilist/gql.js';
 import { digest } from '../integrations/anilist/cache.js';
 import { store } from '../../platform/storage.js';
 import { KEY } from './keys.js';
-import { account, session, token, username, type Identity } from './session.js';
+import { account, forgetProfile, session, token, username, type Identity } from './session.js';
 
 const ME_FIELDS = 'id name avatar{large} bannerImage siteUrl options{profileColor}';
 // The saved username has no AniList account (AniList answered 404). Its own type so a page can tell
@@ -31,28 +31,33 @@ export function me(): Promise<Rider | null> {
 export const identity = (): Identity | undefined => (session.identity && session.identity.account === account() ? session.identity : undefined);
 
 // ---- the profile, kept in this browser between visits --------------------------------------------------------------
-// So a page can start with it instead of waiting for AniList. Its `seal` is a fingerprint of the login it was read with
-// and all that is kept: another login's, a damaged or an edited one doesn't match, and is deleted and asked again.
-const FRESH = 5 * 60_000, KEEP = 30 * 86_400_000;
+// The tab keeps it, so its pages don't each ask (sessionStorage), and the browser keeps it for the next visit
+// (localStorage), so a page can start with it instead of waiting for AniList. Its `seal` is a fingerprint of the login
+// it was read with and all that is kept: another login's, a damaged or an edited one is deleted and asked again.
+const FRESH = 5 * 60_000, KEEP = 30 * 86_400_000, tab = () => sessionStorage;
 const seal = (who: string, user: unknown, at: unknown): string => digest(JSON.stringify([ME_FIELDS, who, user, at]));
-function kept(who: string): { user: User; age: number } | null {
-  const raw = store.get(KEY.me);
+const text = (x: unknown): boolean => x == null || typeof x === 'string';
+const whole = (u: User): boolean => Number.isSafeInteger(u.id) && u.id > 0 && !!u.name && text(u.name) && text(u.bannerImage) && text(u.siteUrl)
+  && text(u.avatar?.large) && text(u.options?.profileColor); // AniList's answer is sealed as it came
+function kept(who: string, area?: () => Storage): { user: User; age: number } | null {
+  const raw = store.get(KEY.me, area);
   if (raw === null) return null;
   try {
     const { user, at, seal: sealed } = JSON.parse(raw) as { user: User; at: number; seal: string }, age = Math.abs(Date.now() - at); // ahead: the clock was set back
-    if (who && sealed === seal(who, user, at) && age < KEEP) return { user, age };
+    if (who && sealed === seal(who, user, at) && whole(user) && age < KEEP) return { user, age };
   } catch { /* damaged */ }
-  store.set(KEY.me, null);
+  store.set(KEY.me, null, area);
   return null;
 }
 kept(account()); // as a page starts, so one a closing page couldn't delete, or a late answer in another tab put back, goes
 
 async function whoAmI(who: string): Promise<Rider | null> {
   if (!who) return null;
-  const canWrite = !!token(), had = kept(who); // from the login, never from what is kept
-  // What is kept is shown at once and asked again behind it, for the next page: once per tab, as a new tab always has.
-  if (had && had.age >= FRESH && store.get(KEY.me, () => sessionStorage) !== who) {
-    ask(who).catch((e: unknown) => { if (e instanceof UnknownUser && account() === who) store.set(KEY.me, null); }); // else the next page tries
+  const canWrite = !!token(), login = session.login; // from the login, never from what is kept
+  let had = kept(who, tab);
+  // The browser's is shown at once and asked again behind it, for the next page: once per tab, as a new tab always has.
+  if (!had && (had = kept(who)) && had.age >= FRESH) {
+    ask(who).catch((e: unknown) => { if (e instanceof UnknownUser && account() === who && session.login === login) forgetProfile(); }); // else the next page tries
   }
   return { ...(had?.user ?? await ask(who)), canWrite };
 }
@@ -60,7 +65,7 @@ async function ask(who: string): Promise<User> {
   // Through the query cache, an empty answer would be replayed for 5 minutes and a retry could never recover.
   const options = { fresh: true, remember: false };
   let user: User | null;
-  const name = username();
+  const name = username(), login = session.login;
   if (token()) {
     user = (await gql<{ Viewer: User | null }>(`{Viewer{${ME_FIELDS}}}`, {}, options)).Viewer;
     if (!user) throw new Error("AniList didn't send your profile. Try again.");
@@ -69,10 +74,10 @@ async function ask(who: string): Promise<User> {
     user = (await gql<{ User: User | null }>(`query($n:String){User(name:$n){${ME_FIELDS}}}`, { n: name }, options).catch(notFound)).User;
     if (!user) throw new UnknownUser(name!); // `who` isn't empty, so without a token there is a name
   }
-  if (account() === who) { // not signed out, or in as someone else, meanwhile
-    const at = Date.now();
-    store.set(KEY.me, JSON.stringify({ user, at, seal: seal(who, user, at) }));
-    store.set(KEY.me, who, () => sessionStorage);
+  if (account() === who && session.login === login) { // not signed out meanwhile, nor in again, as someone else or the same
+    const at = Date.now(), copy = JSON.stringify({ user, at, seal: seal(who, user, at) });
+    store.set(KEY.me, copy);
+    store.set(KEY.me, copy, tab);
   }
   return user;
 }
