@@ -363,6 +363,16 @@ test('looking two steps ahead finds the same line: shows AniList leaves out, tra
   assert.ok(fewer > 50 && hidden > 50, `the families have to be worth it: ${fewer} with fewer rounds, ${hidden} with a show left out`);
 });
 
+test('the order shows are found in stays that of one step at a time, as a tie in popularity goes to the first', async () => {
+  const graph = new Map([m(1, 'TV', 2001, { SPIN_OFF: [2], SIDE_STORY: [3] }), m(2, 'TV', 2002, { SIDE_STORY: [4] }), m(3, 'TV', 2003, { SPIN_OFF: [4], SIDE_STORY: [2, 5] }),
+    m(4, 'TV', 2004, { SIDE_STORY: [6] }), m(5, 'TV', 2005, { SIDE_STORY: [7] }), m(6, 'TV', 2006, {}, 900), m(7, 'TV', 2007, {}, 900)].map(x => [x.id, x]));
+  for (const hops of [1, 2]) {
+    const g = await crawl(1, async ids => answers(graph, hops)(ids));
+    assert.deepEqual([...g.media.keys()], [1, 2, 3, 4, 5, 6, 7]);
+    assert.equal(classify(1, g).anchor.id, 6);
+  }
+});
+
 test('a franchise past the cap is cut at the same stops, two steps at a time', async () => {
   const graph = new Map([[1, m(1, 'TV', 2000, { SIDE_STORY: Array.from({ length: 30 }, (_, i) => 2 + i) })]]);
   for (let i = 0; i < 30; i++) {
