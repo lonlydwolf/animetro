@@ -44,6 +44,40 @@ test('copying the picture puts a PNG on the clipboard (a stand-in for it)', asyn
   expect(copied[0].size).toBeGreaterThan(10_000);
 });
 
+// Chromium makes a page's own PNG only while the page is idle, so on a busy one that took up to 7 seconds (#102). Here it
+// never comes, as if the page were busy for good.
+test('a card shows on a page that is never idle, and is the picture the page drew', async ({ signIn }) => {
+  const page = await signIn('rider');
+  await page.addInitScript(() => {
+    HTMLCanvasElement.prototype.toBlob = function () { globalThis.__drawn = this; };
+    const draw = globalThis.createImageBitmap;
+    globalThis.createImageBitmap = (from, ...rest) => { if (from instanceof HTMLCanvasElement) globalThis.__drawn = from; return draw(from, ...rest); };
+  });
+  await page.goto('/pass.html');
+  await settled(page);
+  await page.locator('#card').click();
+  const card = page.locator('.share-dialog img');
+  await expect(card).toBeVisible();
+  const off = await card.evaluate(async img => {
+    await img.decode();
+    const { width, height } = globalThis.__drawn, seen = new OffscreenCanvas(width, height).getContext('2d');
+    seen.drawImage(img, 0, 0);
+    const a = seen.getImageData(0, 0, width, height).data, b = globalThis.__drawn.getContext('2d').getImageData(0, 0, width, height).data;
+    return [img.naturalWidth === width, a.reduce((n, v, i) => Math.max(n, Math.abs(v - b[i])), 0)];
+  });
+  expect(off[0]).toBe(true);
+  expect(off[1], 'the largest difference in a color').toBeLessThanOrEqual(1);
+});
+
+test('a browser that starts no worker still makes the card', async ({ signIn }) => {
+  const page = await signIn('rider');
+  await page.addInitScript(() => { globalThis.Worker = class { constructor() { throw new Error('no workers here'); } }; });
+  await page.goto('/pass.html');
+  await settled(page);
+  await page.locator('#card').click();
+  await expect(page.locator('.share-dialog [data-save]')).toBeVisible();
+});
+
 // A title that is one long word, and AniList's longest username in one of the widest letters: on every card each is
 // broken or cut short within the room its card gives it (brand/cards/common.ts: title(), line1()), instead of running off
 // the card or into the next column. Where each has to end in Shadow Play, counted in the drawing it is part of: a watch
