@@ -12,13 +12,30 @@ export const passCard = async (p: PassCardData): Card => (await cards()).pass(p)
 export const stubCard = async (s: StubCardData): Card => (await cards()).ticket(s);
 export const yearCard = async (y: YearCardData): Card => (await cards()).year(y);
 
+// ---- the picture ------------------------------------------------------------
+// In a worker (png-worker.ts), so a busy page neither waits for it nor is held up by it: canvas.toBlob() can take almost
+// 7 seconds on one in Chromium. The page makes it itself where the worker can't.
+async function png(card: HTMLCanvasElement): Promise<Blob | null> {
+  let worker: Worker | undefined;
+  try {
+    const pixels = await createImageBitmap(card), w = worker = new Worker(new URL('./png-worker.js', import.meta.url));
+    const made = await new Promise<Blob | null>((done, failed) => {
+      w.onmessage = (e: MessageEvent<Blob | null>) => done(e.data);
+      w.onerror = () => failed(new Error('no worker'));
+      w.postMessage(pixels, [pixels]);
+    });
+    if (made) return made;
+  } catch {} finally { worker?.terminate(); }
+  return new Promise(done => card.toBlob(done, 'image/png'));
+}
+
 // ---- show it ----------------------------------------------------------------
 export async function showCard(make: () => Promise<HTMLCanvasElement>, name: string): Promise<void> {
   const filename = safeFilename(name);
   toast('Drawing your card…');
   let c: HTMLCanvasElement;
   try { c = await make(); } catch (e) { toast(`Couldn't draw the card: ${e instanceof Error ? e.message : String(e)}`); return; }
-  const blob = await new Promise<Blob | null>(r => c.toBlob(r, 'image/png'));
+  const blob = await png(c);
   if (!blob) { toast("Couldn't save the card in this browser."); return; }
   const url = URL.createObjectURL(blob), file = new File([blob], filename, { type: 'image/png' });
   const d = document.createElement('dialog');

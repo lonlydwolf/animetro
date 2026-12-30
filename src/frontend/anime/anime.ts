@@ -1,5 +1,5 @@
 import type { CardMedia, ExternalLink, FuzzyDate, Media, MediaListStatus, MediaTag, Rider, StreamingEpisode } from '../../backend/integrations/anilist/types.js';
-import { title, episodesKnown } from '../../backend/integrations/anilist/media.js';
+import { title, finalCount, episodesKnown } from '../../backend/integrations/anilist/media.js';
 import { plainText } from './plain-text.js';
 import { prefs } from '../shell/prefs.js';
 import { inApp } from '../../platform/host.js';
@@ -57,7 +57,7 @@ async function boot(): Promise<void> {
   document.title = `${title(m)} · Animetro`;
   if (tint(m, '')) document.documentElement.style.setProperty('--cover', tint(m, ''));
 
-  const runtime = (m.episodes || 0) * (m.duration || 0);
+  const total = finalCount(m), runtime = (total ?? 0) * (m.duration || 0);
   const tags = m.tags.filter(t => (t.rank ?? 0) >= 60);
   const spoilers = tags.filter(t => t.isMediaSpoiler).length;
   const vibes = tags.filter(t => !t.isMediaSpoiler).slice(0, 7);
@@ -81,7 +81,7 @@ async function boot(): Promise<void> {
             ${m.averageScore ? `<span class="tag">${m.averageScore}% score</span>` : ''}
             ${m.isAdult ? '<span class="tag" style="background:var(--marunouchi);color:#fff">18+</span>' : ''}
             <span class="tag">${FORMAT[m.format ?? ''] || esc(cap(m.format))}</span>
-            ${m.episodes ? `<span class="tag">${count(m.episodes, 'episode')}${m.duration ? ` of ${m.duration} min` : ''}</span>` : ''}
+            ${total ? `<span class="tag">${count(total, 'episode')}${m.duration ? ` of ${m.duration} min` : ''}</span>` : ''}
             ${m.season ? `<span class="tag">${esc(cap(m.season))} ${esc(m.seasonYear)}</span>` : ''}
             <span class="tag">${esc(cap(m.status))}</span>
             ${m.genres.map(g => `<a class="tag" href="explore.html?genres=${encodeURIComponent(g)}" style="text-decoration:none">${esc(g)}</a>`).join('')}

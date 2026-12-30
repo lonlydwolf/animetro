@@ -2,7 +2,7 @@
 // names a show must not need the browser or the login's start-up.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { title, relations, isOver, finalCount, episodesKnown } from '../../../../web/js/backend/integrations/anilist/media.js';
+import { title, relations, isOver, finalCount, finalCountAt, episodesKnown } from '../../../../web/js/backend/integrations/anilist/media.js';
 
 test('runs without the browser stand-ins', () => {
   for (const name of ['location', 'document', 'window']) assert.equal(name in globalThis, false, name);
@@ -45,4 +45,12 @@ for (const [what, m, final, known] of [
 
 test('over: finished or cancelled, nothing else', () => {
   assert.deepEqual(['FINISHED', 'CANCELLED', 'RELEASING', 'HIATUS', 'NOT_YET_RELEASED', undefined].map(status => isOver({ status })), [true, true, false, false, false, false]);
+});
+
+test('the total beside an episode: none next to a later episode, or once a later one is scheduled', () => {
+  const m = { status: 'RELEASING', episodes: 12 }, next = episode => ({ nextAiringEpisode: { episode } });
+  assert.equal(finalCountAt(m, 12), 12);
+  assert.equal(finalCountAt(m, 15), null, 'without asking what airs next');
+  assert.equal(finalCountAt({ ...m, ...next(13) }, 12), null, '12 has left, and 13 is on its way');
+  assert.equal(finalCountAt({ ...m, status: 'FINISHED', ...next(15) }, 15), null, 'never "15 of 12", whatever the status');
 });

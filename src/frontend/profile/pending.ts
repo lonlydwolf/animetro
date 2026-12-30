@@ -53,6 +53,20 @@ export function pendingSection(el: HTMLElement, { known, score }: { known: reado
   // an 18+ show is named only when 18+ is on, here as everywhere
   const name = (id: number) => { const m = names.get(id); return !m ? `Show ${id}` : m.isAdult && !prefs.adult() ? 'An 18+ show' : title(m); };
 
+  const checkLabel = (id: number) => `Check list for ${name(id)}`;
+  // Names that arrive change only the words: a button replaced while it's being pressed gets no click
+  const rename = (): void => {
+    for (const b of list.querySelectorAll<HTMLElement>('[data-name]')) b.textContent = name(Number(b.dataset['name']));
+    for (const b of list.querySelectorAll<HTMLElement>('[data-check]')) b.setAttribute('aria-label', checkLabel(Number(b.dataset['check'])));
+  };
+
+  // And they wait for a press here to end: a longer name moves the buttons below it from under the pointer. The click ends
+  // it, or a moment after the pointer is up, as a tap's click comes a little later and some presses have none.
+  let pressed = Promise.resolve(), release = (): void => {};
+  el.addEventListener('pointerdown', () => { release(); pressed = new Promise(done => { release = done; }); });
+  addEventListener('click', () => release());
+  for (const up of ['pointerup', 'pointercancel']) addEventListener(up, () => { setTimeout(release, 300); });
+
   const draw = (): void => {
     if (!mine()) { // someone else's page now: nothing of this rider's stays on it (session.ts starts it over)
       el.hidden = true;
@@ -80,10 +94,10 @@ export function pendingSection(el: HTMLElement, { known, score }: { known: reado
       + (elsewhere ? ` ${elsewhere} more ${elsewhere === 1 ? 'is' : 'are'} still on ${elsewhere === 1 ? 'its' : 'their'} way from another tab.` : '');
     list.innerHTML = rows.map(({ change: c, said, outcome, early }) => `
       <li${outcome ? ` class="${outcome}"` : ''}>
-        <div><a data-key="show-${esc(c.id)}" href="anime.html?id=${c.media}"><b>${esc(name(c.media))}</b></a>
+        <div><a data-key="show-${esc(c.id)}" href="anime.html?id=${c.media}"><b data-name="${c.media}">${esc(name(c.media))}</b></a>
           <small>${esc(whatYouDid(c, score))} · ${since(c.at, t)}</small>
           ${said ? `<p>${esc(said)}</p>` : early ? "<p>AniList's answer never came. It can be checked in a minute or two.</p>" : ''}</div>
-        ${said || early ? '' : `<button class="tag" data-key="${esc(c.id)}" data-check="${c.media}" aria-label="Check list for ${esc(name(c.media))}"${off}>${busy === c.media ? 'Checking…' : '↻ Check list'}</button>`}
+        ${said || early ? '' : `<button class="tag" data-key="${esc(c.id)}" data-check="${c.media}" aria-label="${esc(checkLabel(c.media))}"${off}>${busy === c.media ? 'Checking…' : '↻ Check list'}</button>`}
       </li>`).join('');
     // focus stays on the same control; one that is gone hands it to the next thing there is to do, or the heading
     if (key !== null) ([...el.querySelectorAll<HTMLElement>('[data-key]')].find(x => x.dataset['key'] === key) ?? ['[data-check]', '[data-all]', '[data-done]', 'h2'].map(s => $maybe(s, el)).find(Boolean))?.focus({ preventScroll: true });
@@ -91,7 +105,7 @@ export function pendingSection(el: HTMLElement, { known, score }: { known: reado
     const ask = rows.map(r => r.change.media).filter(id => !names.has(id) && !asked.has(id));
     if (ask.length) {
       for (const id of ask) asked.add(id);
-      void showNames(ask).then(got => { if (!mine() || !got.size) return; got.forEach((m, id) => names.set(id, m)); draw(); });
+      void showNames(ask).then(async got => { await pressed; if (!mine() || !got.size) return; got.forEach((m, id) => names.set(id, m)); rename(); });
     }
   };
   const learn = (s: Settled): void => { found.set(s.change.id, { change: s.change, outcome: s.outcome, said: foundOut(s, score) }); };

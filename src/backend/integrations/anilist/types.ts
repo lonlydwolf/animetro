@@ -257,4 +257,4 @@ export interface GqlError {
 export type With<T, K extends keyof T> = T & { [P in K]-?: NonNullable<T[P]> };
 
 /** A show with the fields a card needs (what media.ts's CARD asks for). */
-export type CardMedia = Pick<Media, 'id' | 'title' | 'format' | 'seasonYear' | 'episodes' | 'averageScore' | 'coverImage' | 'isAdult'>;
+export type CardMedia = Pick<Media, 'id' | 'title' | 'format' | 'status' | 'seasonYear' | 'episodes' | 'nextAiringEpisode' | 'averageScore' | 'coverImage' | 'isAdult'>;

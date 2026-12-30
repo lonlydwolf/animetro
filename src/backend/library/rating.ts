@@ -27,7 +27,7 @@ export async function unscored<E extends Unscored = Unscored>(riderId: number, {
   const asked = now(), as = who(); // who the request goes out as (gql() reads the token before it awaits anything)
   const d = await gql<{ Viewer: { id?: number; mediaListOptions?: { scoreFormat?: ScoreFormat | null } | null }; list: MediaListCollection<E> }>(`query($u:Int){ Viewer{ id mediaListOptions{ scoreFormat } }
     list: MediaListCollection(userId:$u,type:ANIME,status_in:[COMPLETED,REPEATING]){ lists{ entries{ score updatedAt completedAt{year month day}
-      media{ id title{english romaji} format seasonYear episodes averageScore genres isAdult coverImage{extraLarge large color} } } } } }`,
+      media{ id title{english romaji} format status seasonYear episodes nextAiringEpisode{episode} averageScore genres isAdult coverImage{extraLarge large color} } } } } }`,
   { u: riderId }, { fresh: true });
   const entries = d.list.lists.flatMap(l => l.entries);
   meet(entries.map(e => e.media));

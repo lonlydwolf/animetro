@@ -119,3 +119,44 @@ test('the show\'s page: a recap link opens the recap, whose next stop is episode
   await expect(page.locator('.recap-next')).toContainText('Next stop: Episode 13');
   await expect(page.locator('.recap-next')).not.toContainText('not aired yet');
 });
+
+// The total is out of date, so no page prints it, nor a running time worked out from it
+const PRINTS = {
+  'the show\'s page': [`/anime.html?id=${id}`, page => page.locator('#page'), /12 episodes|Total runtime/, 'Platform Zero'],
+  Departures: ['/departures.html', page => page.locator(`#rows tr[data-id="${id}"]`), /\/12|FINAL/, '15'],
+  Discover: ['/search.html', page => page.locator(`#soon a[href="anime.html?id=${id}"]`), /of 12/, 'Episode 15'],
+  'a card on Discover': ['/search.html', page => page.locator(`#trending a[href="anime.html?id=${id}"]`), /12 ep/, 'Platform Zero'],
+  'Rapid rating': ['/rate.html', page => page.locator('.rate-card'), /12 episodes/, 'Platform Zero'],
+};
+for (const [name, [path, at, total, says]] of Object.entries(PRINTS)) test(`${name}: 12 episodes, or no total once episode 15 is next`, async ({ signIn, world }) => {
+  const airs = episode => [{ episode, airingAt: NOW / 1000 + 3600 }];
+  onAir(world, 14, { airing: airs(12), popularity: 900_000, trending: 900_000 }); // first wherever it's listed
+  if (name === 'Rapid rating') Object.assign(world.accounts.rider.entries.get(id), { status: 'COMPLETED', score: 0, updatedAt: NOW / 1000 });
+  const page = await signIn('rider');
+  await page.goto(path);
+  await settled(page);
+  await expect(at(page)).toContainText(total);
+  world.shows.get(id).airing = airs(15);
+  await page.evaluate(() => sessionStorage.clear()); // what the page kept of the show
+  await page.reload();
+  await settled(page);
+  await expect(at(page)).toContainText(says);
+  await expect(at(page)).not.toContainText(total);
+});
+
+test('a ticket stub: riding it again at episode 3 prints 12, or 3 once episode 15 is next', async ({ signIn, world }) => {
+  const airs = episode => [{ episode, airingAt: NOW / 1000 + 3600 }];
+  onAir(world, 3, { airing: airs(12) });
+  world.accounts.rider.entries.get(id).status = 'REPEATING';
+  const page = await signIn('rider'), stub = page.locator('.stub', { hasText: 'Platform Zero' });
+  await page.goto('/tickets.html');
+  await settled(page);
+  await expect(stub).toContainText('12 stops');
+  world.shows.get(id).airing = airs(15);
+  await page.evaluate(() => sessionStorage.clear());
+  await page.reload();
+  await settled(page);
+  await expect(stub).toContainText('3 stops');
+  await expect(stub).toContainText('1h 12m');
+  await expect(stub).not.toContainText(/12 stops|Ep 12/);
+});

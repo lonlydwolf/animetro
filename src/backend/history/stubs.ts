@@ -2,6 +2,7 @@
 // grouped by the year you arrived. Everything comes from your AniList list entries (COMPLETED and REPEATING);
 // nothing is stored. Pure logic (no DOM, no network), so it runs in plain Node (tests/backend/history/stubs.test.mjs).
 import type { FuzzyDate, Media, MediaList, ScoreFormat } from '../integrations/anilist/types.js';
+import { finalCount, type Counted } from '../integrations/anilist/media.js';
 import { scale } from '../library/scale.js'; // the file, not the feature's index.js, which loads the login's start-up
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -26,12 +27,15 @@ export function journeyDays(from: Day | null | undefined, to: Day | null | undef
   return days >= 1 ? days : null;
 }
 
+// What you logged counts even past AniList's total, and a total the show has aired past doesn't count.
+const ridden = (media: Counted | null | undefined, progress?: number | null): number | null => Math.max(finalCount(media) ?? 0, progress || 0) || null;
+
 // Where the ride starts and ends. A movie or a one-episode show has no "episode 1 to 1": it runs from the
 // opening to the end credits.
-type Show = Pick<Media, 'episodes' | 'format' | 'duration'>;
+type Show = Counted & Pick<Media, 'format' | 'duration'>;
 export interface Route { origin: string; terminus: string; stops: number | null; single: boolean }
 export function route(media: Show | null | undefined, progress?: number | null): Route {
-  const n = media?.episodes || progress || null;
+  const n = ridden(media, progress);
   if (n === 1 || (media?.format === 'MOVIE' && !(n != null && n > 1))) return { origin: 'Opening', terminus: 'End credits', stops: 1, single: true };
   if (media?.format === 'MOVIE') return { origin: 'Part 1', terminus: `Part ${n}`, stops: n, single: false };
   return { origin: 'Ep 1', terminus: n ? `Ep ${n}` : 'Last stop', stops: n, single: false };
@@ -40,7 +44,7 @@ export function route(media: Show | null | undefined, progress?: number | null):
 // Episodes × episode length. Without a length on AniList it guesses like the history page (24 minutes, 100 for a
 // movie) and says so; without an episode count there's nothing to multiply.
 export function rideTime(media: Show | null | undefined, progress?: number | null): { minutes: number | null; estimated: boolean } {
-  const n = media?.episodes || progress || (media?.format === 'MOVIE' ? 1 : null);
+  const n = ridden(media, progress) || (media?.format === 'MOVIE' ? 1 : null);
   if (!n) return { minutes: null, estimated: false };
   const len = media?.duration || (media?.format === 'MOVIE' ? 100 : 24);
   return { minutes: n * len, estimated: !media?.duration };

@@ -32,3 +32,9 @@ test('18+ covers are blurred until the rider turns that off', () => {
   assert.equal(nsfw({ isAdult: true }), '');
   localStorage.removeItem('animetro.blur');
 });
+
+test("a card doesn't say how many episodes there are once the show has aired past that", () => {
+  const m = { id: 1, format: 'TV', status: 'RELEASING', episodes: 12 };
+  assert.match(card({ ...m, nextAiringEpisode: { episode: 12 } }), /12 ep/);
+  assert.doesNotMatch(card({ ...m, nextAiringEpisode: { episode: 15 } }), /12 ep/);
+});

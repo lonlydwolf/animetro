@@ -7,7 +7,7 @@
 // someone else or signs out, the ones not sent yet are dropped, and the page stops and lists them instead of saving
 // them anywhere.
 import { me, identity, type Identity } from '../../backend/account/index.js';
-import { title } from '../../backend/integrations/anilist/media.js';
+import { title, finalCount } from '../../backend/integrations/anilist/media.js';
 import { prefs } from '../shell/prefs.js';
 import { header } from '../shell/header.js';
 import { textOnly } from '../brand/kodama.js';
@@ -185,7 +185,7 @@ function paint(): void {
     <div class="rate-stage"><article class="rate-card${nsfw(m)}" style="--c:${tint(m, 'var(--platform)')}">
       <a class="rate-poster" href="anime.html?id=${m.id}" title="Details"><img src="${cover(m, 'extraLarge')}" alt=""></a>
       <div class="rate-body">
-        <p class="rate-meta">${esc([FORMAT[m.format ?? ''], m.seasonYear, (m.episodes ?? 0) > 1 ? `${m.episodes} episodes` : ''].filter(Boolean).join(' · '))}</p>
+        <p class="rate-meta">${esc([FORMAT[m.format ?? ''], m.seasonYear, (finalCount(m) ?? 0) > 1 ? `${finalCount(m)} episodes` : ''].filter(Boolean).join(' · '))}</p>
         <h2>${esc(title(m))}</h2>
         ${m.title?.romaji && m.title.romaji !== title(m) ? `<p class="rate-alt">${esc(m.title.romaji)}</p>` : ''}
         <p class="hint">Finished ${finishedOn(e).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}${m.averageScore ? ` · AniList average ${m.averageScore}%` : ''}</p>

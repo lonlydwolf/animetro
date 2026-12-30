@@ -44,6 +44,15 @@ test('origin and terminus: episodes, movies and one-shots', () => {
   assert.equal(route(media(1, { episodes: null })).terminus, 'Last stop');
 });
 
+test('a stub counts every episode you logged, also past AniList\'s total', () => {
+  const show = media(1, { episodes: 12, duration: 24 });
+  assert.deepEqual([route(show, 14).terminus, route(show, 14).stops, rideTime(show, 14).minutes], ['Ep 14', 14, 336]);
+  assert.deepEqual([route(show, 3).terminus, rideTime(show, 3).minutes], ['Ep 12', 288], 'riding it again, at episode 3');
+  const past = { ...show, status: 'RELEASING', nextAiringEpisode: { episode: 15 } };
+  assert.deepEqual([route(past, 3).terminus, route(past, 3).stops, rideTime(past, 3).minutes], ['Ep 3', 3, 72], 'the show has aired past 12');
+  assert.equal(route({ ...past, status: 'FINISHED' }, 3).terminus, 'Ep 12', 'a schedule left over on a finished show');
+});
+
 test('ride time is episodes times episode length', () => {
   assert.deepEqual(rideTime(media(1, { episodes: 12, duration: 24 })), { minutes: 288, estimated: false });
   assert.deepEqual(rideTime(media(1, { format: 'MOVIE', episodes: 1, duration: 106 })), { minutes: 106, estimated: false });

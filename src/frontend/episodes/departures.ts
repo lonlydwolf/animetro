@@ -1,6 +1,6 @@
 import { me } from '../../backend/account/index.js';
 import { listStatus, type ListBadge } from '../../backend/library/index.js';
-import { title } from '../../backend/integrations/anilist/media.js';
+import { title, finalCountAt } from '../../backend/integrations/anilist/media.js';
 import { prefs } from '../shell/prefs.js';
 import { header } from '../shell/header.js';
 import { $, closest } from '../shell/dom.js';
@@ -46,13 +46,13 @@ function render() {
   const niche = $<HTMLInputElement>('#niche').checked, mine = $<HTMLInputElement>('#mine').checked;
   const shown = rows.filter(a => (niche || (a.media.popularity ?? 0) >= 3000 || list.has(a.media.id)) && (!mine || list.has(a.media.id)));
   $('#board-count').textContent = count(shown.length, 'departure');
-  $('#rows').innerHTML = shown.map(a => `
+  $('#rows').innerHTML = shown.map(a => { const total = finalCountAt(a.media, a.episode); return `
     <tr data-id="${a.media.id}" data-at="${a.airingAt}" class="${list.has(a.media.id) ? 'mine' : ''}">
       <td>${new Date(a.airingAt * 1000).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}</td>
       <td class="dest"><a href="anime.html?id=${a.media.id}"><img src="${cover(a.media, 'medium')}" alt="" loading="lazy">${esc(title(a.media))}</a></td>
-      <td>${a.episode}${a.media.episodes ? `/${a.media.episodes}` : ''}${a.episode === a.media.episodes ? ' FINAL' : a.episode === 1 ? ' NEW' : ''}</td>
+      <td>${a.episode}${total ? `/${total}` : ''}${a.episode === total ? ' FINAL' : a.episode === 1 ? ' NEW' : ''}</td>
       <td class="left"></td><td class="st"></td>
-    </tr>`).join('') || `<tr><td colspan="5">${mine ? 'None of your shows air this day.' : 'No departures.'}</td></tr>`;
+    </tr>`; }).join('') || `<tr><td colspan="5">${mine ? 'None of your shows air this day.' : 'No departures.'}</td></tr>`;
   tick();
 }
 
